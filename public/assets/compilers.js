@@ -39,53 +39,57 @@ function releaseSlot() {
 export async function catalog(update) {
   const res = await fetch(new URL('index.json', base), { cache: 'no-cache' });
   if (!res.ok) throw Error('Compiler catalog unavailable. Build a compiler before serving NimPlay.');
-  const items = (await res.json()).map(entry => new Compiler(entry, update));
+  const bundles = new Map();
+  const items = (await res.json()).map(entry => new Compiler(entry, update, bundles));
   try {
     cache = await caches.open('nimplay-compilers-v1');
     const keys = new Set((await cache.keys()).map(req => req.url));
+    for (const part of bundles.values()) part.installed = part.files.every(f => keys.has(f.url));
+    // Resolve every complete installation before pruning shared or stale files.
     for (const item of items) {
-      item.installed = item.files.every(file => keys.has(file.url));
-      for (const file of item.files) keys.delete(file.url);
+      if (item.installed) for (const part of item.parts) part.users.add(item);
+    }
+    for (const part of bundles.values()) {
+      if (!part.users.size) part.installed = false;
+      else for (const file of part.files) keys.delete(file.url);
     }
     await Promise.all([...keys].map(url => cache.delete(url)));
   } catch {
     // Private windows and non-HTTPS development hosts can lack Cache Storage.
     cache = null;
-    for (const item of items) item.installed = false;
+    for (const part of bundles.values()) part.installed = false;
   }
   return items;
 }
 
-class Compiler {
-  constructor({ id, engine, version, files }, update) {
-    this.id = id;
-    this.engine = engine;
-    this.name = `${engine} ${version}`;
-    this.files = Object.entries(files).map(([name, meta]) => ({
-      name, ...meta, url: new URL(`${id}/${name}?v=${meta.sha256}`, base).href,
+// Nim versions have different frontends but share one WASI SDK. Account for
+// it once, even when two versions start downloading it at the same time.
+export function sizeOf(items, missing = false) {
+  const parts = new Set(items.flatMap(c => c.parts));
+  let size = 0;
+  for (const part of parts) if (!missing || !part.installed) size += part.size;
+  return size;
+}
+
+class Bundle {
+  constructor(folder, files, update) {
+    this.files = files.map(([name, meta]) => ({
+      name, ...meta, url: new URL(`${folder}/${name}?v=${meta.sha256}`, base).href,
     }));
     this.size = this.files.reduce((sum, f) => sum + f.size, 0);
+    this.users = new Set();
     this.update = update;
-    this.stage = '';
-    this.error = '';
   }
 
-  get status() {
-    if (this.stage === 'Downloading') {
-      return `${Math.floor(this.bytes * 100 / this.size)}% · ${mb(this.bytes)} / ${mb(this.size)}`;
-    }
-    if (this.stage === 'Queued') return this.stage;
-    if (this.stage) return this.stage + '…';
-    if (this.installed) return this.memory ? 'This tab only' : 'Downloaded';
-    return 'Not downloaded';
-  }
-
-  async remove() {
-    if (cache) await Promise.all(this.files.map(f => cache.delete(f.url)));
-    this.memory = null;
-    this.error = '';
+  async release(item) {
+    this.users.delete(item);
+    if (this.users.size) return;
+    this.request?.abort();
+    await this.pending?.catch(() => {});
+    if (this.users.size) return;
     this.installed = false;
-    this.update();
+    this.memory = null;
+    if (cache) await Promise.all(this.files.map(f => cache.delete(f.url)));
   }
 
   async download(file, signal) {
@@ -111,17 +115,22 @@ class Compiler {
     return buffer.buffer;
   }
 
-  async load(signal) {
-    if (this.memory) return this.memory;
-    if (this.installed) {
-      const responses = await Promise.all(this.files.map(f => cache.match(f.url)));
-      if (responses.every(Boolean)) return Promise.all(responses.map(r => r.arrayBuffer()));
-      this.installed = false;
-      throw Error('Cached files were evicted. Download this compiler again.');
+  install(item) {
+    this.users.add(item);
+    if (this.installed) return;
+    if (!this.pending) {
+      this.request = new AbortController();
+      this.pending = this.save(this.request.signal).finally(() => {
+        // If one file failed, stop the other fetches before a retry.
+        this.request.abort();
+        this.pending = this.request = null;
+      });
     }
-    this.stage = 'Downloading';
+    return this.pending;
+  }
+
+  async save(signal) {
     this.bytes = 0;
-    this.update();
     const data = await Promise.all(this.files.map(f => this.download(f, signal)));
     signal.throwIfAborted();
     if (cache) {
@@ -130,19 +139,87 @@ class Compiler {
           signal.throwIfAborted();
           await cache.put(file.url, new Response(data[i]));
         }
-        signal.throwIfAborted();
       } catch {
-        await this.remove();
         signal.throwIfAborted();
         this.memory = data;
       }
     } else this.memory = data;
+    signal.throwIfAborted();
     this.installed = true;
-    return data;
+  }
+
+  async read() {
+    if (this.memory) return this.memory;
+    const responses = await Promise.all(this.files.map(f => cache.match(f.url)));
+    if (responses.every(Boolean)) return Promise.all(responses.map(r => r.arrayBuffer()));
+    this.installed = false;
+    throw Error('Cached files were evicted. Download this compiler again.');
+  }
+}
+
+class Compiler {
+  constructor({ id, engine, version, files }, update, bundles) {
+    this.id = id;
+    this.engine = engine;
+    this.name = `${engine} ${version}`;
+    const groups = new Map();
+    for (const [name, meta] of Object.entries(files)) {
+      const folder = meta.folder || id;
+      if (!groups.has(folder)) groups.set(folder, []);
+      groups.get(folder).push([name, meta]);
+    }
+    this.parts = [];
+    for (const [folder, group] of groups) {
+      if (!bundles.has(folder)) bundles.set(folder, new Bundle(folder, group, update));
+      this.parts.push(bundles.get(folder));
+    }
+    this.update = update;
+    this.stage = '';
+    this.error = '';
+  }
+
+  get installed() { return this.parts.every(part => part.installed); }
+  get memory() { return this.parts.some(part => part.memory); }
+  get size() { return this.downloadSize || sizeOf([this], !this.installed); }
+  get bytes() { return this.downloading?.reduce((sum, part) => sum + part.bytes, 0); }
+
+  get status() {
+    if (this.stage === 'Downloading') {
+      return `${Math.floor(this.bytes * 100 / this.size)}% · ${mb(this.bytes)} / ${mb(this.size)}`;
+    }
+    if (this.stage === 'Queued') return this.stage;
+    if (this.stage) return this.stage + '…';
+    if (this.installed) return this.memory ? 'This tab only' : 'Downloaded';
+    return 'Not downloaded';
+  }
+
+  async remove() {
+    await Promise.all(this.parts.map(part => part.release(this)));
+    this.error = '';
+    this.update();
+  }
+
+  async install(signal) {
+    this.stage = 'Downloading';
+    this.downloadSize = sizeOf([this], true);
+    this.downloading = this.parts.filter(p => !p.installed);
+    this.update();
+    try {
+      // Cancelling one consumer must not stop another one's download.
+      await Promise.race([
+        Promise.all(this.parts.map(part => part.install(this))),
+        new Promise((_, reject) => { signal.onabort = () => reject(signal.reason); }),
+      ]);
+    } catch (error) {
+      await this.remove();
+      throw error;
+    } finally {
+      signal.onabort = this.downloading = this.downloadSize = null;
+    }
   }
 
   // No source means install only. A new worker for each execution also resets
-  // compiler globals, VM memory, and the filesystem between programs.
+  // compiler globals, WASM memory, and the filesystem between programs.
   async start(source) {
     if (this.stage) return;
     const request = this.request = new AbortController();
@@ -157,15 +234,17 @@ class Compiler {
         reserved = true;
         signal.throwIfAborted();
       }
-      this.stage = 'Loading';
-      this.update();
-      const data = await this.load(signal);
+      if (!this.installed) await this.install(signal);
       signal.throwIfAborted();
       if (source === undefined) return;
+      this.stage = 'Loading';
+      this.update();
+      const data = (await Promise.all(this.parts.map(p => p.read()))).flat();
+      signal.throwIfAborted();
       this.stage = 'Starting';
       this.update();
       worker = new Worker(new URL('./worker.js', import.meta.url));
-      const files = Object.fromEntries(this.files.map((file, i) => [file.name, data[i]]));
+      const files = Object.fromEntries(this.parts.flatMap(p => p.files).map((file, i) => [file.name, data[i]]));
       return await new Promise((resolve, reject) => {
         signal.onabort = () => resolve();
         timer = setTimeout(() => reject(Error('Execution timed out after 30 seconds.')), 30000);

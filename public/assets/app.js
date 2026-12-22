@@ -1,4 +1,4 @@
-import { catalog, mb } from './compilers.js';
+import { catalog, mb, sizeOf } from './compilers.js';
 import { editor, showProblem, clearProblem, readLink, share, copy } from './editor.js';
 
 const $ = selector => document.querySelector(selector);
@@ -71,7 +71,7 @@ function update() {
   frame = requestAnimationFrame(() => {
     frame = null;
     const running = batch || panes.some(p => p.compiler.stage);
-    const missing = panes.reduce((n, p) => n + (p.compiler.installed ? 0 : p.compiler.size), 0);
+    const missing = sizeOf(panes.map(p => p.compiler), true);
     run.disabled = !panes.length;
     run.title = `${running ? 'Stop' : 'Run'} (Ctrl / Cmd + Enter)`;
     run.querySelector('use').setAttribute('href', running ? '#stop' : '#play');
@@ -106,9 +106,8 @@ function update() {
       close.disabled = !!batch;
       el.querySelector('select').disabled = !!(c.stage || batch);
     }
-    let total = 0;
+    const total = sizeOf(compilers.filter(c => c.installed));
     for (const [c, row] of downloads) {
-      if (c.installed) total += c.size;
       row.querySelector('span').textContent = c.error || (c.stage ? c.status : `${c.status} · ${mb(c.size)}`);
       const button = row.querySelector('button');
       button.disabled = c.stage === 'Queued';
@@ -237,21 +236,31 @@ function renderOutput(pane, first) {
   const output = el.querySelector('.result');
   if (!result) return output.replaceChildren();
   const content = document.createDocumentFragment();
-  for (const issue of result.diagnostics) {
+  function sourceLink(issue, text) {
     const link = document.createElement('button');
     link.className = 'issue';
-    link.textContent = formatIssue(issue);
+    link.textContent = text;
     link.onclick = () => {
       if (result.revision !== revision) return;
       view('editor');
       showProblem(compiler.name, issue, true);
     };
-    content.append(link);
+    return link;
   }
+  for (const issue of result.diagnostics) content.append(sourceLink(issue, formatIssue(issue)));
   if (result.stderr) {
     const log = document.createElement('div');
     log.className = 'stderr';
-    log.textContent = result.stderr;
+    let offset = 0;
+    if (compiler.engine === 'Nim' && result.code !== 0) {
+      // C stack frames have a line, assertions also include a byte column.
+      for (const match of result.stderr.matchAll(/\/tmp\/main\.nim\((\d+)(?:, (\d+))?\)/g)) {
+        const issue = { file: 'main.nim', line: +match[1], column: +(match[2] || 1), message: 'Runtime error' };
+        log.append(result.stderr.slice(offset, match.index), sourceLink(issue, match[0]));
+        offset = match.index + match[0].length;
+      }
+    }
+    log.append(result.stderr.slice(offset));
     content.append(log);
   }
   if (reference !== null && reference !== result.output) {

@@ -33,7 +33,7 @@ jobs:
           version: 4.0.22
       - name: Build compiler packages
         if: steps.packages.outputs.cache-hit != 'true'
-        run: tools/build-series.sh "${{ matrix.series }}"
+        run: tools/build-series.sh "${{ matrix.series }}" --no-index
       - uses: actions/upload-artifact@v4
         with:
           name: compilers-${{ matrix.series }}
@@ -53,11 +53,11 @@ jobs:
           pattern: compilers-*
           merge-multiple: true
           path: public/compilers
-      - run: python3 tools/build.py index
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci
+      - run: python3 tools/build.py index
       - run: npx playwright install --with-deps chromium
       - run: npm test
       - uses: actions/upload-artifact@v4

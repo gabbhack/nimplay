@@ -20,7 +20,7 @@ while read -r sha archive; do
   curl -fsSL --retry 3 "https://nim-lang.org/download/$archive" -o "$work/$archive"
   echo "$sha  $work/$archive" | sha256sum --check
   tar -xJf "$work/$archive" -C "$work"
-  PATH="$work/nim-$version/bin:$PATH" python3 tools/build.py "$target"
+  PATH="$work/nim-$version/bin:$PATH" python3 tools/build.py "$target" "${@:2}"
   built=true
 done < tools/nim.sha256
 if [[ $built != true ]]; then echo "No releases for $series" >&2; exit 1; fi
