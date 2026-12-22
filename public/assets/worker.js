@@ -231,6 +231,11 @@ self.onmessage = async ({ data: { job } }) => {
     if (error.name === 'ExitStatus') code = error.status;
     else if (error.message !== '') failure = (error.message || String(error)) + '\n';
   }
+  // A compile-time quit(0) throws ExitStatus before emit() runs.
+  if (code === 0 && format !== 'run' && generated === undefined) {
+    code = 1;
+    failure = 'Compiler exited without generating a file.\n';
+  }
   // Emscripten may translate a thrown print callback into errno 29 (EIO).
   // Never compare a truncated stream or a host error as program stdout.
   if (bytesWritten > maxBytes) {
