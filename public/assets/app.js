@@ -57,7 +57,6 @@ function installRow(compiler) {
     else compiler.start();
   };
   const remove = document.createElement('button');
-  remove.textContent = 'Remove';
   remove.onclick = () => { if (!compiler.stage) compiler.remove(); };
   downloads.set(compiler, { row, remove });
   $('#inventory').append(row);
@@ -121,14 +120,17 @@ function update() {
     for (const [c, { row, remove }] of downloads) {
       total += c.cached;
       const partial = c.cached && !c.installed;
+      const removeLabel = c.removalError ? 'Retry removal' : 'Remove';
       if (!c.stage && partial) {
+        remove.textContent = removeLabel;
         if (!remove.parentNode) row.append(remove);
       } else remove.remove();
-      row.querySelector('span').textContent = c.error || (c.stage || partial ? c.status : `${c.status} · ${mb(c.size)}`);
+      row.querySelector('span').textContent = c.removalError || c.error ||
+        (c.stage || partial ? c.status : `${c.status} · ${mb(c.size)}`);
       const button = row.querySelector('button');
       button.disabled = c.stage === 'Queued';
       button.textContent = button.disabled ? 'Queued' : c.stage ? 'Cancel' :
-        c.installed ? 'Remove' : c.error ? 'Retry' : 'Download';
+        c.installed ? removeLabel : c.error ? 'Retry' : 'Download';
       progress(row.querySelector('progress'), c);
     }
     $('footer').textContent = `${mb(total)} cached · Sizes before HTTP compression`;

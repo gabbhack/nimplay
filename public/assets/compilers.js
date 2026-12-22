@@ -65,6 +65,7 @@ export async function refreshCache(items, prune = false) {
     const installed = item.installed;
     for (const file of item.files) file.cached = keys.delete(file.url);
     if (!installed && item.installed) item.error = '';
+    if (!item.cached) item.removalError = '';
   }
   if (prune) await Promise.all([...keys].map(url => cache.delete(url)));
 }
@@ -95,6 +96,7 @@ class Compiler {
     this.update = update;
     this.stage = '';
     this.error = '';
+    this.removalError = '';
   }
 
   get cached() { return this.files.reduce((sum, f) => sum + (f.cached ? f.size : 0), 0); }
@@ -114,6 +116,7 @@ class Compiler {
   async remove() {
     this.memory = null;
     this.error = '';
+    this.removalError = '';
     if (cache) {
       await Promise.all(this.files.map(async file => {
         try {
@@ -122,7 +125,7 @@ class Compiler {
         } catch { /* Keep the last known state until the inventory confirms removal. */ }
       }));
       await cacheChanged(this);
-      if (this.cached) this.error = 'Could not remove all cached files. Try again.';
+      if (this.cached) this.removalError = 'Could not remove all cached files.';
     }
     this.update();
   }
@@ -213,6 +216,7 @@ class Compiler {
     const request = this.request = new AbortController();
     const { signal } = request;
     this.error = '';
+    this.removalError = '';
     let worker, timer, reserved = false;
     try {
       if (source !== undefined) {

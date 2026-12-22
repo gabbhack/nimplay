@@ -305,7 +305,7 @@ test('Remove releases a tab-only compiler after storage access is lost', async t
   assert.match(await page.textContent('#run span'), /Download & run/);
 });
 
-test('Remove retains the failed cache entry in the inventory until retry', async t => {
+async function failPartialRemoval(t) {
   const pkg = packages[0];
   const page = await open(t, '#v=' + pkg.id);
   await run(page);
@@ -326,9 +326,32 @@ test('Remove retains the failed cache entry in the inventory until retry', async
   await row.getByText(/Could not remove/).waitFor();
   assert.deepEqual(await compilerFiles(page), [wasm]);
   assert.ok((await page.textContent('dialog footer')).startsWith(mb(pkg.files[wasm].size)));
-  await row.getByRole('button', { name: 'Remove' }).click();
+  return { page, row };
+}
+
+test('Retry removal clears the remaining cache entry without downloading anything', async t => {
+  const { page, row } = await failPartialRemoval(t);
+  assert.deepEqual(await row.locator('button').allTextContents(), ['Download', 'Retry removal']);
+  const requests = [];
+  page.on('request', request => requests.push(request.url()));
+  await row.getByRole('button', { name: 'Retry removal', exact: true }).click();
   await row.getByText(/Not downloaded/).waitFor();
   assert.deepEqual(await compilerFiles(page), []);
+  assert.deepEqual(requests, []);
+});
+
+test('removing the remaining file in another tab clears the original removal error', async t => {
+  const { page, row } = await failPartialRemoval(t);
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await other.waitForSelector('#run:enabled');
+  await other.click('#manage');
+  await other.locator('#inventory .entry').first().getByRole('button', { name: 'Remove' }).click();
+  await page.locator('dialog footer').filter({ hasText: /^0\.0 MB cached/ }).waitFor();
+  assert.match(await row.locator('span').textContent(), /Not downloaded/);
+  assert.deepEqual(await row.locator('button').allTextContents(), ['Download']);
+  assert.equal(await page.textContent('.load-error'), '');
+  assert.match(await page.textContent('.state'), /Not downloaded/);
 });
 
 test('cancelling a cache write cannot undo a concurrent install in another tab', async t => {
