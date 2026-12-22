@@ -18,6 +18,10 @@ function stream() {
   const data = new Uint8Array(maxBytes);
   let length = 0;
   return {
+    put(byte) {
+      account(1);
+      data[length++] = byte;
+    },
     write(bytes) {
       account(bytes.byteLength);
       data.set(bytes, length);
@@ -56,13 +60,16 @@ async function generateC(files, source) {
     wasmBinary: files['nim.wasm'], thisProgram: '/nim/bin/nim',
     getPreloadedPackage: () => files['nim.data'],
     diagnostic: item => diagnostics.push(item),
-    print: logLine, printErr: logLine,
+    // Emscripten's line-oriented print callbacks drop NUL before accounting.
+    stdout: stderr.put, stderr: stderr.put,
   });
   const fs = nim.FS;
   fs.symlink('/nim/bin/nim', '/proc/self/exe');
   fs.mkdir('/out');
   fs.writeFile('/tmp/main.nim', source);
   const code = nim.callMain([]);
+  // Emscripten can convert a thrown write callback to EIO and keep going.
+  if (bytesWritten > maxBytes) throw Error(limitMessage);
   if (code) throw Error(diagnostics.length || bytesWritten ? '' : `Nim exited with code ${code}`);
   const sources = fs.readdir('/out').filter(name => name.endsWith('.c'))
     .map(name => fs.readFile('/out/' + name));
