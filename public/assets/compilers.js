@@ -136,19 +136,31 @@ class Compiler {
   async load(signal) {
     if (this.memory) return this.memory;
     const installed = this.installed;
-    const responses = cache ? await Promise.all(this.files.map(f => cache.match(f.url))) : [];
-    if (installed && responses.some(r => !r)) {
+    const repairs = [], absent = [];
+    let evicted = false;
+    const data = await Promise.all(this.files.map(async (file, i) => {
+      let response, buffer;
+      try {
+        response = await cache?.match(file.url);
+        if (response) buffer = await response.arrayBuffer();
+        else if (installed) evicted = true;
+      } catch {
+        // A failed lookup or body read is not proof of eviction. Fetch just
+        // this component instead of blocking the run on unavailable storage.
+      }
+      if (buffer && (installed || await verified(file, buffer))) return buffer;
+      if (response) repairs.push(i);
+      else absent.push(i);
+    }));
+    signal.throwIfAborted();
+    if (evicted) {
       await refreshCache([this]);
       cacheChanges?.postMessage(this.id);
       throw Error('Cached files were evicted. Download this compiler again.');
     }
-    const data = await Promise.all(this.files.map(async (file, i) => {
-      if (!responses[i]) return;
-      const buffer = await responses[i].arrayBuffer();
-      if (installed || await verified(file, buffer)) return buffer;
-    }));
-    signal.throwIfAborted();
-    const missing = [...this.files.keys()].filter(i => !data[i]);
+    // The catalog recognizes complete packages by key presence. Replace bad
+    // entries before adding any missing key, even if a later put is interrupted.
+    const missing = repairs.concat(absent);
     if (!missing.length) {
       this.cached = this.size;
       return data;
@@ -169,7 +181,10 @@ class Compiler {
           if (signal.aborted) break;
           await cache.put(this.files[i].url, new Response(data[i]));
         }
-      } catch { /* A full cache must not prevent this run. */ }
+      } catch {
+        // An unreadable key may still appear in the inventory after a failed put.
+        if (!signal.aborted) this.memory = data;
+      }
       await refreshCache([this]).catch(() => { this.cached = 0; });
       cacheChanges?.postMessage(this.id);
       signal.throwIfAborted();
