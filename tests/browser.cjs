@@ -602,7 +602,11 @@ test('low memory: cancelling queued individual runs and stopping all releases th
       assert.deepEqual([...requested], [versions[0]]);
       assert.equal(await page.evaluate(() => workerStats.started), 0);
     } finally { release(); }
-    await run(page);
+    // These runs are deliberately serial. Give each its own normal wait
+    // rather than requiring three compilations to fit one page timeout.
+    await page.click('#run');
+    const states = page.locator('.state');
+    for (let i = 0; i < 3; i++) await states.nth(i).filter({ hasText: /^Exit 0$/ }).waitFor();
     assert.deepEqual(await page.evaluate(() => workerStats), { active: 0, peak: 1, started: 3 });
   });
 
