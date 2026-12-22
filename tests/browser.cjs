@@ -63,6 +63,7 @@ when declared(NimVersion):
   import std/[json, sequtils, tables]
   {.warning: "demo".}
   echo NimVersion
+  echo hostCPU, " ", defined(wasm32)
 else:
   import std/syncio
   echo "Nimony"
@@ -74,7 +75,7 @@ echo "héllo".toUpperAscii()`);
     const label = `${pkg.id}: ${JSON.stringify(result)}`;
     assert.equal(result.error, '', label);
     assert.equal(result.valid?.code, 0, label);
-    const version = pkg.engine === 'Nim' ? pkg.version : 'Nimony';
+    const version = pkg.engine === 'Nim' ? `${pkg.version}\nwasm32 true` : 'Nimony';
     assert.equal(result.valid.output, `${version}\nHéLLO\n`, label);
     if (pkg.engine === 'Nim') {
       assert.equal(result.valid.stderr, '', label);
@@ -180,7 +181,9 @@ echo table[1]`);
   const error = results.accessed.diagnostics.find(d => d.level === 'Error');
   assert.equal(error?.line, 4, JSON.stringify(results));
   assert.match(error.message, /raises/);
-  assert.match(results.unavailable.output, /Module unavailable/);
+  assert.equal(results.unavailable.output, '');
+  assert.match(results.unavailable.stderr, /Module unavailable/);
+  assert.equal(results.missingImport.output, '');
   assert.match(results.missingImport.diagnostics[0].message, /import std\/syncio/);
 });
 
@@ -246,6 +249,9 @@ test('Diff ignores warnings, marks missing lines and compares long output', { sk
   await page.click('#diff');
   assert.equal((await page.innerText('.output')).match(/demo/g)?.length, 1);
   assert.equal(await page.locator('mark').count(), 0);
+  await compare('when not declared(NimVersion): stderr.writeLine("log")\necho 1');
+  assert.match(await page.locator('.output').last().innerText(), /log/);
+  assert.equal(await page.locator('mark').count(), 0);
   await compare('echo "abc"\nwhen declared(NimVersion): echo "def"');
   const mark = page.locator('mark');
   assert.equal(await mark.innerText(), 'Missing line');
@@ -278,14 +284,82 @@ test('output limit counts UTF-8 bytes including newlines in both engines', async
 when not declared(echo): import std/syncio
 echo ${expr}`);
         if (!result) throw Error(compiler.error);
-        results.push([result.code, result.output.length, result.output.slice(0, 60)]);
+        results.push([result.code, result.output.length, result.stderr]);
       }
       return results;
     }, pkg.id);
     assert.deepEqual(results[0].slice(0, 2), [0, 256 * 1024], JSON.stringify(results));
-    for (const [code, , message] of results.slice(1)) {
+    for (const [code, length, message] of results.slice(1)) {
       assert.equal(code, 1, pkg.id);
+      assert.equal(length, 0, pkg.id);
       assert.equal(message, 'Output limit reached (256 KiB)\n', pkg.id);
     }
   }
+});
+
+test('stdout preserves NUL bytes and excludes Nimony stderr and compiler traces', async t => {
+  const page = await open(t);
+  const results = await page.evaluate(async () => {
+    const { catalog } = await import('./assets/compilers.js');
+    const compilers = await catalog(() => {});
+    const results = {};
+    for (const engine of ['Nim', 'Nimony']) {
+      const compiler = compilers.find(c => c.engine === engine);
+      if (!compiler) continue;
+      results[engine] = await compiler.start(`when not declared(echo):
+  import std/syncio
+  stderr.writeLine("log")
+echo "a\\0b"`);
+      if (engine === 'Nimony') results.trace = await compiler.start('import std/syncio\necho unknownName');
+    }
+    return results;
+  });
+  for (const { engine } of [nim, nimony].filter(Boolean)) {
+    assert.equal(results[engine]?.code, 0, JSON.stringify(results));
+    assert.equal(results[engine].output, 'a\0b\n');
+    assert.equal(results[engine].stderr, engine === 'Nimony' ? 'log\n' : '');
+  }
+  if (nimony) {
+    assert.equal(results.trace.code, 1);
+    assert.equal(results.trace.output, '');
+    assert.match(results.trace.stderr, /Trace: instantiation from here/);
+  }
+});
+
+test('cancelling Back and Forward keeps both share links, the draft and the history order', async t => {
+  const first = url + '#b=ZWNobyAxMA', second = url + '#b=ZWNobyAyMA';
+  const page = await open(t, '#b=ZWNobyAxMA');
+  await page.goto(second);
+  await page.waitForFunction(() => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo 20');
+  for (const [move, from, to, expected] of [
+    ['goBack', second, first, 'echo 10'], ['goForward', first, second, 'echo 20'],
+  ]) {
+    await setSource(page, 'echo 21');
+    page.once('dialog', dialog => dialog.dismiss());
+    await page[move]();
+    await page.waitForURL(from);
+    assert.equal(await source(page), 'echo 21');
+    page.once('dialog', dialog => dialog.accept());
+    await page[move]();
+    await page.waitForURL(to);
+    await page.waitForFunction(value => document.querySelector('.CodeMirror').CodeMirror.getValue() === value, expected);
+  }
+});
+
+test('a successful manager Retry clears a run download error without running again', async t => {
+  const pkg = nim || nimony;
+  const page = await open(t, '#v=' + pkg.id);
+  await page.route(/\.wasm\?/, route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.click('#run');
+  await page.locator('.output').filter({ hasText: 'HTTP 503' }).waitFor();
+  await page.click('#manage');
+  const row = page.locator('.entry').first();
+  await row.getByText('Retry').click();
+  await row.getByText('Remove').waitFor();
+  assert.equal(await page.textContent('.state'), 'Downloaded');
+  assert.equal(await page.textContent('.output'), '');
+  await row.getByText('Remove').click();
+  await row.getByText('Download', { exact: true }).waitFor();
+  assert.match(await page.textContent('.state'), /Not downloaded/);
+  assert.equal(await page.textContent('.output'), '');
 });

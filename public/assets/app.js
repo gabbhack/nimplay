@@ -87,6 +87,8 @@ function update() {
     diff.disabled = !first || !panes.slice(1).some(p => p.result?.revision === first.revision);
     for (const { compiler: c, el, result, queued } of panes) {
       const state = el.querySelector('.state');
+      const error = el.querySelector('.load-error');
+      if (error.textContent !== c.error) error.textContent = c.error;
       const stale = result && revision !== result.revision;
       state.textContent = queued ? 'Queued' : c.stage ? c.status : c.error ? 'Failed' :
         !c.installed ? `Not downloaded · ${mb(c.size)}` : stale ? 'Outdated' :
@@ -172,7 +174,8 @@ function addPane(compiler) {
     // Don't copy Diff annotations into the program's output.
     if (!pane.result) return;
     const { diagnostics, stderr, output } = pane.result;
-    copy([...diagnostics.map(formatIssue), stderr + output].join('\n'), 'Output copied');
+    const separator = stderr && output && !stderr.endsWith('\n') ? '\n' : '';
+    copy([...diagnostics.map(formatIssue), stderr + separator + output].join('\n'), 'Output copied');
   };
   refreshChoices();
 }
@@ -221,9 +224,8 @@ function renderOutput() {
   const compare = diff.getAttribute('aria-pressed') === 'true';
   const first = panes[0]?.result;
   for (const { el, compiler, result } of panes) {
-    const output = el.querySelector('.output');
+    const output = el.querySelector('.result');
     output.replaceChildren();
-    if (compiler.error) output.textContent = compiler.error;
     if (!result) continue;
     for (const issue of result.diagnostics) {
       const link = document.createElement('button');
@@ -236,7 +238,12 @@ function renderOutput() {
       };
       output.append(link);
     }
-    if (result.stderr) output.append(result.stderr);
+    if (result.stderr) {
+      const log = document.createElement('div');
+      log.className = 'stderr';
+      log.textContent = result.stderr;
+      output.append(log);
+    }
     if (compare && first && first.revision === result.revision && first.output !== result.output) {
       renderDiff(output, first.output, result.output);
     } else output.append(result.output);
@@ -298,7 +305,7 @@ document.addEventListener('keydown', e => {
   }
 });
 
-let currentUrl = location.href.split('#')[0], selected = [];
+let currentUrl, position = 0, selected = [];
 function loadPanes() {
   for (const id of new Set(selected)) addPane(compilers.find(c => c.id === id));
   if (!panes.length) {
@@ -308,13 +315,25 @@ function loadPanes() {
 }
 
 function navigate() {
+  // A cancelled Back/Forward returns to the current entry. Do not reload it
+  // (or ask again) and, in particular, do not overwrite the destination URL.
+  if (location.href === currentUrl) return;
+  const next = history.state?.nimplayPosition ?? (currentUrl ? position + 1 : 0);
   const link = readLink();
   if (!link || (!editor.isClean() && editor.getValue() !== link.source &&
       !confirm('Discard unsaved changes and open the shared code?'))) {
-    history.replaceState(history.state, '', currentUrl);
+    if (currentUrl && position !== next) {
+      history.go(position - next);
+    } else {
+      // A malformed initial URL has no previous playground entry.
+      currentUrl ??= location.href.split('#')[0];
+      history.replaceState({ ...history.state, nimplayPosition: position }, '', currentUrl);
+    }
     return;
   }
   currentUrl = location.href;
+  position = next;
+  history.replaceState({ ...history.state, nimplayPosition: position }, '');
   stop();
   panes.length = 0;
   $('#panes').replaceChildren();
