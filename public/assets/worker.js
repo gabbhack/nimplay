@@ -46,17 +46,34 @@ function factory(files, name) {
   }
 }
 
-async function runNim(files, source) {
+// Generated files can include the entire JS runtime. Keep them separate
+// from the compiler log (including compile-time echo) and never execute them.
+let generated;
+function emit(fs, path) {
+  if (fs.stat(path).size > 2 * 1024 * 1024) throw Error('Generated code exceeds 2 MiB');
+  generated = decoder.decode(fs.readFile(path));
+  return 0;
+}
+
+async function runNim(files, source, format) {
   const vm = await factory(files, 'nim')({
     wasmBinary: files['nim.wasm'],
     getPreloadedPackage: () => files['nim.data'],
     diagnostic: item => diagnostics.push(item),
     // Emscripten's line-oriented print() drops NULs and adds line endings.
-    stdout: stdout.put,
+    stdout: format === 'run' ? stdout.put : stderr.put,
     printErr: line => logLine(line.replace(/\x1b\[[0-9;]*m/g, '')),
   });
-  postMessage({ stage: 'Running' });
-  return vm.ccall('runScript', 'number', ['string'], [source]);
+  postMessage({ stage: format === 'run' ? 'Running' : 'Compiling' });
+  const code = vm.ccall('runScript', 'number', ['string', 'string'], [source, format]);
+  if (code || format === 'run') return code;
+  const fs = vm.FS;
+  if (format === 'js') return emit(fs, '/tmp/main.js');
+  // Nim 2.4 writes <module>.<project>.nim2.nif; only main has equal hashes.
+  const name = format === 'nif' ? fs.readdir('/tmp/cache').find(f => /^([^.]+)\.\1\.nim2\.nif$/.test(f)) :
+    '@mmain.nim.' + format;
+  if (!name) throw Error('No NIF file generated for main.nim');
+  return emit(fs, '/tmp/cache/' + name);
 }
 
 function library(bytes) {
@@ -84,7 +101,7 @@ function compilerMessage(text) {
   }
 }
 
-async function runNimony(files, source) {
+async function runNimony(files, source, format) {
   const zipped = new Blob([files['stdlib.gz']]).stream();
   const raw = await new Response(zipped.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const std = library(new Uint8Array(raw));
@@ -118,6 +135,8 @@ async function runNimony(files, source) {
     }
     const code = tool.callMain(args);
     if (code) throw Error(diagnostics.length || bytesWritten ? '' : `${name} exited with code ${code}`);
+    // A single output path is the requested file, not input to another tool.
+    if (typeof results === 'string') return emit(fs, results);
     // Dead-code elimination emits a .c.nif for every reachable module.
     if (!results) results = fs.readdir('out').filter(f => f.endsWith('.c.nif')).map(f => 'out/' + f);
     for (const file of results) artifacts[file] = fs.readFile(file);
@@ -127,9 +146,11 @@ async function runNimony(files, source) {
   const checked = file => !lowered(file);
   postMessage({ stage: 'Checking' });
   await stage('webparse', [], [id + '.p.nif']);
-  await stage('nimsem', ['--base:.', '--cpu:wasm32', '--os:standalone', '--bits:32',
+  const check = ['--base:.', '--cpu:wasm32', '--os:standalone', '--bits:32',
     '--define:nimNativeAlloc', '--nimcache:.', '--stdcachedir:/std', 'm', '--isMain',
-    id + '.p.nif'], [id + '.s.nif', id + '.s.idx.nif'], checked);
+    id + '.p.nif'];
+  if (format === 'nif') return stage('nimsem', check, id + '.s.nif', checked);
+  await stage('nimsem', check, [id + '.s.nif', id + '.s.idx.nif'], checked);
 
   postMessage({ stage: 'Compiling' });
   const target = ['--bits:32', '--cpu:le', '--outdir:out'];
@@ -138,8 +159,17 @@ async function runNimony(files, source) {
   const libs = std.map(([file]) => file).filter(lowered);
   await stage('shoggoth', ['d', ...target, 'out/' + id + '.x.nif', ...libs],
     null, lowered);
-  await stage('jorogumo', ['w', '--plat:standalone', '--plat:wasm32', '-o:main.wasm',
-    'out/' + id + '.c.nif'], ['main.wasm']);
+  const input = 'out/' + id + '.c.nif';
+  const platform = ['--plat:standalone', '--plat:wasm32'];
+  if (format === 'js') {
+    return stage('jorogumo', ['j', ...platform, '--browser', '-o:main.js', input], 'main.js');
+  }
+  if (format !== 'run') {
+    const file = 'out/' + id + '.' + (format === 'llvm' ? 'll' : format);
+    return stage('lengc', [format, ...platform, '--bits:32', '--compileOnly', '--isMain',
+      '--nimcache:out', input], file);
+  }
+  await stage('jorogumo', ['w', ...platform, '-o:main.wasm', input], ['main.wasm']);
 
   postMessage({ stage: 'Running' });
   const exit = new Error('exit');
@@ -163,10 +193,10 @@ async function runNimony(files, source) {
   return code;
 }
 
-self.onmessage = async ({ data: { engine, files, source } }) => {
+self.onmessage = async ({ data: { engine, files, source, format = 'run' } }) => {
   let code = 1, failure = '';
   try {
-    code = await (engine === 'Nimony' ? runNimony : runNim)(files, source);
+    code = await (engine === 'Nimony' ? runNimony : runNim)(files, source, format);
   } catch (error) {
     if (error.name === 'ExitStatus') code = error.status;
     else if (error.message !== '') failure = (error.message || String(error)) + '\n';
@@ -176,6 +206,6 @@ self.onmessage = async ({ data: { engine, files, source } }) => {
   if (bytesWritten > maxBytes) {
     postMessage({ code: 1, output: '', stderr: limitMessage + '\n', diagnostics: [] });
   } else {
-    postMessage({ code, output: stdout.text(), stderr: stderr.text() + failure, diagnostics });
+    postMessage({ code, output: generated ?? stdout.text(), stderr: stderr.text() + failure, diagnostics });
   }
 };

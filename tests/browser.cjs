@@ -94,6 +94,100 @@ echo "héllo".toUpperAscii()`);
   }
 });
 
+test('generate the main module with every advertised backend without running it', async t => {
+  const page = await open(t);
+  const seen = new Set();
+  for (const pkg of packages) {
+    const series = pkg.id.slice(0, pkg.id.lastIndexOf('.'));
+    const formats = pkg.engine === 'Nimony' ? ['c', 'cpp', 'llvm', 'nif', 'js'] :
+      series === '2.4' ? ['c', 'cpp', 'nif', 'js'] : ['c', 'cpp', 'js'];
+    assert.deepEqual(pkg.formats, formats, pkg.id);
+    if (seen.has(series)) continue;
+    seen.add(series);
+    const generated = await page.evaluate(async id => {
+      const { catalog } = await import('./assets/compilers.js');
+      const compiler = (await catalog(() => {})).find(item => item.id === id);
+      const stages = new Set();
+      compiler.update = () => stages.add(compiler.stage);
+      const results = {};
+      for (const format of compiler.formats) {
+        results[format] = await compiler.start(`when not declared(echo): import std/syncio
+when declared(NimVersion):
+  {.warning: "demo".}
+  static: echo "built"
+proc artifactValue(n: int): int = n + 1
+echo artifactValue(41)`, format);
+        if (compiler.error) throw Error(compiler.error);
+      }
+      const invalid = await compiler.start('let x = unknownName', 'c');
+      return { results, invalid, stages: [...stages] };
+    }, pkg.id);
+    const { results, invalid, stages } = generated;
+    assert.ok(!stages.includes('Running'), pkg.id);
+    for (const format of formats) {
+      const { code, output, stderr, diagnostics } = results[format];
+      assert.equal(code, 0, `${pkg.id} ${format}: ${stderr} ${JSON.stringify(diagnostics)}`);
+      assert.match(output, /artifactValue/);
+      assert.equal(stderr, pkg.engine === 'Nim' ? 'built\n' : '');
+      if (pkg.engine === 'Nim') assert.match(diagnostics[0].message, /demo/);
+    }
+    assert.match(results.c.output, /#define NIM_INTBITS 32/);
+    assert.match(results.cpp.output, /#define NIM_INTBITS 32/);
+    assert.ok(results.cpp.output !== results.c.output);
+    assert.match(results.js.output, /function \w*artifactValue/);
+    if (results.nif) assert.match(results.nif.output, /^\(\.nif\d+\)[\s\S]*main\.nim/);
+    if (results.llvm) assert.match(results.llvm.output, /define i32 @artifactValue/);
+    assert.equal(invalid.code, 1);
+    assert.equal(invalid.output, '');
+    assert.match(invalid.diagnostics[0].message, /unknownName/);
+  }
+});
+
+test('output format follows the pane, share link, copy and diff', { skip: !nim || !nimony }, async t => {
+  const page = await open(t);
+  await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+  const formats = page.locator('.format');
+  assert.deepEqual(await formats.evaluateAll(all => all.map(el => el.value)), ['run', 'run']);
+  await formats.first().selectOption('c');
+  await formats.last().selectOption('llvm');
+  await setSource(page, `when not declared(echo): import std/syncio
+when declared(NimVersion): {.warning: "demo".}
+echo 42`);
+  await run(page);
+  assert.ok(await page.isDisabled('#diff'));
+  assert.match(await page.locator('.result code').last().textContent(), /LLVM IR/);
+  const first = page.locator('.result code').first();
+  await page.locator('.copy').first().click();
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+  await page.getByText('C copied', { exact: true }).waitFor();
+  assert.equal(await clipboard(), await first.textContent());
+  assert.match(await page.locator('.issue').first().textContent(), /demo/);
+  await page.click('#share');
+  await page.getByText('Link copied', { exact: true }).waitFor();
+  const link = await clipboard();
+  await formats.last().selectOption('c');
+  await page.locator('.result').last().locator('code').waitFor({ state: 'detached' });
+  await page.locator('.single').last().click();
+  await waitForExit(page, 0);
+  await page.click('#diff');
+  await page.waitForSelector('mark');
+  await page.goto(link);
+  await page.waitForFunction(() => document.querySelectorAll('.format')[1]?.value === 'llvm');
+  assert.equal(await formats.first().inputValue(), 'c');
+  assert.equal(await page.locator('.result code').count(), 0);
+  await page.locator('.close').first().click();
+  await page.selectOption('.compiler', nim.id);
+  assert.equal(await formats.first().inputValue(), 'run');
+  assert.equal(await page.locator('.format [value=llvm]').count(), 0);
+});
+
+test('oversized generated files are rejected instead of truncated', { skip: !nim }, async t => {
+  const page = await open(t, `#v=${nim.id}&f=js`);
+  await setSource(page, 'import std/strutils\nconst payload = "x".repeat(2097153)\necho payload');
+  await run(page, 1);
+  assert.equal(await page.textContent('.output'), 'Generated code exceeds 2 MiB\n');
+});
+
 test('comparison, cache, diff and compiler-suggested replacement', { skip: !nim || !nimony }, async t => {
   const page = await open(t);
   const requests = () => page.evaluate(() => performance.getEntriesByType('resource')
@@ -392,6 +486,10 @@ test('mobile workspace, completion and editing a legacy link', async t => {
     assert.ok(run.y + run.height <= height && run.x + run.width <= width);
     assert.equal(await page.evaluate(() => document.body.scrollWidth), width);
     await page.click('nav [data-view=results]');
+    const format = await page.locator('.format').first().boundingBox();
+    const copy = await page.locator('.copy').first().boundingBox();
+    assert.ok(format.y < copy.y + copy.height && copy.y < format.y + format.height);
+    assert.ok(format.x + format.width <= copy.x && copy.x + copy.width <= width);
     await page.click('nav [data-view=editor]');
   }
   await page.locator('#editor').click();
@@ -455,18 +553,18 @@ test('same-tab share links update code and panes only after confirming edits', a
   const first = '#b=ZWNobyAyNQ&v=' + id;
   await page.goto(url + first);
   await page.waitForFunction(() => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo 25');
-  assert.deepEqual(await page.locator('article select').evaluateAll(all => all.map(el => el.value)), [id]);
+  assert.deepEqual(await page.locator('article .compiler').evaluateAll(all => all.map(el => el.value)), [id]);
   await setSource(page, 'echo 26');
   const next = '#b=' + Buffer.from('echo "😀"').toString('base64url') + '&v=' + packages[0].id;
   page.once('dialog', dialog => dialog.dismiss());
   await page.goto(url + next);
   await page.waitForURL(url + first);
   assert.equal(await source(page), 'echo 26');
-  assert.equal(await page.inputValue('article select'), id);
+  assert.equal(await page.inputValue('article .compiler'), id);
   page.once('dialog', dialog => dialog.accept());
   await page.goto(url + next);
   await page.waitForFunction(() => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo "😀"');
-  assert.equal(await page.inputValue('article select'), packages[0].id);
+  assert.equal(await page.inputValue('article .compiler'), packages[0].id);
   assert.equal(await page.innerText('.output'), '');
 });
 
