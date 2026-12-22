@@ -27,7 +27,8 @@ link in the same tab asks before replacing unsaved edits.
   installed. Choose **Download** or **Run** to verify the cached files and
   fetch only missing or damaged components. **Remove** clears the tab's copy
   even if storage is unavailable. Files that could not be deleted stay in the
-  cached total until you retry or the manager confirms they are gone.
+  cached total until the manager confirms they are gone. Choose **Retry removal**
+  to delete the remaining files without downloading anything.
   The manager refreshes when opened and listens for changes from
   other tabs where supported. No persistent storage permission is requested.
   Without Cache Storage, packages only last for the current page. Source code
