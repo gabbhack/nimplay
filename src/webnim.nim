@@ -51,7 +51,7 @@ proc compileToC() =
   conf.nimcacheDir = AbsoluteDir("/out")
   conf.outDir = conf.projectPath
   conf.outFile = RelativeFile("main")
-  conf.globalOptions.incl {optCompileOnly, optNoMain}
+  conf.globalOptions.incl optCompileOnly
   conf.setCC("clang", unknownLineInfo)
   template option(name, value: string) =
     processSwitch(name, value, passCmd2, unknownLineInfo, conf)
@@ -75,6 +75,9 @@ proc compileToC() =
     registerPass(graph, cgenPass)
     compileProject(graph)
   if conf.errorCounter > 0: quit(1)
+  # Keep normal program semantics while generating module cleanup. Only
+  # replace the C entry point with wasi_main.c once ARC teardown is in place.
+  conf.globalOptions.incl optNoMain
   cgenWriteModules(graph.backend, conf)
 
 compileToC()

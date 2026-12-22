@@ -72,6 +72,15 @@ when declared(NimVersion):
   var x = -17.cint
   let p = addr x
   echo absC(p[])
+  type Resource = object
+    id: int
+  proc \`=destroy\`(r: var Resource) = echo "destroy ", r.id
+  proc local() =
+    var r = Resource(id: 2)
+    echo "use ", r.id
+  var resource = Resource(id: 1)
+  echo "use ", resource.id
+  local()
 else:
   import std/syncio
   echo "Nimony"
@@ -83,8 +92,10 @@ echo "héllo".toUpperAscii()`);
     const label = `${pkg.id}: ${JSON.stringify(result)}`;
     assert.equal(result.error, '', label);
     assert.equal(result.valid?.code, 0, label);
-    const version = pkg.engine === 'Nim' ? `${pkg.version}\nwasm32 true\n17` : 'Nimony';
-    assert.equal(result.valid.output, `${version}\nHéLLO\n`, label);
+    const expected = pkg.engine === 'Nim'
+      ? `${pkg.version}\nwasm32 true\n17\nuse 1\nuse 2\ndestroy 2\nHéLLO\ndestroy 1\n`
+      : 'Nimony\nHéLLO\n';
+    assert.equal(result.valid.output, expected, label);
     if (pkg.engine === 'Nim') {
       assert.equal(result.valid.stderr, '', label);
       const warnings = result.valid.diagnostics.filter(d => d.level === 'Warning' && d.message.includes('demo'));
