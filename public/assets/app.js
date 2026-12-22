@@ -1,5 +1,5 @@
 import { catalog, mb } from './compilers.js';
-import { editor, showProblem, clearProblem, selected, share, copy } from './editor.js';
+import { editor, showProblem, clearProblem, readLink, share, copy } from './editor.js';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];
@@ -38,10 +38,16 @@ divider.onkeydown = e => {
 $('#share').onclick = () => share(panes.map(p => p.compiler.id));
 $('#manage').onclick = () => dialog.showModal();
 $('#dismiss').onclick = () => dialog.close();
+
+function isQueued(compiler) {
+  return panes.some(pane => pane.compiler === compiler && pane.queued);
+}
+
 function installRow(compiler) {
   const row = $('#download-row').content.firstElementChild.cloneNode(true);
   row.querySelector('strong').textContent = compiler.name;
   row.querySelector('button').onclick = () => {
+    if (isQueued(compiler)) return; // Also guard the frame before update() paints.
     if (compiler.stage) compiler.request.abort();
     else if (compiler.installed) compiler.remove();
     else compiler.start();
@@ -77,7 +83,8 @@ function update() {
       panes.length > 1 ? 'Run all' : 'Run';
     $('#compare').disabled = !!batch || panes.length >= limit || !nextCompiler();
     diff.hidden = panes.length < 2;
-    diff.disabled = panes.filter(p => p.result).length < 2;
+    const first = panes[0]?.result;
+    diff.disabled = !first || !panes.slice(1).some(p => p.result?.revision === first.revision);
     for (const { compiler: c, el, result, queued } of panes) {
       const state = el.querySelector('.state');
       const stale = result && revision !== result.revision;
@@ -102,7 +109,10 @@ function update() {
     for (const [c, row] of downloads) {
       if (c.installed) total += c.size;
       row.querySelector('span').textContent = c.error || (c.stage ? c.status : `${c.status} · ${mb(c.size)}`);
-      row.querySelector('button').textContent = c.stage ? 'Cancel' : c.installed ? 'Remove' : c.error ? 'Retry' : 'Download';
+      const button = row.querySelector('button');
+      button.disabled = isQueued(c);
+      button.textContent = button.disabled ? 'Queued' : c.stage ? 'Cancel' :
+        c.installed ? 'Remove' : c.error ? 'Retry' : 'Download';
       progress(row.querySelector('progress'), c);
     }
     $('footer').textContent = `${mb(total)} downloaded`;
@@ -154,10 +164,16 @@ function addPane(compiler) {
     refreshChoices();
   };
   el.querySelector('.single').onclick = () => {
+    if (pane.queued) return;
     if (pane.compiler.stage) pane.compiler.request.abort();
     else execute(pane, editor.getValue(), revision);
   };
-  el.querySelector('.copy').onclick = () => copy(el.querySelector('.output').innerText, 'Output copied');
+  el.querySelector('.copy').onclick = () => {
+    // Don't copy Diff annotations into the program's output.
+    if (!pane.result) return;
+    const { diagnostics, stderr, output } = pane.result;
+    copy([...diagnostics.map(formatIssue), stderr + output].join('\n'), 'Output copied');
+  };
   refreshChoices();
 }
 $('#compare').onclick = () => {
@@ -169,6 +185,38 @@ diff.onclick = () => {
   diff.setAttribute('aria-pressed', diff.getAttribute('aria-pressed') !== 'true');
   renderOutput();
 };
+
+function formatIssue(issue) {
+  return `${issue.file.split('/').pop()}:${issue.line}:${issue.column} ${issue.level}: ${issue.message}`;
+}
+
+function renderDiff(output, reference, text) {
+  // Bound DOM work by line count, not string length. Keep line endings so a
+  // final newline isn't counted as an extra blank line.
+  const maxLines = 4096;
+  const split = value => value ? value.split(/(?<=\n)/, maxLines + 1) : [];
+  const base = split(reference), lines = split(text);
+  const count = Math.max(base.length, lines.length);
+  if (count > maxLines) {
+    const note = document.createElement('div');
+    note.className = 'diff-note';
+    note.textContent = `Diff unavailable: more than ${maxLines} lines.`;
+    output.append(note, text);
+    return;
+  }
+  for (let i = 0; i < count; i++) {
+    const line = lines[i];
+    if (line === base[i]) {
+      output.append(line);
+      continue;
+    }
+    const mark = document.createElement('mark');
+    mark.textContent = line === undefined ? 'Missing line' : line === '\n' ? 'Empty line' : line.replace(/\n$/, '');
+    output.append(mark);
+    if (i < count - 1 || line?.endsWith('\n')) output.append('\n');
+  }
+}
+
 function renderOutput() {
   const compare = diff.getAttribute('aria-pressed') === 'true';
   const first = panes[0]?.result;
@@ -180,7 +228,7 @@ function renderOutput() {
     for (const issue of result.diagnostics) {
       const link = document.createElement('button');
       link.className = 'issue';
-      link.textContent = `${issue.file.split('/').pop()}:${issue.line}:${issue.column} ${issue.level}: ${issue.message}`;
+      link.textContent = formatIssue(issue);
       link.onclick = () => {
         if (result.revision !== revision) return;
         view('editor');
@@ -188,20 +236,10 @@ function renderOutput() {
       };
       output.append(link);
     }
-    const text = result.output;
-    if (compare && first && first !== result && first.revision === result.revision && text.length < 16384) {
-      const base = first.output.split('\n');
-      const lines = text.split('\n');
-      lines.forEach((line, i) => {
-        if (line === base[i]) output.append(line);
-        else {
-          const mark = document.createElement('mark');
-          mark.textContent = line;
-          output.append(mark);
-        }
-        if (i < lines.length - 1) output.append('\n');
-      });
-    } else output.append(text);
+    if (result.stderr) output.append(result.stderr);
+    if (compare && first && first.revision === result.revision && first.output !== result.output) {
+      renderDiff(output, first.output, result.output);
+    } else output.append(result.output);
   }
 }
 
@@ -229,12 +267,13 @@ function highlightError(list) {
   }
 }
 
+function stop() {
+  batch?.abort();
+  for (const pane of panes) pane.compiler.request?.abort();
+}
+
 run.onclick = async () => {
-  if (batch || panes.some(p => p.compiler.stage)) {
-    batch?.abort();
-    for (const pane of panes) pane.compiler.request?.abort();
-    return;
-  }
+  if (batch || panes.some(p => p.compiler.stage)) return stop();
   view('results');
   batch = new AbortController();
   const source = editor.getValue(), rev = revision;
@@ -259,14 +298,40 @@ document.addEventListener('keydown', e => {
   }
 });
 
-try {
-  compilers = await catalog(update);
-  for (const c of compilers) installRow(c);
+let currentUrl = location.href.split('#')[0], selected = [];
+function loadPanes() {
   for (const id of new Set(selected)) addPane(compilers.find(c => c.id === id));
   if (!panes.length) {
     addPane(compilers[0]);
     addPane(compilers.find(c => c.engine !== compilers[0].engine));
   }
+}
+
+function navigate() {
+  const link = readLink();
+  if (!link || (!editor.isClean() && editor.getValue() !== link.source &&
+      !confirm('Discard unsaved changes and open the shared code?'))) {
+    history.replaceState(history.state, '', currentUrl);
+    return;
+  }
+  currentUrl = location.href;
+  stop();
+  panes.length = 0;
+  $('#panes').replaceChildren();
+  editor.setValue(link.source);
+  editor.clearHistory();
+  editor.markClean();
+  selected = link.selected;
+  if (compilers.length) loadPanes();
+  view('editor');
+}
+window.addEventListener('hashchange', navigate);
+navigate();
+
+try {
+  compilers = await catalog(update);
+  for (const c of compilers) installRow(c);
+  loadPanes();
 } catch (error) {
   $('#panes').textContent = $('#inventory').textContent = error.message;
   view('results');

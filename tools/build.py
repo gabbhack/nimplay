@@ -38,15 +38,13 @@ def compile_wasm(src, dest, *, vm=False, lib=None):
                   '--preload-file', f'"{lib}@/nim/lib"']
     else:
         flags += ['-sINVOKE_RUN=0', '-sEXIT_RUNTIME=1', '-sEXPORTED_RUNTIME_METHODS=FS,callMain']
-    # Without GC the VM heap dies with the worker. Nim's allocator hits the
-    # 512 MiB limit importing strutils in 2.2.2 and 2.2.4. Use Emscripten's
-    # libc interface only there: the 2.4 VM requires 16-byte alignment.
-    allocator = ['-d:useMalloc'] if vm and dest.parent.name in ('2.2.2', '2.2.4') else []
-    # Legacy Nim VMs use the i386 profile. Nimony must use wasm32's ABI: the
-    # i386 alignment of 64-bit values breaks nimsem on generic instantiations.
-    cpu = 'i386' if vm else 'wasm32'
-    run('nim', 'c', '--hints:off', '-d:release', '--opt:none', *allocator,
-        '--gc:none' if vm else '--mm:arc', '--threads:off', '--os:linux',
+    # These VMs exhaust the worker heap on std/json without reclamation.
+    # ARC (also used for Nimony) needs wasm32's alignment for 64-bit fields.
+    # Keep the legacy i386 profile for the other, single-use VMs.
+    arc = not vm or dest.parent.name in ('2.2.2', '2.2.4')
+    cpu = 'wasm32' if arc else 'i386'
+    run('nim', 'c', '--hints:off', '-d:release', '--opt:none',
+        '--mm:arc' if arc else '--gc:none', '--threads:off', '--os:linux',
         f'--cpu:{cpu}', '--cc:clang', '--clang.exe:emcc', '--clang.linkerexe:emcc',
         '--clang.options.linker:', '--parallelBuild:4', '--passC:-Oz',
         '--passL:' + ' '.join(flags) + f' "{stub}"', f'--nimcache:{cache}',

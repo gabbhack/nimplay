@@ -4,23 +4,26 @@ Run a single Nim file in a browser and compare its output across compiler
 versions. Forked from [PMunch's playground](https://github.com/PMunch/nim-playground-frontend/).
 The site is static: a compiler download contains no user code. The program and
 its output stay on the device. **Share** puts the source and selected compilers
-in the URL fragment; anyone with the link can read the code.
+in the URL fragment; anyone with the link can read the code. Opening a shared
+link in the same tab asks before replacing unsaved edits.
 
 ## Using the playground
 
 - Select a version in each output pane. **Compare** adds a pane (up to six).
   **Run all** or Ctrl/Cmd+Enter runs the same snapshot with up to two concurrent
-  workers. **Diff** highlights lines that differ from the first output at the
-  same position. Editing the source marks old results as outdated.
+  workers. **Diff** compares stdout line by line with the first pane, excluding
+  compiler diagnostics. It marks missing lines and reports when either output
+  exceeds 4,096 lines. Editing the source marks old results as outdated.
 - Nothing is downloaded until you run or install a compiler. **Compilers**
   lists the installed packages, actual download progress, and removal controls.
   HTTPS or localhost enables persistent Cache Storage and SHA-256 verification;
   without Cache Storage, packages only persist in the current tab.
 - On small screens switch between **Code** and **Output**. Select a diagnostic
-  to return to the source location. Tab accepts a completion; Ctrl+Space requests
-  suggestions for the current word. Suggestions use Nim keywords and words in
-  the file, not a language server. Errors are collected on run, not on each edit.
-  Use **Examples → Fix a typo** to try a compiler-suggested replacement.
+  to return to the source location. Tab accepts a completion, Enter inserts a
+  newline and Ctrl+Space requests suggestions for the current word. Suggestions
+  use Nim keywords and words in the file, not a language server. Errors are
+  collected on run, not on each edit. Use **Examples → Fix a typo** to try a
+  compiler-suggested replacement.
 
 ## Local build
 
@@ -68,7 +71,8 @@ are ignored. The compiler download is not part of the initial page load.
   external commands, or multi-file projects. Requires `DecompressionStream`.
 - Each run owns a new worker, heap and virtual filesystem. **Stop** terminates
   the worker. There is a 30-second execution deadline and a 256 KiB output
-  limit. A downloaded package is independent of a running instance.
+  limit measured in UTF-8 bytes, including newlines. A downloaded package is
+  independent of a running instance.
 
 ## Browser tests
 
