@@ -187,6 +187,89 @@ test('partial compilers are counted, removable and resumed only from verified fi
   assert.match(await page.textContent('dialog footer'), /^0\.0 MB cached/);
 });
 
+for (const interruption of ['cancel', 'quota']) {
+  test(`interrupted cache repair (${interruption}) never publishes a damaged compiler`, async t => {
+    const pkg = packages[0];
+    const page = await open(t, '#v=' + pkg.id);
+    const result = await page.evaluate(async interruption => {
+      const { catalog, refreshCache } = await import('./assets/compilers.js');
+      const [compiler] = await catalog(() => {});
+      await compiler.start();
+      const cache = await caches.open('nimplay-compilers-v1');
+      const js = compiler.files.find(f => f.name.endsWith('.js'));
+      const wasm = compiler.files.find(f => f.name.endsWith('.wasm'));
+      await cache.delete(js.url);
+      const bytes = new Uint8Array(await (await cache.match(wasm.url)).arrayBuffer());
+      bytes[0] ^= 1;
+      await cache.put(wasm.url, new Response(bytes));
+      await refreshCache([compiler]);
+
+      // Interrupt after one successful write, whichever component is first.
+      const put = Cache.prototype.put;
+      let writes = 0;
+      Cache.prototype.put = async function (...args) {
+        if (writes) throw new DOMException('Full', 'QuotaExceededError');
+        await put.apply(this, args);
+        writes++;
+        if (interruption === 'cancel') compiler.request.abort();
+      };
+      try { await compiler.start(); } finally { Cache.prototype.put = put; }
+      const [reopened] = await catalog(() => {});
+      return { writes, status: compiler.status, installed: reopened.installed };
+    }, interruption);
+    assert.equal(result.writes, 1);
+    assert.equal(result.installed, false);
+    assert.match(result.status, interruption === 'cancel' ? /Partial/ : /This tab only/);
+    await page.reload();
+    await run(page);
+    assert.deepEqual(await compilerFiles(page), Object.keys(pkg.files).sort());
+  });
+}
+
+test('an unreadable cached response downloads only the affected component', async t => {
+  const pkg = packages[0];
+  const page = await open(t, '#v=' + pkg.id);
+  await run(page);
+  const wasm = Object.keys(pkg.files).find(name => name.endsWith('.wasm'));
+  const requested = [];
+  page.on('request', req => {
+    const url = new URL(req.url());
+    if (url.searchParams.has('v')) requested.push(url.pathname.split('/').pop());
+  });
+  const result = await page.evaluate(async name => {
+    const { catalog } = await import('./assets/compilers.js');
+    const [compiler] = await catalog(() => {});
+    const match = Cache.prototype.match;
+    Cache.prototype.match = async function (url) {
+      const response = await match.call(this, url);
+      if (new URL(url).pathname.endsWith('/' + name)) {
+        response.arrayBuffer = async () => { throw Error('Unreadable response'); };
+      }
+      return response;
+    };
+    return compiler.start('when not declared(echo): import std/syncio\necho 123');
+  }, wasm);
+  assert.deepEqual(requested, [wasm]);
+  assert.equal(result?.output, '123\n');
+});
+
+test('cache access lost after startup falls back to one download and in-memory runs', async t => {
+  const pkg = packages[0];
+  const page = await open(t, '#v=' + pkg.id);
+  const result = await page.evaluate(async () => {
+    const { catalog } = await import('./assets/compilers.js');
+    const [compiler] = await catalog(() => {});
+    const unavailable = async () => { throw new DOMException('Unavailable', 'InvalidStateError'); };
+    Cache.prototype.match = Cache.prototype.put = Cache.prototype.keys = unavailable;
+    const source = 'when not declared(echo): import std/syncio\necho 123';
+    const first = await compiler.start(source);
+    const second = await compiler.start(source);
+    const requests = performance.getEntriesByType('resource').filter(r => r.name.includes('?v='));
+    return { status: compiler.status, outputs: [first?.output, second?.output], requests: requests.length };
+  });
+  assert.deepEqual(result, { status: 'This tab only', outputs: ['123\n', '123\n'], requests: Object.keys(pkg.files).length });
+});
+
 test('cancelling a cache write cannot undo a concurrent install in another tab', async t => {
   const pkg = packages[0];
   const page = await open(t, '#v=' + pkg.id);
