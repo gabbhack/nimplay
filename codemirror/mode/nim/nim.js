@@ -353,6 +353,7 @@ CodeMirror.defineMode("nim", function(conf, parserConf) {
   }
 
   var external = {
+    completions: commonkeywords.concat(commonBuiltins),
     startState: function(basecolumn) {
       return {
         tokenize: tokenBase,

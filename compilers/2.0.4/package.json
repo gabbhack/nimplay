@@ -1,0 +1,19 @@
+{
+  "id": "2.0.4",
+  "engine": "Nim",
+  "version": "2.0.4",
+  "files": {
+    "nim.js": {
+      "size": 100566,
+      "sha256": "2cfbe56f1aae5729c2318806deb7fce4dcd6090f63619ea47dc7e15e48520579"
+    },
+    "nim.data": {
+      "size": 4789604,
+      "sha256": "b815ffa294349482a225dddf74c17a99d23b6bca71f44093a70113d80db791df"
+    },
+    "nim.wasm": {
+      "size": 4433616,
+      "sha256": "123259bc56894871f7ccdd57f6b245206f238a1cabca89716be352f8845bb822"
+    }
+  }
+}
