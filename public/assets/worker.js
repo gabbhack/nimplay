@@ -193,7 +193,13 @@ async function runNimony(files, source, format) {
   return code;
 }
 
-self.onmessage = async ({ data: { engine, files, source, format = 'run' } }) => {
+self.onmessage = async ({ data: { job } }) => {
+  // Never let a malformed request fall back to the VM's default Run mode.
+  if (!job?.format) {
+    postMessage({ code: 1, output: '', stderr: 'Incompatible compiler client. Reload the page.\n', diagnostics: [] });
+    return;
+  }
+  const { engine, files, source, format } = job;
   let code = 1, failure = '';
   try {
     code = await (engine === 'Nimony' ? runNimony : runNim)(files, source, format);
@@ -204,8 +210,8 @@ self.onmessage = async ({ data: { engine, files, source, format = 'run' } }) => 
   // Emscripten may translate a thrown print callback into errno 29 (EIO).
   // Never compare a truncated stream or a host error as program stdout.
   if (bytesWritten > maxBytes) {
-    postMessage({ code: 1, output: '', stderr: limitMessage + '\n', diagnostics: [] });
+    postMessage({ format, code: 1, output: '', stderr: limitMessage + '\n', diagnostics: [] });
   } else {
-    postMessage({ code, output: generated ?? stdout.text(), stderr: stderr.text() + failure, diagnostics });
+    postMessage({ format, code, output: generated ?? stdout.text(), stderr: stderr.text() + failure, diagnostics });
   }
 };

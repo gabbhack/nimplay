@@ -128,6 +128,7 @@ echo artifactValue(41)`, format);
       const { code, output, stderr, diagnostics } = results[format];
       assert.equal(code, 0, `${pkg.id} ${format}: ${stderr} ${JSON.stringify(diagnostics)}`);
       assert.match(output, /artifactValue/);
+      assert.equal(results[format].format, format);
       assert.equal(stderr, pkg.engine === 'Nim' ? 'built\n' : '');
       if (pkg.engine === 'Nim') assert.match(diagnostics[0].message, /demo/);
     }
@@ -142,6 +143,34 @@ echo artifactValue(41)`, format);
     assert.match(invalid.diagnostics[0].message, /unknownName/);
   }
 });
+
+test('generation bypasses the cached run-only worker and rejects incompatible replies',
+  { skip: !nim || !nimony }, async t => {
+    const page = await open(t, `#v=${nim.id},${nimony.id}&f=c,js`);
+    const workers = [];
+    page.on('worker', worker => workers.push(new URL(worker.url())));
+    await setSource(page, 'when not declared(echo): import std/syncio\necho 42');
+    await run(page);
+    assert.equal(workers.length, 2);
+    assert.ok(workers.every(url => url.searchParams.has('v')));
+    const files = await page.locator('.result code').allTextContents();
+    assert.match(files[0], /#define NIM_INTBITS/);
+    assert.match(files[1], /function /);
+
+    // Even a stale script served at the *new* URL must not receive runnable
+    // input in the legacy fields, or have its untyped reply accepted.
+    await page.route(/\/worker\.js\?/, route => route.fulfill({
+      contentType: 'text/javascript',
+      body: `onmessage = ({ data: { source, files } }) => {
+        if (source !== undefined || files !== undefined) throw Error('Legacy worker received a program');
+        postMessage({ code: 0, output: '42', stderr: '', diagnostics: [] });
+      }`,
+    }));
+    await page.click('#run');
+    await page.waitForFunction(() => [...document.querySelectorAll('.state')].every(el => el.textContent === 'Failed'));
+    for (const text of await page.locator('.output').allTextContents()) assert.match(text, /^Incompatible compiler worker/);
+    assert.equal(await page.locator('.copy:enabled').count(), 0);
+  });
 
 test('output format follows the pane, share link, copy and diff', { skip: !nim || !nimony }, async t => {
   const page = await open(t);
@@ -266,6 +295,18 @@ const compilerFiles = page => page.evaluate(async () => {
   return (await cache.keys()).map(req => new URL(req.url).pathname.split('/').pop()).sort();
 });
 
+// UI assets and the worker also have versioned URLs. Count only package files.
+function trackPackageDownloads(page) {
+  const requested = [];
+  page.on('request', req => {
+    const { pathname } = new URL(req.url());
+    if (pathname.includes('/compilers/') && !pathname.endsWith('/index.json')) {
+      requested.push(pathname.split('/').pop());
+    }
+  });
+  return requested;
+}
+
 test('partial compilers are counted, removable and resumed only from verified files', async t => {
   const pkg = packages[0];
   const page = await open(t, '#v=' + pkg.id);
@@ -294,11 +335,7 @@ test('partial compilers are counted, removable and resumed only from verified fi
     bytes[0] ^= 1;
     await cache.put(key, new Response(bytes));
   }, js);
-  const requested = [];
-  page.on('request', req => {
-    const url = new URL(req.url());
-    if (url.searchParams.has('v')) requested.push(url.pathname.split('/').pop());
-  });
+  const requested = trackPackageDownloads(page);
   await row.getByText('Download', { exact: true }).click();
   await row.getByText('Downloaded', { exact: false }).waitFor();
   assert.deepEqual(requested.sort(), [js, wasm].sort());
@@ -378,11 +415,7 @@ test('an unreadable cached response downloads only the affected component', asyn
   const page = await open(t, '#v=' + pkg.id);
   await run(page);
   const wasm = Object.keys(pkg.files).find(name => name.endsWith('.wasm'));
-  const requested = [];
-  page.on('request', req => {
-    const url = new URL(req.url());
-    if (url.searchParams.has('v')) requested.push(url.pathname.split('/').pop());
-  });
+  const requested = trackPackageDownloads(page);
   const result = await page.evaluate(async name => {
     const { catalog } = await import('./assets/compilers.js');
     const [compiler] = await catalog(() => {});
@@ -403,6 +436,7 @@ test('an unreadable cached response downloads only the affected component', asyn
 test('cache access lost after startup falls back to one download and in-memory runs', async t => {
   const pkg = packages[0];
   const page = await open(t, '#v=' + pkg.id);
+  const requested = trackPackageDownloads(page);
   const result = await page.evaluate(async () => {
     const { catalog } = await import('./assets/compilers.js');
     const [compiler] = await catalog(() => {});
@@ -411,10 +445,10 @@ test('cache access lost after startup falls back to one download and in-memory r
     const source = 'when not declared(echo): import std/syncio\necho 123';
     const first = await compiler.start(source);
     const second = await compiler.start(source);
-    const requests = performance.getEntriesByType('resource').filter(r => r.name.includes('?v='));
-    return { status: compiler.status, outputs: [first?.output, second?.output], requests: requests.length };
+    return { status: compiler.status, outputs: [first?.output, second?.output] };
   });
-  assert.deepEqual(result, { status: 'This tab only', outputs: ['123\n', '123\n'], requests: Object.keys(pkg.files).length });
+  assert.deepEqual(result, { status: 'This tab only', outputs: ['123\n', '123\n'] });
+  assert.deepEqual(requested.sort(), Object.keys(pkg.files).sort());
 });
 
 test('Remove releases a tab-only compiler after storage access is lost', async t => {
