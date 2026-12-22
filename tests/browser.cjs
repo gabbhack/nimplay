@@ -292,6 +292,36 @@ test('generated code: highlight visible blocks without changing the file', { ski
   }
 });
 
+test('scrolling highlighted code preserves both ends of a selection', { skip: !nim }, async t => {
+  const page = await open(t, `#v=${nim.id}&f=js`);
+  await run(page);
+  const js = page.locator('.result code');
+  const file = await js.textContent();
+  const keyword = js.locator('.cm-keyword').filter({ hasText: /^var$/ }).first();
+  const blocks = js.locator(':scope > span');
+  const lastToken = blocks.last().locator('span').first();
+  const selected = () => page.evaluate(() => getSelection().toString());
+
+  await keyword.dblclick();
+  assert.equal(await selected(), 'var');
+  await page.locator('.output').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await lastToken.waitFor();
+  await page.locator('.output').evaluate(el => { el.scrollTop = 0; });
+  await lastToken.waitFor({ state: 'detached' });
+  assert.equal(await selected(), 'var');
+
+  // Extend into still-plain text, then scroll both ends across the paint boundary.
+  await blocks.last().evaluate(block => {
+    getSelection().extend(block.firstChild, block.firstChild.length - 1);
+    block.scrollIntoView({ block: 'start' });
+  });
+  await blocks.nth(-2).locator('span').first().waitFor();
+  assert.equal(await selected(), file.slice(file.indexOf('var framePtr'), -1));
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await lastToken.waitFor();
+  await blocks.first().locator('span').first().waitFor({ state: 'detached' });
+});
+
 test('oversized generated files are rejected instead of truncated', { skip: !nim }, async t => {
   const page = await open(t, `#v=${nim.id}&f=js`);
   await setSource(page, 'import std/strutils\nconst payload = "x".repeat(2097153)\necho payload');

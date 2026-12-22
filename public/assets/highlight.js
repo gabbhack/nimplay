@@ -64,11 +64,26 @@ function paint(block, { pattern, names }) {
 // A JS file can contain the entire runtime. Keep plain, selectable text off
 // screen and only create token spans for the visible blocks and their neighbours.
 export function highlight(code, format, root) {
+  // Replacing either endpoint's text node moves the browser selection to the
+  // start of its block. Defer just those blocks until the endpoints move.
+  const pending = new Map();
+  function flush() {
+    const { anchorNode, focusNode } = document.getSelection();
+    for (const [block, visible] of pending) {
+      if (block.contains(anchorNode) || block.contains(focusNode)) continue;
+      if (visible) paint(block, formats[format]);
+      else block.textContent = block.textContent;
+      pending.delete(block);
+    }
+    if (pending.size) document.addEventListener('selectionchange', flush);
+    else document.removeEventListener('selectionchange', flush);
+  }
   const observer = new IntersectionObserver(entries => {
     for (const { target, isIntersecting } of entries) {
-      if (isIntersecting) paint(target, formats[format]);
-      else if (target.childElementCount) target.textContent = target.textContent;
+      if (isIntersecting === !!target.childElementCount) pending.delete(target);
+      else pending.set(target, isIntersecting);
     }
+    flush();
   }, { root, rootMargin: '320px' });
 
   // Diff owns the marks and the line-limit note. Only decorate the code within.
@@ -99,5 +114,11 @@ export function highlight(code, format, root) {
     }
     text.replaceWith(blocks);
   }
-  return observer;
+  return {
+    disconnect() {
+      observer.disconnect();
+      document.removeEventListener('selectionchange', flush);
+      pending.clear();
+    },
+  };
 }
