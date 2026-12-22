@@ -1,0 +1,52 @@
+// Bundled with the verified Nim toolchain, not loaded by Nimony or the editor.
+import { WASI, OpenFile, File, PreopenDirectory, Directory, ConsoleStdout } from '@bjorn3/browser_wasi_shim';
+
+// Only the build tools get the in-memory sysroot. The program gets EOF on
+// stdin, two byte sinks and no preopened directories or environment variables.
+async function command(module, args, out, err, root) {
+  const fds = [new OpenFile(new File([])), new ConsoleStdout(out), new ConsoleStdout(err)];
+  if (root) fds.push(new PreopenDirectory('/', root));
+  const wasi = new WASI(args, [], fds, { debug: false });
+  const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi.wasiImport });
+  return wasi.start(instance);
+}
+
+export async function build(clang, lld, library, sources, log) {
+  const root = new Map();
+  for (const [path, data] of library) {
+    const parts = path.split('/');
+    const file = parts.pop();
+    let dir = root;
+    for (const part of parts) {
+      if (!dir.has(part)) dir.set(part, new Directory(new Map()));
+      dir = dir.get(part).contents;
+    }
+    dir.set(file, new File(data));
+  }
+  async function tool(module, ...args) {
+    const code = await command(module, args, log, log, root);
+    if (code) throw Error(`${args[0]} exited with code ${code}`);
+  }
+
+  const objects = [];
+  for (const data of sources) {
+    // Never pass paths or flags from the user (or a Nim pragma) to a tool.
+    const base = `unit${objects.length}`;
+    root.set(base + '.c', new File(data));
+    await tool(clang, 'clang', '-cc1', '-triple', 'wasm32-wasi', '-emit-obj',
+      '-disable-free', '-fgnuc-version=4.2.1', '-isysroot', '/', '-resource-dir', '/lib/clang/22',
+      '-internal-isystem', '/lib/clang/22/include', '-internal-isystem', '/include/wasm32-wasi',
+      // Nim 1.6 uses these even with --threads:off. WASI libc is single-threaded.
+      '-Dflockfile(f)=((void)0)', '-Dfunlockfile(f)=((void)0)',
+      '-w', '-ferror-limit', '3', '-o', base + '.o', base + '.c');
+    objects.push(base + '.o');
+  }
+  await tool(lld, 'wasm-ld', '--gc-sections', '-z', 'stack-size=4194304', '--max-memory=536870912',
+    '-Llib/wasm32-wasi', 'lib/wasm32-wasi/crt1.o', ...objects, '-lc', '-lm',
+    '-Llib/clang/22/lib/wasi', '-lclang_rt.builtins-wasm32', '-o', 'main.wasm');
+  return WebAssembly.compile(root.get('main.wasm').data);
+}
+
+export function run(program, out, err) {
+  return command(program, ['main'], out, err);
+}

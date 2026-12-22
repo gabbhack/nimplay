@@ -67,6 +67,11 @@ when declared(NimVersion):
   {.warning: "demo".}
   echo NimVersion
   echo hostCPU, " ", defined(wasm32)
+  when defined(nimscript) or not defined(c): {.error: "C backend required".}
+  proc absC(x: cint): cint {.importc: "abs", header: "<stdlib.h>".}
+  var x = -17.cint
+  let p = addr x
+  echo absC(p[])
 else:
   import std/syncio
   echo "Nimony"
@@ -78,7 +83,7 @@ echo "héllo".toUpperAscii()`);
     const label = `${pkg.id}: ${JSON.stringify(result)}`;
     assert.equal(result.error, '', label);
     assert.equal(result.valid?.code, 0, label);
-    const version = pkg.engine === 'Nim' ? `${pkg.version}\nwasm32 true` : 'Nimony';
+    const version = pkg.engine === 'Nim' ? `${pkg.version}\nwasm32 true\n17` : 'Nimony';
     assert.equal(result.valid.output, `${version}\nHéLLO\n`, label);
     if (pkg.engine === 'Nim') {
       assert.equal(result.valid.stderr, '', label);
@@ -158,6 +163,37 @@ test('mobile workspace, completion and editing a legacy link', async t => {
   await page.click('nav [data-view=editor]');
   assert.equal(await source(page), 'echo "from link"\necho 100');
 });
+
+test('Nim: run the linked program, keep compile output separate and propagate quit',
+  { skip: !nim }, async t => {
+    const page = await open(t);
+    const results = await page.evaluate(async () => {
+      const { catalog } = await import('./assets/compilers.js');
+      const compiler = (await catalog(() => {})).find(p => p.engine === 'Nim');
+      const stages = new Set();
+      compiler.update = () => stages.add(compiler.stage);
+      const program = await compiler.start(`import std/[os, times, random, sysrand]
+static: echo "checking"
+when nimvm: echo "interpreted"
+else:
+  randomize()
+  doAssert now().year > 2000 and urandom(300).len == 300
+  doAssert not fileExists("/tmp/main.nim")
+  stdout.write "running"
+  stderr.write "log"
+  quit(7)`);
+      const failed = await compiler.start('proc missing() {.importc: "absent_symbol".}\nmissing()');
+      return { program, failed, stages: [...stages] };
+    });
+    const { program, failed, stages } = results;
+    assert.equal(program?.code, 7, JSON.stringify(results));
+    assert.equal(program.output, 'running');
+    assert.equal(program.stderr, 'checking\nlog');
+    assert.ok(['Checking', 'Compiling', 'Running'].every(s => stages.includes(s)));
+    assert.equal(failed.code, 1);
+    assert.equal(failed.output, '');
+    assert.match(failed.stderr, /wasm-ld: error: .*undefined symbol: absent_symbol/);
+  });
 
 test('Nimony: generic instantiation, generated WASM and semantic errors', { skip: !nimony }, async t => {
   const page = await open(t);
@@ -271,7 +307,9 @@ test('Nim runtime errors keep their stack trace after a warning', { skip: !nim }
   await run(page, 1);
   const text = await page.innerText('.output');
   assert.equal(text.match(/demo/g)?.length, 1);
-  assert.match(text, /stack trace:[\s\S]*main\.nim\(2, \d+\)\s+check/);
+  assert.match(text, /main\.nim\(3[\s\S]*Error: unhandled exception: .*main\.nim\(2, \d+\).*AssertionDefect/);
+  await page.locator('.stderr button').last().click();
+  assert.equal(await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getCursor().line), 1);
   assert.doesNotMatch(text, /\x1b|errno: 29/);
 });
 
@@ -300,7 +338,7 @@ echo ${expr}`);
   }
 });
 
-test('stdout preserves NUL bytes and excludes Nimony stderr and compiler traces', async t => {
+test('stdout preserves NUL bytes and excludes stderr and compiler traces', async t => {
   const page = await open(t);
   const results = await page.evaluate(async () => {
     const { catalog } = await import('./assets/compilers.js');
@@ -311,7 +349,7 @@ test('stdout preserves NUL bytes and excludes Nimony stderr and compiler traces'
       if (!compiler) continue;
       results[engine] = await compiler.start(`when not declared(echo):
   import std/syncio
-  stderr.writeLine("log")
+stderr.writeLine("log")
 echo "a\\0b"`);
       if (engine === 'Nimony') results.trace = await compiler.start('import std/syncio\necho unknownName');
     }
@@ -320,7 +358,7 @@ echo "a\\0b"`);
   for (const { engine } of [nim, nimony].filter(Boolean)) {
     assert.equal(results[engine]?.code, 0, JSON.stringify(results));
     assert.equal(results[engine].output, 'a\0b\n');
-    assert.equal(results[engine].stderr, engine === 'Nimony' ? 'log\n' : '');
+    assert.equal(results[engine].stderr, 'log\n');
   }
   if (nimony) {
     assert.equal(results.trace.code, 1);
@@ -407,6 +445,47 @@ test('six individual runs share two slots; Diff keeps unchanged panes and groups
     await page.locator('.close').first().click();
     await page.waitForFunction(() => document.querySelectorAll('mark').length === 4);
     assert.equal(await page.locator('article').first().locator('mark').count(), 0);
+  });
+
+test('Nim versions share one WASI download across cancellation, reload and removal',
+  { skip: versions.length < 2 }, async t => {
+    const ids = versions.slice(0, 2);
+    const page = await open(t, '#v=' + ids.join(','));
+    const shared = Object.entries(nim.files).filter(([, f]) => f.folder === 'wasi');
+    const size = packages.filter(p => ids.includes(p.id))
+      .flatMap(p => Object.values(p.files)).reduce((n, f) => n + f.size, 0)
+      - shared.reduce((n, [, f]) => n + f.size, 0);
+    assert.ok((await page.innerText('#run')).includes((size / 1e6).toFixed(1) + ' MB'));
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const requests = [];
+    await page.route('**/compilers/wasi/**', async route => {
+      requests.push(route.request().url());
+      await gate;
+      await route.continue();
+    });
+    await page.click('#manage');
+    const rows = page.locator('.entry');
+    await rows.nth(0).getByText('Download', { exact: true }).click();
+    await rows.nth(1).getByText('Download', { exact: true }).click();
+    await rows.nth(1).locator('progress:visible').waitFor();
+    await rows.nth(0).getByText('Cancel').click();
+    release();
+    await rows.nth(1).getByText('Remove').waitFor();
+    await rows.nth(0).getByText('Download', { exact: true }).click();
+    await rows.nth(0).getByText('Remove').waitFor();
+    await page.reload();
+    await page.click('#manage');
+    await rows.nth(1).getByText('Remove').click();
+    await rows.nth(1).getByText('Download', { exact: true }).waitFor();
+    await page.click('#dismiss');
+    await page.locator('article .single').first().click();
+    await page.locator('article .state').first().filter({ hasText: 'Exit 0' }).waitFor();
+    assert.equal(requests.length, shared.length);
+    await page.click('#manage');
+    await rows.nth(0).getByText('Remove').click();
+    await rows.nth(0).getByText('Download', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(async () => (await (await caches.open('nimplay-compilers-v1')).keys()).length), 0);
   });
 
 test('low memory: cancelling queued individual runs and stopping all releases the single slot',

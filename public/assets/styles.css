@@ -107,6 +107,7 @@ option:disabled { color: #80858c; }
 .diff-note { color: var(--dim); margin-bottom: 6px; }
 mark { color: #ffe192; background: #554621; }
 .issue { display: block; white-space: inherit; min-height: 0; padding: 2px 0; max-width: 100%; text-align: left; user-select: text; }
+.stderr .issue { display: inline; padding: 0; font: inherit; text-decoration: underline; }
 progress { display: block; appearance: none; background: var(--line); border: none; width: 100%; height: 3px; accent-color: var(--accent); }
 progress::-webkit-progress-bar { background: var(--line); }
 progress::-webkit-progress-value { background: var(--accent); }

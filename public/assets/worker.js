@@ -18,10 +18,6 @@ function stream() {
   const data = new Uint8Array(maxBytes);
   let length = 0;
   return {
-    put(byte) {
-      account(1);
-      data[length++] = byte;
-    },
     write(bytes) {
       account(bytes.byteLength);
       data.set(bytes, length);
@@ -36,27 +32,56 @@ function logLine(line) {
   stderr.write(encoder.encode(line + '\n'));
 }
 
-function factory(files, name) {
+function loadScript(files, name) {
   const url = URL.createObjectURL(new Blob([files[name + '.js']], { type: 'text/javascript' }));
   try {
     importScripts(url);
-    return self.createTool;
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
-async function runNim(files, source) {
-  const vm = await factory(files, 'nim')({
-    wasmBinary: files['nim.wasm'],
+function factory(files, name) {
+  loadScript(files, name);
+  return self.createTool;
+}
+
+async function unpack(data) {
+  const zipped = new Blob([data]).stream();
+  return new Response(zipped.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+
+async function generateC(files, source) {
+  const nim = await factory(files, 'nim')({
+    wasmBinary: files['nim.wasm'], thisProgram: '/nim/bin/nim',
     getPreloadedPackage: () => files['nim.data'],
     diagnostic: item => diagnostics.push(item),
-    // Emscripten's line-oriented print() drops NULs and adds line endings.
-    stdout: stdout.put,
-    printErr: line => logLine(line.replace(/\x1b\[[0-9;]*m/g, '')),
+    print: logLine, printErr: logLine,
   });
+  const fs = nim.FS;
+  fs.symlink('/nim/bin/nim', '/proc/self/exe');
+  fs.mkdir('/out');
+  fs.writeFile('/tmp/main.nim', source);
+  const code = nim.callMain([]);
+  if (code) throw Error(diagnostics.length || bytesWritten ? '' : `Nim exited with code ${code}`);
+  const sources = fs.readdir('/out').filter(name => name.endsWith('.c'))
+    .map(name => fs.readFile('/out/' + name));
+  return { sources, header: fs.readFile('/nim/lib/nimbase.h') };
+}
+
+async function runNim(files, source) {
+  postMessage({ stage: 'Checking' });
+  const { sources, header } = await generateC(files, source);
+  postMessage({ stage: 'Compiling' });
+  loadScript(files, 'wasi');
+  const sysroot = library(new Uint8Array(await unpack(files['sysroot.gz'])));
+  sysroot.push(['nimbase.h', header]);
+  sources.push(new Uint8Array(files['wasi_main.c']));
+  const clang = await WebAssembly.compile(await unpack(files['clang.wasm.gz']));
+  const lld = await WebAssembly.compile(await unpack(files['lld.wasm.gz']));
+  const program = await self.nimWasi.build(clang, lld, sysroot, sources, stderr.write);
   postMessage({ stage: 'Running' });
-  return vm.ccall('runScript', 'number', ['string'], [source]);
+  return self.nimWasi.run(program, stdout.write, stderr.write);
 }
 
 function library(bytes) {
@@ -85,8 +110,7 @@ function compilerMessage(text) {
 }
 
 async function runNimony(files, source) {
-  const zipped = new Blob([files['stdlib.gz']]).stream();
-  const raw = await new Response(zipped.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const raw = await unpack(files['stdlib.gz']);
   const std = library(new Uint8Array(raw));
   const modules = new Map();
   const artifacts = { 'main.nim': source };
