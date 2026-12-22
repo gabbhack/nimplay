@@ -1,22 +1,98 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Nim playground</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <script src="/codemirror/lib/codemirror.js"></script>
-  <script src="/codemirror/mode/nim/nim.js"></script>
-  <script type="text/javascript" src="/assets/purify.min.js"></script>
-  <link rel="stylesheet" href="/codemirror/lib/codemirror.css">
-  <link rel="stylesheet" href="/codemirror/dracula.css">
-  <link href='/assets/styles.css' rel='stylesheet' type='text/css'>
-  <link href="https://fonts.googleapis.com/css?family=Inconsolata|Open+Sans|Titillium+Web" rel="stylesheet">
-  <link rel="icon" type="image/png" href="/assets/logo_bw.png">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#1a1c20">
+  <title>Nim Playground</title>
+  <link rel="icon" href="assets/logo_bw.png">
+  <link rel="stylesheet" href="codemirror/lib/codemirror.css">
+  <link rel="stylesheet" href="assets/styles.css">
+  <script src="codemirror/lib/codemirror.js"></script>
+  <script src="codemirror/mode/nim/nim.js"></script>
+  <script type="module" src="assets/app.js"></script>
 </head>
-<body id="body">
-<div id="ROOT" />
-<script src="/assets/frontend.js"></script>
+<body data-view="editor">
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="play" viewBox="0 0 16 16"><path d="M4 2.5 13 8l-9 5.5Z" fill="currentColor"/></symbol>
+    <symbol id="stop" viewBox="0 0 16 16"><path d="M3 3h10v10H3z" fill="currentColor"/></symbol>
+    <symbol id="download" viewBox="0 0 16 16"><path d="M8 1.5V10M4.5 6.5 8 10l3.5-3.5M2 10v3.5h12V10"/></symbol>
+    <symbol id="plus" viewBox="0 0 16 16"><path d="M8 2v12M2 8h12"/></symbol>
+    <symbol id="link" viewBox="0 0 16 16"><path d="m6 10 4-4M7.5 4l1.4-1.4a3.3 3.3 0 0 1 4.6 4.7L12 8.6M4 7.5 2.5 9a3.3 3.3 0 0 0 4.6 4.6L8.7 12"/></symbol>
+    <symbol id="copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="9" rx="1"/><path d="M3 11H2V1.5h8V3"/></symbol>
+    <symbol id="close" viewBox="0 0 16 16"><path d="m3 3 10 10M13 3 3 13"/></symbol>
+    <symbol id="down" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></symbol>
+  </svg>
+  <header>
+    <a class="brand" href="./" aria-label="Nim Playground"><img src="assets/logo.svg" alt="Nim">Playground</a>
+    <div class="spacer"></div>
+    <button id="manage"><svg><use href="#download"/></svg>Compilers</button>
+    <button id="share" title="Copy a link to this code"><svg><use href="#link"/></svg>Share</button>
+    <a class="github" href="https://github.com/gabbhack/nimplay" target="_blank" rel="noopener">GitHub ↗</a>
+    <div id="actions">
+      <button id="run" title="Run (Ctrl / Cmd + Enter)" disabled><svg><use href="#play"/></svg><span>Run</span></button>
+    </div>
+  </header>
+  <nav aria-label="Workspace">
+    <button data-view="editor">Code</button><button data-view="results">Output</button>
+  </nav>
+  <main>
+    <section id="source" aria-label="Source code">
+      <div class="toolbar">
+        <strong class="filename">main.nim</strong>
+        <label class="picker">Examples<svg><use href="#down"/></svg>
+          <select id="examples" aria-label="Load an example">
+            <option value="" disabled selected>Examples</option>
+            <option value="squares">Sum of squares</option>
+            <option value="version">Compiler version</option>
+            <option value="typo">Fix a typo</option>
+            <option value="blank">Empty file</option>
+          </select>
+        </label>
+        <div class="spacer"></div>
+        <button id="smaller" title="Decrease font size" aria-label="Decrease font size">A−</button>
+        <button id="larger" title="Increase font size" aria-label="Increase font size">A+</button>
+      </div>
+      <div id="editor"></div>
+      <div id="hints" hidden></div>
+      <div id="diagnostic" hidden><span></span><button hidden></button></div>
+    </section>
+    <div id="divider" role="separator" tabindex="0" aria-label="Resize editor" aria-orientation="vertical" aria-valuemin="30" aria-valuemax="70" aria-valuenow="55"></div>
+    <section id="results" aria-label="Results">
+      <div class="toolbar">
+        <strong>Output</strong><div class="spacer"></div>
+        <button id="diff" aria-pressed="false" hidden>Diff</button>
+        <button id="compare" disabled><svg><use href="#plus"/></svg>Compare</button>
+      </div>
+      <div id="panes"></div>
+    </section>
+  </main>
+  <dialog aria-labelledby="downloads">
+    <div class="toolbar"><h2 id="downloads">Compilers</h2><div class="spacer"></div>
+      <button id="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button>
+    </div>
+    <div id="inventory"></div>
+    <footer></footer>
+  </dialog>
+  <template id="pane">
+    <article>
+      <div class="pane-tools">
+        <select aria-label="Compiler"></select>
+        <span class="state"></span>
+        <div class="spacer"></div>
+        <button class="single" title="Run this compiler" aria-label="Run this compiler"><svg><use href="#play"/></svg></button>
+        <button class="copy" title="Copy output" aria-label="Copy output"><svg><use href="#copy"/></svg></button>
+        <button class="close" title="Remove compiler" aria-label="Remove compiler"><svg><use href="#close"/></svg></button>
+      </div>
+      <progress hidden></progress>
+      <div class="output" tabindex="0" aria-live="polite"></div>
+    </article>
+  </template>
+  <template id="download-row">
+    <div class="entry">
+      <div><strong></strong><span></span><progress hidden></progress></div><button></button>
+    </div>
+  </template>
+  <div id="notice" role="status" hidden></div>
 </body>
 </html>
