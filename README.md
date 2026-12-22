@@ -56,7 +56,8 @@ Opening a shared link in the same tab asks before replacing unsaved edits.
 | Nim 2.4 | C, C++, NIF, JS |
 | Nimony | C, C++, LLVM IR, NIF, JS |
 
-For example, select **C** in both panes, choose **Generate all**, then **Diff**.
+All generated formats use syntax highlighting, including in **Diff**. To compare
+two C outputs, select **C** in both panes, choose **Generate all**, then **Diff**.
 **Copy** copies just the generated file, without diagnostics or diff markers.
 The file size limit is 2 MiB per pane. Generation still evaluates compile-time
 code such as Nim `static` blocks, but never runs the generated program.
