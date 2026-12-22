@@ -50,6 +50,7 @@ class Compiler {
   async remove() {
     if (cache) await Promise.all(this.files.map(f => cache.delete(f.url)));
     this.memory = null;
+    this.error = '';
     this.installed = false;
     this.update();
   }

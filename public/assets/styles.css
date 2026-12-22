@@ -101,7 +101,8 @@ option { background: var(--bar); color: var(--text); }
 option:disabled { color: #80858c; }
 .pane-tools button { padding: 0; color: #bdc3cc; }
 .state { font-size: 12px; margin-left: 8px; color: var(--dim); }
-.state.failed, .issue { color: var(--error); }
+.stderr { color: var(--dim); }
+.state.failed, .issue, .load-error { color: var(--error); }
 .output { padding: 8px 18px 18px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 0; flex: 1; overflow: auto; font: 14px/1.6 var(--mono); }
 .diff-note { color: var(--dim); margin-bottom: 6px; }
 mark { color: #ffe192; background: #554621; }

@@ -12,7 +12,7 @@ link in the same tab asks before replacing unsaved edits.
 - Select a version in each output pane. **Compare** adds a pane (up to six).
   **Run all** or Ctrl/Cmd+Enter runs the same snapshot with up to two concurrent
   workers. **Diff** compares stdout line by line with the first pane, excluding
-  compiler diagnostics. It marks missing lines and reports when either output
+  stderr and compiler messages. It marks missing lines and reports when either output
   exceeds 4,096 lines. Editing the source marks old results as outdated.
 - Nothing is downloaded until you run or install a compiler. **Compilers**
   lists the installed packages, actual download progress, and removal controls.
@@ -58,12 +58,17 @@ are ignored. The compiler download is not part of the initial page load.
   NimScript VM, not native C compilation. Only VM-compatible code and libraries
   run. The compiler hook sends the file, row, byte column, severity and message
   separately from program output. The editor converts byte offsets to UTF-16.
+  All supported Nim VMs target `wasm32` with the Linux OS profile. For example,
+  `echo hostCPU, " ", defined(wasm32)` prints `wasm32 true` on every release,
+  independent of the device running the browser. Nim 2.2.2 and 2.2.4 use ARC
+  to keep imports such as `std/json` within the worker heap; this does not
+  change the target seen by the script.
 - **Nimony** is a separate, experimental wasm32 target, pinned in
   `tools/nimony.py`. At build time, the native driver prepares standard modules
   for the standalone target. In the browser `public/assets/worker.js` passes user
   input through real WASM tools: `webparse` (Nifler) → `nimsem` (type checking)
   → `shoggoth` (lowering and dead-code elimination) → `jorogumo` (WASM emission).
-  The worker instantiates the result with stdout and exit imports. This is not a
+  The worker routes writes to stdout and stderr separately. This is not a
   remote compiler or an emulation of Nimony with NimScript. Include `import
   std/syncio` for `echo` in Nimony; the examples use a conditional import so
   they work in both engines. Only the standard modules prebuilt in `IMPORTS`
@@ -71,8 +76,8 @@ are ignored. The compiler download is not part of the initial page load.
   external commands, or multi-file projects. Requires `DecompressionStream`.
 - Each run owns a new worker, heap and virtual filesystem. **Stop** terminates
   the worker. There is a 30-second execution deadline and a 256 KiB output
-  limit measured in UTF-8 bytes, including newlines. A downloaded package is
-  independent of a running instance.
+  limit shared by stdout and stderr, measured in UTF-8 bytes including newlines.
+  A downloaded package is independent of a running instance.
 
 ## Browser tests
 

@@ -1,20 +1,39 @@
 // A fresh worker owns exactly one program. No user source leaves this worker
 // for compilation; the main thread supplies the verified compiler files.
-const decoder = new TextDecoder();
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 const encoder = new TextEncoder();
 const diagnostics = [];
 const maxBytes = 256 * 1024;
 const limitMessage = 'Output limit reached (256 KiB)';
-let output = '', stderr = '', bytesWritten = 0;
+let bytesWritten = 0;
 
 function account(bytes) {
   bytesWritten += bytes;
   if (bytesWritten > maxBytes) throw Error(limitMessage);
 }
 
-function write(text) {
-  account(encoder.encode(text).byteLength);
-  output += text;
+// Decode each stream once. A UTF-8 sequence can span multiple writes, even
+// when the program writes to the other descriptor between them.
+function stream() {
+  const data = new Uint8Array(maxBytes);
+  let length = 0;
+  return {
+    put(byte) {
+      account(1);
+      data[length++] = byte;
+    },
+    write(bytes) {
+      account(bytes.byteLength);
+      data.set(bytes, length);
+      length += bytes.byteLength;
+    },
+    text: () => decoder.decode(data.subarray(0, length)),
+  };
+}
+const stdout = stream(), stderr = stream();
+
+function logLine(line) {
+  stderr.write(encoder.encode(line + '\n'));
 }
 
 function factory(files, name) {
@@ -32,13 +51,9 @@ async function runNim(files, source) {
     wasmBinary: files['nim.wasm'],
     getPreloadedPackage: () => files['nim.data'],
     diagnostic: item => diagnostics.push(item),
-    print: line => write(line + '\n'),
-    printErr(line) {
-      // VM stack frames and compiler messages are not part of stdout for Diff.
-      const text = line.replace(/\x1b\[[0-9;]*m/g, '') + '\n';
-      account(encoder.encode(text).byteLength);
-      stderr += text;
-    },
+    // Emscripten's line-oriented print() drops NULs and adds line endings.
+    stdout: stdout.put,
+    printErr: line => logLine(line.replace(/\x1b\[[0-9;]*m/g, '')),
   });
   postMessage({ stage: 'Running' });
   return vm.ccall('runScript', 'number', ['string'], [source]);
@@ -63,9 +78,9 @@ function compilerMessage(text) {
     const hint = message === "undeclared identifier: 'echo'" ? '\nTry adding: import std/syncio' : '';
     diagnostics.push({ file, line: +row, column: +col, level, message: message + hint });
   } else if (/^\[Error\] cannot open: .*\.s\.nif /.test(line)) {
-    write('Module unavailable in the browser build of Nimony. Only bundled standard modules can be imported.\n');
+    logLine('Module unavailable in the browser build of Nimony. Only bundled standard modules can be imported.');
   } else {
-    write(line + '\n');
+    logLine(line);
   }
 }
 
@@ -102,7 +117,7 @@ async function runNimony(files, source) {
       }
     }
     const code = tool.callMain(args);
-    if (code) throw Error(diagnostics.length || output ? '' : `${name} exited with code ${code}`);
+    if (code) throw Error(diagnostics.length || bytesWritten ? '' : `${name} exited with code ${code}`);
     // Dead-code elimination emits a .c.nif for every reachable module.
     if (!results) results = fs.readdir('out').filter(f => f.endsWith('.c.nif')).map(f => 'out/' + f);
     for (const file of results) artifacts[file] = fs.readFile(file);
@@ -132,9 +147,9 @@ async function runNimony(files, source) {
   const { instance } = await WebAssembly.instantiate(artifacts['main.wasm'], {
     env: {
       nim_write(fd, buf, len) {
-        const bytes = new Uint8Array(instance.exports.memory.buffer, buf, len);
-        account(bytes.byteLength);
-        output += decoder.decode(bytes, { stream: true });
+        if (fd !== 1 && fd !== 2) return -1;
+        const target = fd === 1 ? stdout : stderr;
+        target.write(new Uint8Array(instance.exports.memory.buffer, buf, len));
         return len;
       },
       nim_exit(status) { code = status; throw exit; },
@@ -145,25 +160,22 @@ async function runNimony(files, source) {
   } catch (error) {
     if (error !== exit) throw error;
   }
-  output += decoder.decode();
   return code;
 }
 
 self.onmessage = async ({ data: { engine, files, source } }) => {
-  let code = 1;
+  let code = 1, failure = '';
   try {
     code = await (engine === 'Nimony' ? runNimony : runNim)(files, source);
   } catch (error) {
     if (error.name === 'ExitStatus') code = error.status;
-    else if (error.message !== '') output += (error.message || String(error)) + '\n';
+    else if (error.message !== '') failure = (error.message || String(error)) + '\n';
   }
   // Emscripten may translate a thrown print callback into errno 29 (EIO).
-  // Report the original limit violation even when the VM caught that error.
+  // Never compare a truncated stream or a host error as program stdout.
   if (bytesWritten > maxBytes) {
-    code = 1;
-    output = limitMessage + '\n';
-    stderr = '';
-    diagnostics.length = 0;
+    postMessage({ code: 1, output: '', stderr: limitMessage + '\n', diagnostics: [] });
+  } else {
+    postMessage({ code, output: stdout.text(), stderr: stderr.text() + failure, diagnostics });
   }
-  postMessage({ code, output, stderr, diagnostics });
 };
