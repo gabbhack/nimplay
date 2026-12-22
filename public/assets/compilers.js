@@ -237,18 +237,24 @@ class Compiler {
       if (source === undefined) return;
       this.stage = 'Starting';
       this.update();
-      worker = new Worker(new URL('./worker.js', import.meta.url));
+      // v1 ignored format and always ran the source. Also nest the payload so
+      // a stale worker served at the new URL cannot read the source or files.
+      worker = new Worker(new URL('./worker.js?v=2', import.meta.url));
       const files = Object.fromEntries(this.files.map((file, i) => [file.name, data[i]]));
       return await new Promise((resolve, reject) => {
         signal.onabort = () => resolve();
         timer = setTimeout(() => reject(Error('Execution timed out after 30 seconds.')), 30000);
         worker.onerror = event => reject(Error(event.message || 'Compiler worker stopped.'));
         worker.onmessage = ({ data }) => {
-          if (!data.stage) return resolve(data);
+          if (!data.stage) {
+            if (data.format !== format) return reject(Error('Incompatible compiler worker. Reload the page.'));
+            return resolve(data);
+          }
           this.stage = data.stage;
           this.update();
         };
-        worker.postMessage({ engine: this.engine, files, source, format }, this.memory ? [] : data);
+        const job = { engine: this.engine, files, source, format };
+        worker.postMessage({ job }, this.memory ? [] : data);
       });
     } catch (error) {
       if (!signal.aborted) this.error = error.message || 'Download failed.';

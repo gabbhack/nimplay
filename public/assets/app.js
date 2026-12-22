@@ -1,6 +1,6 @@
-import { catalog, mb, cacheChanges, refreshCache } from './compilers.js';
+import { catalog, mb, cacheChanges, refreshCache } from './compilers.js?v=2';
 import { highlight } from './highlight.js';
-import { editor, sourceLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js';
+import { editor, sourceLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js?v=2';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];
@@ -380,7 +380,7 @@ async function execute(pane, source, rev) {
     if (rev === revision) {
       for (const issue of result.diagnostics) issue.location = sourceLocation(issue, result.stderr);
     }
-    pane.result = { ...result, revision: rev, format };
+    pane.result = { ...result, revision: rev };
     // A faster worker must not determine which compiler's fix is shown.
     if (!batch && rev === revision) highlightError([pane]);
   }
