@@ -1,5 +1,5 @@
-import { catalog, mb } from './compilers.js';
-import { editor, showProblem, clearProblem, readLink, share, copy } from './editor.js';
+import { catalog, mb, cacheChanges, refreshCache } from './compilers.js';
+import { editor, sourceLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];
@@ -36,7 +36,15 @@ divider.onkeydown = e => {
 };
 
 $('#share').onclick = () => share(panes.map(p => p.compiler.id));
-$('#manage').onclick = () => dialog.showModal();
+function refreshDownloads() {
+  // Keep the last known inventory if storage becomes unavailable.
+  refreshCache(compilers).then(update).catch(() => {});
+}
+$('#manage').onclick = () => {
+  refreshDownloads();
+  dialog.showModal();
+};
+if (cacheChanges) cacheChanges.onmessage = refreshDownloads;
 $('#dismiss').onclick = () => dialog.close();
 
 function installRow(compiler) {
@@ -48,13 +56,16 @@ function installRow(compiler) {
     else if (compiler.installed) compiler.remove();
     else compiler.start();
   };
-  downloads.set(compiler, row);
+  const remove = document.createElement('button');
+  remove.textContent = 'Remove';
+  remove.onclick = () => { if (!compiler.stage) compiler.remove(); };
+  downloads.set(compiler, { row, remove });
   $('#inventory').append(row);
 }
 
 function progress(el, compiler) {
   el.hidden = compiler.stage !== 'Downloading';
-  el.max = compiler.size;
+  el.max = compiler.transferSize || compiler.size;
   el.value = compiler.bytes || 0;
 }
 
@@ -71,7 +82,7 @@ function update() {
   frame = requestAnimationFrame(() => {
     frame = null;
     const running = batch || panes.some(p => p.compiler.stage);
-    const missing = panes.reduce((n, p) => n + (p.compiler.installed ? 0 : p.compiler.size), 0);
+    const missing = panes.reduce((n, p) => n + p.compiler.missing, 0);
     run.disabled = !panes.length;
     run.title = `${running ? 'Stop' : 'Run'} (Ctrl / Cmd + Enter)`;
     run.querySelector('use').setAttribute('href', running ? '#stop' : '#play');
@@ -90,14 +101,14 @@ function update() {
       if (error.textContent !== c.error) error.textContent = c.error;
       const stale = result && revision !== result.revision;
       state.textContent = c.stage ? c.status : c.error ? 'Failed' :
-        !c.installed ? `Not downloaded · ${mb(c.size)}` : stale ? 'Outdated' :
+        !c.installed ? (c.cached ? c.status : `Not downloaded · ${mb(c.size)}`) : stale ? 'Outdated' :
         result ? `Exit ${result.code}` : c.status;
       state.classList.toggle('failed', !!(c.error || result?.code));
       state.title = c.status;
       progress(el.querySelector('progress'), c);
       el.querySelector('.single use').setAttribute('href', c.stage ? '#stop' : '#play');
       const single = el.querySelector('.single');
-      single.title = c.stage ? 'Stop' : c.installed ? 'Run' : `Download & run · ${mb(c.size)}`;
+      single.title = c.stage ? 'Stop' : c.installed ? 'Run' : `Download & run · ${mb(c.missing)}`;
       single.setAttribute('aria-label', `${single.title} (${c.name})`);
       single.disabled = !!(batch && !c.stage);
       el.querySelector('.copy').disabled = !result;
@@ -107,16 +118,20 @@ function update() {
       el.querySelector('select').disabled = !!(c.stage || batch);
     }
     let total = 0;
-    for (const [c, row] of downloads) {
-      if (c.installed) total += c.size;
-      row.querySelector('span').textContent = c.error || (c.stage ? c.status : `${c.status} · ${mb(c.size)}`);
+    for (const [c, { row, remove }] of downloads) {
+      total += c.cached;
+      const partial = c.cached && !c.installed;
+      if (!c.stage && partial) {
+        if (!remove.parentNode) row.append(remove);
+      } else remove.remove();
+      row.querySelector('span').textContent = c.error || (c.stage || partial ? c.status : `${c.status} · ${mb(c.size)}`);
       const button = row.querySelector('button');
       button.disabled = c.stage === 'Queued';
       button.textContent = button.disabled ? 'Queued' : c.stage ? 'Cancel' :
         c.installed ? 'Remove' : c.error ? 'Retry' : 'Download';
       progress(row.querySelector('progress'), c);
     }
-    $('footer').textContent = `${mb(total)} installed · Sizes before HTTP compression`;
+    $('footer').textContent = `${mb(total)} cached · Sizes before HTTP compression`;
   });
 }
 
@@ -124,7 +139,7 @@ function refreshChoices() {
   // Keep the active versions together at the top of a long download list.
   const inventory = $('#inventory');
   const active = panes.map(pane => pane.compiler);
-  for (const item of new Set([...active, ...compilers])) inventory.append(downloads.get(item));
+  for (const item of new Set([...active, ...compilers])) inventory.append(downloads.get(item).row);
   for (const { el, compiler } of panes) {
     const select = el.querySelector('select');
     select.replaceChildren();
@@ -158,6 +173,7 @@ function addPane(compiler) {
   };
   el.querySelector('.close').onclick = () => {
     pane.compiler.request?.abort();
+    clearDiff(pane);
     panes.splice(panes.indexOf(pane), 1);
     el.remove();
     clearProblem();
@@ -190,7 +206,27 @@ function formatIssue(issue) {
   return `${issue.file.split('/').pop()}:${issue.line}:${issue.column} ${issue.level}: ${issue.message}`;
 }
 
-function renderDiff(output, reference, text) {
+// Custom highlights paint text ranges without creating an inline box per
+// change. Keep marks for short diffs and browsers without this API.
+const highlights = CSS.highlights && window.StaticRange && window.Highlight?.prototype.add && new Highlight();
+if (highlights) CSS.highlights.set('diff', highlights);
+
+function clearDiff(pane) {
+  if (!pane.ranges) return;
+  for (const range of pane.ranges) highlights.delete(range);
+  pane.ranges = null;
+}
+
+// Reuse the laid-out text when switching highlights on or off. Only the
+// missing/empty line labels (or a change of result) require new text.
+function plainText(output, text) {
+  if (output.childNodes.length !== 1 || output.firstChild.data !== text) output.textContent = text;
+  return output.firstChild;
+}
+
+function renderDiff(pane, reference) {
+  const output = pane.stdout, text = pane.result.output;
+  if (reference === null || reference === text) return plainText(output, text);
   // Bound DOM work by line count, not string length. Keep line endings so a
   // final newline isn't counted as an extra blank line.
   const maxLines = 4096;
@@ -201,29 +237,47 @@ function renderDiff(output, reference, text) {
     const note = document.createElement('div');
     note.className = 'diff-note';
     note.textContent = `Diff unavailable: more than ${maxLines} lines.`;
-    output.append(note, text);
+    output.replaceChildren(note, text);
     return;
   }
-  // One text node or mark per run, not per line. A version banner repeated
-  // 4,000 times needs only one mark, even when comparing six panes.
-  for (let start = 0, end; start < count; start = end) {
-    const same = lines[start] === base[start];
-    end = start + 1;
-    while (end < count && (lines[end] === base[end]) === same) end++;
-    if (same) {
-      output.append(lines.slice(start, end).join(''));
+  // Keep contiguous changes in one range, excluding the final newline.
+  let display = '', change;
+  const changes = [];
+  for (let i = 0; i < count; i++) {
+    const line = lines[i];
+    if (line === base[i]) {
+      change = null;
+      display += line;
       continue;
     }
-    const changed = [];
-    for (let i = start; i < end; i++) {
-      const line = lines[i];
-      changed.push(line === undefined ? 'Missing line' : line === '\n' ? 'Empty line' : line.replace(/\n$/, ''));
+    if (!change) {
+      change = { start: display.length };
+      changes.push(change);
     }
-    const mark = document.createElement('mark');
-    mark.textContent = changed.join('\n');
-    output.append(mark);
-    if (end < count || lines[end - 1]?.endsWith('\n')) output.append('\n');
+    display += line === undefined ? 'Missing line' : line === '\n' ? 'Empty line' : line.replace(/\n$/, '');
+    change.end = display.length;
+    if (i + 1 < count || line?.endsWith('\n')) display += '\n';
   }
+  if (highlights && changes.length > 64) {
+    const node = plainText(output, display);
+    pane.ranges = changes.map(({ start, end }) => {
+      const range = new StaticRange({ startContainer: node, startOffset: start, endContainer: node, endOffset: end });
+      highlights.add(range);
+      return range;
+    });
+    return;
+  }
+  const fragment = document.createDocumentFragment();
+  let offset = 0;
+  for (const { start, end } of changes) {
+    if (offset < start) fragment.append(display.slice(offset, start));
+    const mark = document.createElement('mark');
+    mark.textContent = display.slice(start, end);
+    fragment.append(mark);
+    offset = end;
+  }
+  if (offset < display.length) fragment.append(display.slice(offset));
+  output.replaceChildren(fragment);
 }
 
 function renderOutput(pane, first) {
@@ -232,16 +286,29 @@ function renderOutput(pane, first) {
   // Runs publish immutable results. Progress, editor changes and other panes'
   // completions should not rebuild this output or disturb its scroll position.
   if (pane.drawn === result && pane.reference === reference) return;
-  pane.drawn = result;
+  clearDiff(pane);
   pane.reference = reference;
-  const output = el.querySelector('.result');
-  if (!result) return output.replaceChildren();
+  if (pane.drawn !== result) {
+    pane.drawn = result;
+    const output = el.querySelector('.result');
+    if (!result) {
+      pane.stdout = null;
+      return output.replaceChildren();
+    }
+    pane.stdout = document.createElement('div');
+    output.replaceChildren(renderMessages(compiler, result), pane.stdout);
+  }
+  if (result) renderDiff(pane, reference);
+}
+
+function renderMessages(compiler, result) {
   const content = document.createDocumentFragment();
   for (const issue of result.diagnostics) {
-    const link = document.createElement('button');
+    const active = issue.location && result.revision === revision;
+    const link = document.createElement(active ? 'button' : 'div');
     link.className = 'issue';
     link.textContent = formatIssue(issue);
-    link.onclick = () => {
+    if (active) link.onclick = () => {
       if (result.revision !== revision) return;
       view('editor');
       showProblem(compiler.name, issue, true);
@@ -254,18 +321,26 @@ function renderOutput(pane, first) {
     log.textContent = result.stderr;
     content.append(log);
   }
-  if (reference !== null && reference !== result.output) {
-    renderDiff(content, reference, result.output);
-  } else content.append(result.output);
-  output.replaceChildren(content);
+  return content;
 }
 
-editor.on('change', () => { revision++; update(); });
+function revised() {
+  for (const pane of panes) {
+    if (pane.result?.revision !== revision) continue;
+    for (const link of pane.el.querySelectorAll('button.issue')) link.disabled = true;
+  }
+  revision++;
+  update();
+}
+editor.on('change', revised);
 async function execute(pane, source, rev) {
   pane.result = null;
   clearProblem();
   const result = await pane.compiler.start(source);
   if (result) {
+    if (rev === revision) {
+      for (const issue of result.diagnostics) issue.location = sourceLocation(issue, result.stderr);
+    }
     pane.result = { ...result, revision: rev };
     // A faster worker must not determine which compiler's fix is shown.
     if (!batch && rev === revision) highlightError([pane]);
@@ -275,7 +350,7 @@ async function execute(pane, source, rev) {
 
 function highlightError(list) {
   for (const { compiler, result } of list) {
-    const error = result?.diagnostics.find(d => d.level === 'Error');
+    const error = result?.diagnostics.find(d => d.level === 'Error' && d.location);
     if (error) return showProblem(compiler.name, error);
   }
 }
@@ -335,6 +410,7 @@ function navigate() {
   position = next;
   history.replaceState({ ...history.state, nimplayPosition: position }, '');
   stop();
+  panes.forEach(clearDiff);
   panes.length = 0;
   $('#panes').replaceChildren();
   editor.setValue(link.source);

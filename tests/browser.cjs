@@ -21,7 +21,8 @@ before(async () => {
 after(async () => { server?.kill(); await browser?.close(); });
 
 async function open(t, fragment = '', { memory, touch = false } = {}) {
-  const page = await browser.newPage({ hasTouch: touch });
+  const context = await browser.newContext({ hasTouch: touch });
+  const page = await context.newPage();
   if (memory || touch) await page.addInitScript(value => {
     Object.defineProperty(navigator, 'deviceMemory', { value });
   }, memory);
@@ -130,6 +131,87 @@ test('cancelled downloads do not install a partial compiler', async t => {
   release();
   await row.getByText('Not downloaded', { exact: false }).waitFor();
   assert.equal(await page.evaluate(async () => (await (await caches.open('nimplay-compilers-v1')).keys()).length), 0);
+});
+
+const mb = bytes => (bytes / 1e6).toFixed(1) + ' MB';
+const compilerFiles = page => page.evaluate(async () => {
+  const cache = await caches.open('nimplay-compilers-v1');
+  return (await cache.keys()).map(req => new URL(req.url).pathname.split('/').pop()).sort();
+});
+
+test('partial compilers are counted, removable and resumed only from verified files', async t => {
+  const pkg = packages[0];
+  const page = await open(t, '#v=' + pkg.id);
+  await run(page);
+  const names = Object.keys(pkg.files);
+  const wasm = names.find(name => name.endsWith('.wasm'));
+  const size = names.reduce((sum, name) => sum + pkg.files[name].size, 0);
+  const evict = () => page.evaluate(async name => {
+    const cache = await caches.open('nimplay-compilers-v1');
+    await cache.delete((await cache.keys()).find(req => new URL(req.url).pathname.endsWith('/' + name)));
+  }, wasm);
+  await evict();
+  await page.reload();
+  await page.waitForSelector('#run:enabled');
+  assert.equal(await page.textContent('#run span'), `Download & run · ${mb(pkg.files[wasm].size)}`);
+  await page.click('#manage');
+  const row = page.locator('#inventory .entry').first();
+  assert.match(await row.locator('span').innerText(), /Partial/);
+  assert.ok((await page.textContent('dialog footer')).startsWith(mb(size - pkg.files[wasm].size)));
+  // Even a same-length cached file with a valid-looking key must pass SHA-256.
+  const js = names.find(name => name.endsWith('.js'));
+  await page.evaluate(async name => {
+    const cache = await caches.open('nimplay-compilers-v1');
+    const key = (await cache.keys()).find(req => new URL(req.url).pathname.endsWith('/' + name));
+    const bytes = new Uint8Array(await (await cache.match(key)).arrayBuffer());
+    bytes[0] ^= 1;
+    await cache.put(key, new Response(bytes));
+  }, js);
+  const requested = [];
+  page.on('request', req => {
+    const url = new URL(req.url());
+    if (url.searchParams.has('v')) requested.push(url.pathname.split('/').pop());
+  });
+  await row.getByText('Download', { exact: true }).click();
+  await row.getByText('Downloaded', { exact: false }).waitFor();
+  assert.deepEqual(requested.sort(), [js, wasm].sort());
+  assert.ok((await page.textContent('dialog footer')).startsWith(mb(size)));
+  await page.click('#dismiss');
+  await run(page);
+  await evict();
+  await page.click('#manage');
+  await row.getByText(/Partial/).waitFor();
+  await row.getByText('Remove').click();
+  await row.getByText(/Not downloaded/).waitFor();
+  assert.deepEqual(await compilerFiles(page), []);
+  assert.match(await page.textContent('dialog footer'), /^0\.0 MB cached/);
+});
+
+test('cancelling a cache write cannot undo a concurrent install in another tab', async t => {
+  const pkg = packages[0];
+  const page = await open(t, '#v=' + pkg.id);
+  await page.evaluate(() => {
+    const put = Cache.prototype.put;
+    Cache.prototype.put = async function (...args) {
+      await put.apply(this, args);
+      await new Promise(resolve => { window.release = resolve; });
+    };
+  });
+  await page.click('#manage');
+  const row = page.locator('#inventory .entry').first();
+  await row.getByText('Download', { exact: true }).click();
+  await page.waitForFunction(() => !!window.release);
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await other.locator('.state').filter({ hasText: 'Partial' }).waitFor();
+  await run(other);
+  await row.getByText('Cancel').click();
+  await page.evaluate(() => window.release());
+  await row.getByText('Remove').waitFor();
+  assert.deepEqual(await compilerFiles(page), Object.keys(pkg.files).sort());
+  await row.getByText('Remove').click();
+  await other.locator('.state').filter({ hasText: 'Not downloaded' }).waitFor();
+  assert.deepEqual(await compilerFiles(other), []);
 });
 
 test('mobile workspace, completion and editing a legacy link', async t => {
@@ -275,6 +357,40 @@ test('Nim runtime errors keep their stack trace after a warning', { skip: !nim }
   assert.doesNotMatch(text, /\x1b|errno: 29/);
 });
 
+test('runtime links prefer structured locations, then the innermost user frame', { skip: !nim }, async t => {
+  const page = await open(t, '#v=' + nim.id);
+  const cursor = () => page.evaluate(() => {
+    const { line, ch } = document.querySelector('.CodeMirror').CodeMirror.getCursor();
+    return [line, ch];
+  });
+  await setSource(page, '{.warning: "demo".}\nproc check() = doAssert false\nproc outer() = check()\nouter()');
+  await run(page, 1);
+  const trace = await page.textContent('.stderr');
+  const column = +trace.match(/main\.nim\(2, (\d+)\)\s+check/)[1];
+  assert.ok((await page.textContent('#diagnostic span')).includes(`2:${column} `));
+  await page.locator('button.issue').filter({ hasText: 'fatal.nim' }).click();
+  assert.deepEqual(await cursor(), [1, column - 1]);
+  assert.equal(await page.textContent('.stderr'), trace);
+
+  const line = 'echo "😆"; echo parseInt("hello")';
+  await setSource(page, 'import std/strutils\n' + line);
+  await run(page, 1);
+  await page.click('button.issue');
+  assert.deepEqual(await cursor(), [1, line.indexOf('(')]);
+
+  await setSource(page, 'import std/macros\nmacro fail(x: untyped): untyped = error("bad", x)\nfail(123)');
+  await run(page, 1);
+  assert.match(await page.textContent('.stderr'), /main\.nim\(2,/);
+  await page.click('button.issue');
+  assert.deepEqual(await cursor(), [2, 5]); // structured location is the argument, not the macro
+
+  await setSource(page, 'import std/dom');
+  await run(page, 1);
+  assert.match(await page.textContent('.issue'), /dom\.nim/);
+  assert.equal(await page.locator('button.issue').count(), 0);
+  assert.ok(await page.isHidden('#diagnostic'));
+});
+
 test('output limit counts UTF-8 bytes including newlines in both engines', async t => {
   const page = await open(t);
   for (const pkg of [nim, nimony].filter(Boolean)) {
@@ -407,6 +523,61 @@ test('six individual runs share two slots; Diff keeps unchanged panes and groups
     await page.locator('.close').first().click();
     await page.waitForFunction(() => document.querySelectorAll('mark').length === 4);
     assert.equal(await page.locator('article').first().locator('mark').count(), 0);
+  });
+
+test('dense Diff highlights 10,000 alternating changes without rebuilding or scrolling the text',
+  { skip: versions.length < 6 }, async t => {
+    const page = await open(t, '#v=' + versions.join(','));
+    await setSource(page, 'for i in 1..4000:\n  if i mod 2 == 0: echo NimVersion\n  else: echo "same"');
+    await run(page);
+    await page.evaluate(() => {
+      window.nodes = [...document.querySelectorAll('.result')].map(el => el.lastChild.firstChild);
+      document.querySelectorAll('.output')[1].scrollTop = 5000;
+    });
+    await page.click('#diff');
+    await page.waitForFunction(() => CSS.highlights.get('diff').size === 10000);
+    assert.equal(await page.locator('.result mark').count(), 0);
+    assert.deepEqual(await page.locator('.result').allTextContents(), versions.map(v => `same\n${v}\n`.repeat(2000)));
+    assert.ok(await page.evaluate(ids => [...CSS.highlights.get('diff')].every(range => {
+      const i = nodes.indexOf(range.startContainer);
+      return i > 0 && range.startContainer.data.slice(range.startOffset, range.endOffset) === ids[i];
+    }), versions));
+    assert.equal(await page.locator('.output').nth(1).evaluate(el => el.scrollTop), 5000);
+    await page.locator('.close').last().click();
+    await page.waitForFunction(() => CSS.highlights.get('diff').size === 8000);
+    await page.click('#diff');
+    await page.waitForFunction(() => !CSS.highlights.get('diff').size);
+    assert.ok(await page.evaluate(() => nodes.slice(0, 5).every(node => node.isConnected)));
+    assert.equal(await page.locator('.output').nth(1).evaluate(el => el.scrollTop), 5000);
+  });
+
+test('dense Diff and the mark fallback label empty and missing lines without changing Copy',
+  { skip: versions.length < 2 }, async t => {
+    const page = await open(t, '#v=' + versions.slice(0, 2).join(','));
+    for (const fallback of [false, true]) {
+      if (fallback) {
+        await page.addInitScript(() => { window.Highlight = undefined; });
+        await page.reload();
+        await page.waitForSelector('#run:enabled');
+      }
+      await page.evaluate(() => { navigator.clipboard.writeText = async value => { window.copied = value; }; });
+      await setSource(page, `for i in 1..100:
+  echo "😆"
+  when NimVersion == "${versions[0]}": echo "line"
+  else: echo ""
+when NimVersion == "${versions[0]}": echo "extra"`);
+      await run(page);
+      await page.click('#diff');
+      const output = page.locator('.result').last();
+      await output.filter({ hasText: 'Missing line' }).waitFor();
+      assert.equal(await output.textContent(), '😆\nEmpty line\n'.repeat(100) + 'Missing line');
+      const marked = await page.evaluate(() => window.Highlight ? [...CSS.highlights.get('diff')]
+        .map(r => r.startContainer.data.slice(r.startOffset, r.endOffset)) :
+        [...document.querySelectorAll('mark')].map(el => el.textContent));
+      assert.deepEqual(marked, [...Array(99).fill('Empty line'), 'Empty line\nMissing line']);
+      await page.locator('.copy').last().click();
+      assert.equal(await page.evaluate(() => window.copied), '😆\n\n'.repeat(100));
+    }
   });
 
 test('low memory: cancelling queued individual runs and stopping all releases the single slot',
