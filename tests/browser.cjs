@@ -187,11 +187,12 @@ test('partial compilers are counted, removable and resumed only from verified fi
   assert.match(await page.textContent('dialog footer'), /^0\.0 MB cached/);
 });
 
-for (const interruption of ['cancel', 'quota']) {
-  test(`interrupted cache repair (${interruption}) never publishes a damaged compiler`, async t => {
+for (const [interruption, rejectLookup] of [['cancel', false], ['quota', false], ['cancel', true], ['quota', true]]) {
+  const scenario = interruption + (rejectLookup ? ' after rejected lookup' : '');
+  test(`interrupted cache repair (${scenario}) never publishes a damaged compiler`, async t => {
     const pkg = packages[0];
     const page = await open(t, '#v=' + pkg.id);
-    const result = await page.evaluate(async interruption => {
+    const result = await page.evaluate(async ({ interruption, rejectLookup }) => {
       const { catalog, refreshCache } = await import('./assets/compilers.js');
       const [compiler] = await catalog(() => {});
       await compiler.start();
@@ -204,6 +205,22 @@ for (const interruption of ['cancel', 'quota']) {
       await cache.put(wasm.url, new Response(bytes));
       await refreshCache([compiler]);
 
+      // Resolve the missing JS lookup before rejecting the existing WASM
+      // lookup. Completion order must not decide which entry is written first.
+      const match = Cache.prototype.match;
+      if (rejectLookup) {
+        let release;
+        const jsRead = new Promise(resolve => { release = resolve; });
+        Cache.prototype.match = async function (url) {
+          if (url === wasm.url) {
+            await jsRead;
+            throw new DOMException('Unreadable', 'InvalidStateError');
+          }
+          const response = await match.call(this, url);
+          if (url === js.url) release();
+          return response;
+        };
+      }
       // Interrupt after one successful write, whichever component is first.
       const put = Cache.prototype.put;
       let writes = 0;
@@ -213,10 +230,13 @@ for (const interruption of ['cancel', 'quota']) {
         writes++;
         if (interruption === 'cancel') compiler.request.abort();
       };
-      try { await compiler.start(); } finally { Cache.prototype.put = put; }
+      try { await compiler.start(); } finally {
+        Cache.prototype.match = match;
+        Cache.prototype.put = put;
+      }
       const [reopened] = await catalog(() => {});
       return { writes, status: compiler.status, installed: reopened.installed };
-    }, interruption);
+    }, { interruption, rejectLookup });
     assert.equal(result.writes, 1);
     assert.equal(result.installed, false);
     assert.match(result.status, interruption === 'cancel' ? /Partial/ : /This tab only/);
@@ -268,6 +288,47 @@ test('cache access lost after startup falls back to one download and in-memory r
     return { status: compiler.status, outputs: [first?.output, second?.output], requests: requests.length };
   });
   assert.deepEqual(result, { status: 'This tab only', outputs: ['123\n', '123\n'], requests: Object.keys(pkg.files).length });
+});
+
+test('Remove releases a tab-only compiler after storage access is lost', async t => {
+  const page = await open(t, '#v=' + packages[0].id);
+  await page.evaluate(() => {
+    const unavailable = async () => { throw new DOMException('Unavailable', 'InvalidStateError'); };
+    for (const op of ['match', 'keys', 'put', 'delete']) Cache.prototype[op] = unavailable;
+  });
+  await page.click('#manage');
+  const row = page.locator('#inventory .entry').first();
+  await row.getByText('Download', { exact: true }).click();
+  await row.getByText(/This tab only/).waitFor();
+  await row.getByRole('button', { name: 'Remove' }).click();
+  await row.getByText(/Not downloaded/).waitFor();
+  assert.match(await page.textContent('#run span'), /Download & run/);
+});
+
+test('Remove retains the failed cache entry in the inventory until retry', async t => {
+  const pkg = packages[0];
+  const page = await open(t, '#v=' + pkg.id);
+  await run(page);
+  const wasm = Object.keys(pkg.files).find(name => name.endsWith('.wasm'));
+  await page.evaluate(name => {
+    const remove = Cache.prototype.delete;
+    Cache.prototype.delete = async function (url) {
+      if (new URL(url).pathname.endsWith('/' + name)) {
+        Cache.prototype.delete = remove;
+        throw new DOMException('Unavailable', 'InvalidStateError');
+      }
+      return remove.call(this, url);
+    };
+  }, wasm);
+  await page.click('#manage');
+  const row = page.locator('#inventory .entry').first();
+  await row.getByRole('button', { name: 'Remove' }).click();
+  await row.getByText(/Could not remove/).waitFor();
+  assert.deepEqual(await compilerFiles(page), [wasm]);
+  assert.ok((await page.textContent('dialog footer')).startsWith(mb(pkg.files[wasm].size)));
+  await row.getByRole('button', { name: 'Remove' }).click();
+  await row.getByText(/Not downloaded/).waitFor();
+  assert.deepEqual(await compilerFiles(page), []);
 });
 
 test('cancelling a cache write cannot undo a concurrent install in another tab', async t => {
