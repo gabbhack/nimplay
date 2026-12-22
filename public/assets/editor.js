@@ -38,18 +38,20 @@ export async function copy(text, message) {
   }
 }
 
-// Keep legacy URL-safe #b= links. Reading the fragment is an initialization
-// step only, not a render hook: a run must never overwrite unsaved edits.
-const params = new URLSearchParams(location.hash.slice(1));
-export const selected = (params.get('v') || '').split(',');
-function initialSource() {
+// Keep legacy URL-safe #b= links. Only read the URL on navigation, never on render.
+export function readLink() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  let source = examples.squares;
   if (params.has('b')) {
     try {
       const binary = atob(params.get('b').replace(/-/g, '+').replace(/_/g, '/'));
-      return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(binary, c => c.charCodeAt(0)));
-    } catch { notice('Invalid share link'); }
+      source = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(binary, c => c.charCodeAt(0)));
+    } catch {
+      notice('Invalid share link');
+      return null;
+    }
   }
-  return examples.squares;
+  return { source, selected: (params.get('v') || '').split(',') };
 }
 
 export function share(ids) {
@@ -100,13 +102,12 @@ function complete(force = false) {
 }
 
 export const editor = CodeMirror($('#editor'), {
-  value: initialSource(), mode: 'nim', theme: 'nimplay', lineNumbers: true,
+  value: examples.squares, mode: 'nim', theme: 'nimplay', lineNumbers: true,
   ariaLabel: 'Source code', tabSize: 2, indentUnit: 2,
   extraKeys: {
     Tab(cm) { if (!hints.hidden) accept(); else if (cm.somethingSelected()) cm.indentSelection('add'); else cm.replaceSelection('  '); },
     'Shift-Tab': 'indentLess', 'Ctrl-Space': () => complete(true),
     Up: () => move(-1), Down: () => move(1), Esc: () => { hints.hidden = true; },
-    Enter: accept,
   },
 });
 editor.on('inputRead', (_, change) => {

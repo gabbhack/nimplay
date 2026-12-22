@@ -31,6 +31,26 @@ async function open(t, fragment = '') {
   return page;
 }
 
+async function waitForExit(page, code) {
+  await page.waitForFunction(code => {
+    const states = Array.from(document.querySelectorAll('.state'));
+    return states.length && states.every(el => el.textContent === `Exit ${code}`);
+  }, code);
+}
+
+async function run(page, code = 0) {
+  await page.click('#run');
+  await waitForExit(page, code);
+}
+
+function setSource(page, text) {
+  return page.evaluate(text => document.querySelector('.CodeMirror').CodeMirror.setValue(text), text);
+}
+
+function source(page) {
+  return page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue());
+}
+
 // A fresh worker for every invocation, including the second (invalid) source.
 test('all compilers: imports, UTF-8 output, version, diagnostics', async t => {
   const page = await open(t);
@@ -39,9 +59,13 @@ test('all compilers: imports, UTF-8 output, version, diagnostics', async t => {
       const { catalog } = await import('./assets/compilers.js');
       const compiler = (await catalog(() => {})).find(item => item.id === id);
       const valid = await compiler.start(`import std/strutils
-when not declared(echo): import std/syncio
-when declared(NimVersion): echo NimVersion
-else: echo "Nimony"
+when declared(NimVersion):
+  import std/[json, sequtils, tables]
+  {.warning: "demo".}
+  echo NimVersion
+else:
+  import std/syncio
+  echo "Nimony"
 echo "héllo".toUpperAscii()`);
       const invalid = await compiler.start('when not declared(echo): import std/syncio\nlet total = 123\necho totl');
       await compiler.remove();
@@ -52,6 +76,11 @@ echo "héllo".toUpperAscii()`);
     assert.equal(result.valid?.code, 0, label);
     const version = pkg.engine === 'Nim' ? pkg.version : 'Nimony';
     assert.equal(result.valid.output, `${version}\nHéLLO\n`, label);
+    if (pkg.engine === 'Nim') {
+      assert.equal(result.valid.stderr, '', label);
+      const warnings = result.valid.diagnostics.filter(d => d.level === 'Warning' && d.message.includes('demo'));
+      assert.equal(warnings.length, 1, label);
+    }
     assert.equal(result.invalid?.code, 1, label);
     const issue = result.invalid.diagnostics.find(d => d.level === 'Error');
     assert.deepEqual([issue?.line, issue?.column], [3, 6], label);
@@ -66,26 +95,21 @@ test('comparison, cache, diff and compiler-suggested replacement', { skip: !nim 
     .filter(r => r.name.includes('/compilers/') && !r.name.endsWith('index.json')).length);
   assert.equal(await requests(), 0);
   assert.match(await page.innerText('#run'), /Download & run .* MB/);
-  const run = async code => {
-    await page.click('#run');
-    await page.waitForFunction(code => Array.from(document.querySelectorAll('.state'))
-      .every(el => el.textContent === `Exit ${code}`), code);
-  };
-  await run(0);
+  await run(page);
   assert.deepEqual(await page.locator('.output').allTextContents(), Array(2).fill('3 -> 14\n5 -> 55\n10 -> 385\n'));
   assert.equal(await requests(), Object.keys(nim.files).length + Object.keys(nimony.files).length);
   await page.reload();
   await page.waitForSelector('#run:enabled');
   await page.selectOption('#examples', 'version');
-  await run(0);
+  await run(page);
   assert.equal(await requests(), 0);
   await page.click('#diff');
   assert.equal(await page.innerText('mark'), 'Nimony');
   await page.selectOption('#examples', 'typo');
-  await run(1);
+  await run(page, 1);
   await page.click('#diagnostic button');
-  assert.match(await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue()), /echo total/);
-  await run(0);
+  assert.match(await source(page), /echo total/);
+  await run(page);
   assert.deepEqual(await page.locator('.output').allTextContents(), ['42\n', '42\n']);
 });
 
@@ -128,7 +152,7 @@ test('mobile workspace, completion and editing a legacy link', async t => {
   await page.waitForFunction(() => document.querySelector('#run span').textContent !== 'Stop' &&
     document.querySelector('.output').textContent !== '');
   await page.click('nav [data-view=editor]');
-  assert.equal(await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue()), 'echo "from link"\necho 100');
+  assert.equal(await source(page), 'echo "from link"\necho 100');
 });
 
 test('Nimony: generic instantiation, generated WASM and semantic errors', { skip: !nimony }, async t => {
@@ -158,4 +182,110 @@ echo table[1]`);
   assert.match(error.message, /raises/);
   assert.match(results.unavailable.output, /Module unavailable/);
   assert.match(results.missingImport.diagnostics[0].message, /import std\/syncio/);
+});
+
+test('Enter inserts a newline even with an active completion', async t => {
+  const page = await open(t, '#b=');
+  await page.click('#editor');
+  await page.keyboard.type('var n: int');
+  await page.waitForSelector('#hints button.active');
+  await page.keyboard.press('Enter');
+  assert.equal(await source(page), 'var n: int\n');
+  assert.ok(await page.isHidden('#hints'));
+});
+
+test('same-tab share links update code and panes only after confirming edits', async t => {
+  const page = await open(t);
+  const id = (packages[1] || packages[0]).id;
+  const first = '#b=ZWNobyAyNQ&v=' + id;
+  await page.goto(url + first);
+  await page.waitForFunction(() => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo 25');
+  assert.deepEqual(await page.locator('article select').evaluateAll(all => all.map(el => el.value)), [id]);
+  await setSource(page, 'echo 26');
+  const next = '#b=' + Buffer.from('echo "😀"').toString('base64url') + '&v=' + packages[0].id;
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.goto(url + next);
+  await page.waitForURL(url + first);
+  assert.equal(await source(page), 'echo 26');
+  assert.equal(await page.inputValue('article select'), id);
+  page.once('dialog', dialog => dialog.accept());
+  await page.goto(url + next);
+  await page.waitForFunction(() => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo "😀"');
+  assert.equal(await page.inputValue('article select'), packages[0].id);
+  assert.equal(await page.innerText('.output'), '');
+});
+
+test('queued compilers cannot be installed separately during Run all',
+  { skip: !nim || !nimony || packages.length < 3 }, async t => {
+    const page = await open(t);
+    // Hold the first two real downloads until the manager has opened.
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route(/\.wasm\?/, async route => { await gate; await route.continue(); });
+    await page.click('#compare');
+    await page.click('#run');
+    try {
+      await page.locator('.state').filter({ hasText: 'Queued' }).waitFor();
+      await page.click('#manage');
+      const button = page.locator('.entry button').nth(2);
+      assert.ok(await button.isDisabled());
+      assert.equal(await button.textContent(), 'Queued');
+      await page.click('#dismiss');
+    } finally { release(); }
+    await waitForExit(page, 0);
+    assert.deepEqual(await page.locator('.output').allTextContents(), Array(3).fill('3 -> 14\n5 -> 55\n10 -> 385\n'));
+  });
+
+test('Diff ignores warnings, marks missing lines and compares long output', { skip: !nim || !nimony }, async t => {
+  const page = await open(t);
+  const compare = async body => {
+    await setSource(page, `when not declared(echo): import std/syncio\n${body}`);
+    await run(page);
+  };
+  await compare('when declared(NimVersion): {.warning: "demo".}\necho 1');
+  await page.click('#diff');
+  assert.equal((await page.innerText('.output')).match(/demo/g)?.length, 1);
+  assert.equal(await page.locator('mark').count(), 0);
+  await compare('echo "abc"\nwhen declared(NimVersion): echo "def"');
+  const mark = page.locator('mark');
+  assert.equal(await mark.innerText(), 'Missing line');
+  assert.ok(await mark.isVisible());
+  await compare('import std/strutils\necho "x".repeat(16384)\nwhen not declared(NimVersion): echo "extra"');
+  assert.equal(await mark.innerText(), 'extra');
+  await compare('import std/strutils\nwhen declared(NimVersion): echo "x\\n".repeat(4097)\nelse: echo 1');
+  assert.match(await page.innerText('.diff-note'), /Diff unavailable/);
+});
+
+test('Nim runtime errors keep their stack trace after a warning', { skip: !nim }, async t => {
+  const page = await open(t, '#v=' + nim.id);
+  await setSource(page, '{.warning: "demo".}\nproc check() = doAssert false\ncheck()');
+  await run(page, 1);
+  const text = await page.innerText('.output');
+  assert.equal(text.match(/demo/g)?.length, 1);
+  assert.match(text, /stack trace:[\s\S]*main\.nim\(2, \d+\)\s+check/);
+  assert.doesNotMatch(text, /\x1b|errno: 29/);
+});
+
+test('output limit counts UTF-8 bytes including newlines in both engines', async t => {
+  const page = await open(t);
+  for (const pkg of [nim, nimony].filter(Boolean)) {
+    const results = await page.evaluate(async id => {
+      const { catalog } = await import('./assets/compilers.js');
+      const compiler = (await catalog(() => {})).find(p => p.id === id);
+      const results = [];
+      for (const expr of ['"x".repeat(262143)', '"x".repeat(262144)', '"é".repeat(135000)']) {
+        const result = await compiler.start(`import std/strutils
+when not declared(echo): import std/syncio
+echo ${expr}`);
+        if (!result) throw Error(compiler.error);
+        results.push([result.code, result.output.length, result.output.slice(0, 60)]);
+      }
+      return results;
+    }, pkg.id);
+    assert.deepEqual(results[0].slice(0, 2), [0, 256 * 1024], JSON.stringify(results));
+    for (const [code, , message] of results.slice(1)) {
+      assert.equal(code, 1, pkg.id);
+      assert.equal(message, 'Output limit reached (256 KiB)\n', pkg.id);
+    }
+  }
 });

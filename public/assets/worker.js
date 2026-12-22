@@ -1,11 +1,19 @@
 // A fresh worker owns exactly one program. No user source leaves this worker
 // for compilation; the main thread supplies the verified compiler files.
 const decoder = new TextDecoder();
+const encoder = new TextEncoder();
 const diagnostics = [];
-let output = '';
+const maxBytes = 256 * 1024;
+const limitMessage = 'Output limit reached (256 KiB)';
+let output = '', stderr = '', bytesWritten = 0;
+
+function account(bytes) {
+  bytesWritten += bytes;
+  if (bytesWritten > maxBytes) throw Error(limitMessage);
+}
 
 function write(text) {
-  if (output.length + text.length > 256 * 1024) throw Error('Output limit reached (256 KiB)');
+  account(encoder.encode(text).byteLength);
   output += text;
 }
 
@@ -25,7 +33,12 @@ async function runNim(files, source) {
     getPreloadedPackage: () => files['nim.data'],
     diagnostic: item => diagnostics.push(item),
     print: line => write(line + '\n'),
-    printErr: line => write(line + '\n'),
+    printErr(line) {
+      // VM stack frames and compiler messages are not part of stdout for Diff.
+      const text = line.replace(/\x1b\[[0-9;]*m/g, '') + '\n';
+      account(encoder.encode(text).byteLength);
+      stderr += text;
+    },
   });
   postMessage({ stage: 'Running' });
   return vm.ccall('runScript', 'number', ['string'], [source]);
@@ -120,7 +133,8 @@ async function runNimony(files, source) {
     env: {
       nim_write(fd, buf, len) {
         const bytes = new Uint8Array(instance.exports.memory.buffer, buf, len);
-        write(decoder.decode(bytes, { stream: true }));
+        account(bytes.byteLength);
+        output += decoder.decode(bytes, { stream: true });
         return len;
       },
       nim_exit(status) { code = status; throw exit; },
@@ -131,7 +145,7 @@ async function runNimony(files, source) {
   } catch (error) {
     if (error !== exit) throw error;
   }
-  write(decoder.decode());
+  output += decoder.decode();
   return code;
 }
 
@@ -143,5 +157,13 @@ self.onmessage = async ({ data: { engine, files, source } }) => {
     if (error.name === 'ExitStatus') code = error.status;
     else if (error.message !== '') output += (error.message || String(error)) + '\n';
   }
-  postMessage({ code, output, diagnostics });
+  // Emscripten may translate a thrown print callback into errno 29 (EIO).
+  // Report the original limit violation even when the VM caught that error.
+  if (bytesWritten > maxBytes) {
+    code = 1;
+    output = limitMessage + '\n';
+    stderr = '';
+    diagnostics.length = 0;
+  }
+  postMessage({ code, output, stderr, diagnostics });
 };

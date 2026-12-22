@@ -33,6 +33,11 @@ proc onMessage(conf: ConfigRef; loc: TLineInfo; message: string;
                    cstring($level), message.cstring)
   if level == Severity.Error:
     raise newException(ScriptError, message)
+  # msgs.liMessage prints the formatted warning immediately after this hook.
+  # Consume that write only: echo and VM stack traces also use msgWriteln.
+  if level == Severity.Warning and conf.writelnHook.isNil:
+    conf.writelnHook = proc (text: string) {.gcsafe.} =
+      conf.writelnHook = nil
 
 proc runScript(script: cstring): cint {.exportc.} =
   try:
