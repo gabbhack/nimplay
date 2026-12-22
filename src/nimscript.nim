@@ -1,6 +1,11 @@
 ## One invocation per worker. The JS host owns the lifetime of the WASM heap.
 import std/os
-import "$nim"/compiler/[nimeval, llstream, options, lineinfos, msgs]
+import "$nim"/compiler/[nimeval, llstream, options, lineinfos, msgs, pathutils,
+  commands, condsyms, modulegraphs, idents, platform, extccomp, cgen]
+when NimMajor >= 2:
+  import "$nim"/compiler/pipelines
+else:
+  import "$nim"/compiler/[modules, passes, sem, jsgen]
 
 const
   lib = "/nim/lib"
@@ -39,13 +44,60 @@ proc onMessage(conf: ConfigRef; loc: TLineInfo; message: string;
     conf.writelnHook = proc (text: string) {.gcsafe.} =
       conf.writelnHook = nil
 
-proc runScript(script: cstring): cint {.exportc.} =
+# Run the same passes as `nim --compileOnly`, without the command-line
+# driver, subprocesses or external toolchain. The worker reads the main
+# module from MEMFS before discarding the compiler instance.
+proc generate(format: string; paths: seq[string]) =
+  let conf = newConfigRef()
+  conf.structuredErrorHook = onMessage
+  initDefines(conf.symbols)
+  conf.setCommandEarly(format)
+  conf.setFromProjectName(source)
+  conf.libpath = AbsoluteDir(lib)
+  for path in paths: conf.searchPaths.add(AbsoluteDir(path))
+  conf.nimcacheDir = AbsoluteDir("/tmp/cache")
+  conf.outDir = conf.projectPath
+  conf.globalOptions.incl optCompileOnly
+  conf.options.excl optHints
+  defineSymbol(conf.symbols, $conf.backend)
+  let graph = newModuleGraph(newIdentCache(), conf)
+  when NimMajor < 2: graph.registerPass(semPass)
+  if conf.backend == backendJs:
+    conf.outFile = RelativeFile("main.js")
+    conf.exc = excCpp
+    setTarget(conf.target, osJS, cpuJS)
+    defineSymbol(conf.symbols, "ecmascript")
+    when NimMajor >= 2: graph.setPipelinePass(JSgenPass)
+    else: graph.registerPass(JSgenPass)
+  else:
+    extccomp.initVars(conf)
+    if not extccomp.ccHasSaneOverflow(conf):
+      defineSymbol(conf.symbols, "nimEmulateOverflowChecks")
+    when declared(backendNif):
+      if conf.backend == backendNif:
+        graph.setPipelinePass(NifgenPass)
+        graph.compilePipelineProject()
+        return
+    when NimMajor >= 2: conf.initOrcDefines()
+    if conf.exc == excNone:
+      conf.exc = if conf.backend == backendCpp: excCpp else: excSetjmp
+    when NimMajor >= 2: graph.setPipelinePass(CgenPass)
+    else: graph.registerPass(cgenPass)
+  when NimMajor >= 2: graph.compilePipelineProject()
+  else: graph.compileProject()
+  if conf.backend != backendJs and conf.errorCounter == 0:
+    cgenWriteModules(graph.backend, conf)
+
+proc runScript(script, format: cstring): cint {.exportc.} =
   try:
     let code = $script
     writeFile(source, code)
     var paths = @[lib]
     for subdir in stdlibDirs:
       paths.add(lib / subdir)
+    if format != nil and $format != "run":
+      generate($format, paths)
+      return 0
     let interpreter = createInterpreter(source, paths,
       defines = @[("nimscript", "true"), ("nimconfig", "true")])
     defer: interpreter.destroyInterpreter()

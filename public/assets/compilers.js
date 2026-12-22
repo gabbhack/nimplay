@@ -85,9 +85,10 @@ async function verified(file, buffer) {
 }
 
 class Compiler {
-  constructor({ id, engine, version, files }, update) {
+  constructor({ id, engine, version, formats = [], files }, update) {
     this.id = id;
     this.engine = engine;
+    this.formats = formats;
     this.name = `${engine} ${version}`;
     this.files = Object.entries(files).map(([name, meta]) => ({
       name, ...meta, url: new URL(`${id}/${name}?v=${meta.sha256}`, base).href,
@@ -211,7 +212,7 @@ class Compiler {
 
   // No source means install only. A new worker for each execution also resets
   // compiler globals, VM memory, and the filesystem between programs.
-  async start(source) {
+  async start(source, format = 'run') {
     if (this.stage) return;
     const request = this.request = new AbortController();
     const { signal } = request;
@@ -219,6 +220,9 @@ class Compiler {
     this.removalError = '';
     let worker, timer, reserved = false;
     try {
+      if (format !== 'run' && !this.formats.includes(format)) {
+        throw Error(`Unsupported output format for ${this.name}`);
+      }
       if (source !== undefined) {
         this.stage = 'Queued';
         this.update();
@@ -244,7 +248,7 @@ class Compiler {
           this.stage = data.stage;
           this.update();
         };
-        worker.postMessage({ engine: this.engine, files, source }, this.memory ? [] : data);
+        worker.postMessage({ engine: this.engine, files, source, format }, this.memory ? [] : data);
       });
     } catch (error) {
       if (!signal.aborted) this.error = error.message || 'Download failed.';
