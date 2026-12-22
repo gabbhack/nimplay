@@ -107,6 +107,10 @@ option:disabled { color: #80858c; }
 .state.failed, .issue, .load-error { color: var(--error); }
 .output { padding: 8px 18px 18px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 0; flex: 1; overflow: auto; font: 14px/1.6 var(--mono); }
 .result code { display: block; font: inherit; white-space: pre; }
+.result .cm-type { color: #68d6c6; }
+.result .cm-variable { color: #e5c4a8; }
+.result code mark { color: inherit; background: #48391c; }
+.result code mark .cm-comment { color: #c1c6ce; }
 .diff-note { color: var(--dim); margin-bottom: 6px; }
 mark { color: #ffe192; background: #554621; }
 ::highlight(diff) { color: #ffe192; background-color: #554621; }

@@ -1,4 +1,5 @@
 import { catalog, mb, cacheChanges, refreshCache } from './compilers.js';
+import { highlight } from './highlight.js';
 import { editor, sourceLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js';
 
 const $ = selector => document.querySelector(selector);
@@ -201,7 +202,7 @@ function addPane(compiler, format = 'run') {
   };
   el.querySelector('.close').onclick = () => {
     pane.compiler.request?.abort();
-    clearDiff(pane);
+    clearHighlights(pane);
     panes.splice(panes.indexOf(pane), 1);
     el.remove();
     clearProblem();
@@ -240,7 +241,9 @@ function formatIssue(issue) {
 const highlights = CSS.highlights && window.StaticRange && window.Highlight?.prototype.add && new Highlight();
 if (highlights) CSS.highlights.set('diff', highlights);
 
-function clearDiff(pane) {
+function clearHighlights(pane) {
+  pane.highlight?.disconnect();
+  pane.highlight = null;
   if (!pane.ranges) return;
   for (const range of pane.ranges) highlights.delete(range);
   pane.ranges = null;
@@ -287,7 +290,9 @@ function renderDiff(pane, reference) {
     change.end = display.length;
     if (i + 1 < count || line?.endsWith('\n')) display += '\n';
   }
-  if (highlights && changes.length > 64) {
+  // Syntax highlighting replaces text nodes as code scrolls. Keep marks for
+  // generated code so StaticRanges never point at detached text nodes.
+  if (highlights && changes.length > 64 && pane.result.format === 'run') {
     const node = plainText(output, display);
     pane.ranges = changes.map(({ start, end }) => {
       const range = new StaticRange({ startContainer: node, startOffset: start, endContainer: node, endOffset: end });
@@ -315,7 +320,7 @@ function renderOutput(pane, first) {
   // Runs publish immutable results. Progress, editor changes and other panes'
   // completions should not rebuild this output or disturb its scroll position.
   if (pane.drawn === result && pane.reference === reference) return;
-  clearDiff(pane);
+  clearHighlights(pane);
   pane.reference = reference;
   if (pane.drawn !== result) {
     pane.drawn = result;
@@ -327,7 +332,11 @@ function renderOutput(pane, first) {
     pane.stdout = document.createElement(result.format === 'run' || result.code ? 'div' : 'code');
     output.replaceChildren(renderMessages(compiler, result), pane.stdout);
   }
-  if (result) renderDiff(pane, reference);
+  if (!result) return;
+  renderDiff(pane, reference);
+  if (pane.stdout.tagName === 'CODE') {
+    pane.highlight = highlight(pane.stdout, result.format, el.querySelector('.output'));
+  }
 }
 
 function renderMessages(compiler, result) {
@@ -442,7 +451,7 @@ function navigate() {
   position = next;
   history.replaceState({ ...history.state, nimplayPosition: position }, '');
   stop();
-  panes.forEach(clearDiff);
+  panes.forEach(clearHighlights);
   panes.length = 0;
   $('#panes').replaceChildren();
   editor.setValue(link.source);
