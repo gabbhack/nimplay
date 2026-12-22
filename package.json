@@ -1,0 +1,6 @@
+{
+  "name": "nimplay-browser-tests",
+  "private": true,
+  "scripts": { "test": "node --test tests/browser.cjs" },
+  "devDependencies": { "playwright": "1.57.0" }
+}
