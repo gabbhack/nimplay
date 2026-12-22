@@ -24,9 +24,11 @@ link in the same tab asks before replacing unsaved edits.
   traffic. HTTPS or localhost enables SHA-256 verification and Cache Storage.
   The cache is best-effort: the browser may evict packages under storage
   pressure. **Partial** packages count toward the cached total but are not
-  installed. Choose **Remove** to clear a partial package. Choose **Download**
-  or **Run** to verify the cached files and fetch only missing or damaged
-  components. The manager refreshes when opened and listens for changes from
+  installed. Choose **Download** or **Run** to verify the cached files and
+  fetch only missing or damaged components. **Remove** clears the tab's copy
+  even if storage is unavailable. Files that could not be deleted stay in the
+  cached total until you retry or the manager confirms they are gone.
+  The manager refreshes when opened and listens for changes from
   other tabs where supported. No persistent storage permission is requested.
   Without Cache Storage, packages only last for the current page. Source code
   and results are not saved to the compiler cache.

@@ -49,7 +49,9 @@ export async function catalog(update) {
   } catch {
     // Private windows and non-HTTPS development hosts can lack Cache Storage.
     cache = null;
-    for (const item of items) item.cached = 0;
+    for (const item of items) {
+      for (const file of item.files) file.cached = false;
+    }
   }
   return items;
 }
@@ -61,13 +63,17 @@ export async function refreshCache(items, prune = false) {
   const keys = new Set((await cache.keys()).map(req => req.url));
   for (const item of items) {
     const installed = item.installed;
-    item.cached = 0;
-    for (const file of item.files) {
-      if (keys.delete(file.url)) item.cached += file.size;
-    }
+    for (const file of item.files) file.cached = keys.delete(file.url);
     if (!installed && item.installed) item.error = '';
   }
   if (prune) await Promise.all([...keys].map(url => cache.delete(url)));
+}
+
+// Include concurrent writes from other tabs when possible. If enumeration
+// fails, keep the last known state plus individually confirmed changes.
+async function cacheChanged(item) {
+  try { await refreshCache([item]); } catch { /* Storage is best-effort. */ }
+  cacheChanges?.postMessage(item.id);
 }
 
 async function verified(file, buffer) {
@@ -86,13 +92,13 @@ class Compiler {
       name, ...meta, url: new URL(`${id}/${name}?v=${meta.sha256}`, base).href,
     }));
     this.size = this.files.reduce((sum, f) => sum + f.size, 0);
-    this.cached = 0;
     this.update = update;
     this.stage = '';
     this.error = '';
   }
 
-  get installed() { return !!this.memory || this.cached === this.size; }
+  get cached() { return this.files.reduce((sum, f) => sum + (f.cached ? f.size : 0), 0); }
+  get installed() { return !!this.memory || this.files.every(f => f.cached); }
   get missing() { return this.installed ? 0 : this.size - this.cached; }
 
   get status() {
@@ -106,11 +112,18 @@ class Compiler {
   }
 
   async remove() {
-    if (cache) await Promise.all(this.files.map(f => cache.delete(f.url)));
     this.memory = null;
     this.error = '';
-    this.cached = 0;
-    cacheChanges?.postMessage(this.id);
+    if (cache) {
+      await Promise.all(this.files.map(async file => {
+        try {
+          await cache.delete(file.url);
+          file.cached = false;
+        } catch { /* Keep the last known state until the inventory confirms removal. */ }
+      }));
+      await cacheChanged(this);
+      if (this.cached) this.error = 'Could not remove all cached files. Try again.';
+    }
     this.update();
   }
 
@@ -136,35 +149,31 @@ class Compiler {
   async load(signal) {
     if (this.memory) return this.memory;
     const installed = this.installed;
-    const repairs = [], absent = [];
-    let evicted = false;
-    const data = await Promise.all(this.files.map(async (file, i) => {
-      let response, buffer;
+    let evicted = false, readFailed = false;
+    const data = await Promise.all(this.files.map(async file => {
+      let buffer;
       try {
-        response = await cache?.match(file.url);
-        if (response) buffer = await response.arrayBuffer();
-        else if (installed) evicted = true;
+        const response = await cache?.match(file.url);
+        file.cached = !!response;
+        if (!response) {
+          if (installed) evicted = true;
+          return;
+        }
+        buffer = await response.arrayBuffer();
       } catch {
-        // A failed lookup or body read is not proof of eviction. Fetch just
-        // this component instead of blocking the run on unavailable storage.
+        // A rejected lookup says nothing about whether the key exists.
+        readFailed = true;
+        return;
       }
-      if (buffer && (installed || await verified(file, buffer))) return buffer;
-      if (response) repairs.push(i);
-      else absent.push(i);
+      if (installed || await verified(file, buffer)) return buffer;
     }));
     signal.throwIfAborted();
     if (evicted) {
-      await refreshCache([this]);
-      cacheChanges?.postMessage(this.id);
+      await cacheChanged(this);
       throw Error('Cached files were evicted. Download this compiler again.');
     }
-    // The catalog recognizes complete packages by key presence. Replace bad
-    // entries before adding any missing key, even if a later put is interrupted.
-    const missing = repairs.concat(absent);
-    if (!missing.length) {
-      this.cached = this.size;
-      return data;
-    }
+    const missing = [...this.files.keys()].filter(i => !data[i]);
+    if (!missing.length) return data;
     this.stage = 'Downloading';
     this.transferSize = missing.reduce((sum, i) => sum + this.files[i].size, 0);
     this.bytes = 0;
@@ -174,19 +183,23 @@ class Compiler {
     }));
     signal.throwIfAborted();
     if (cache) {
-      // Concurrent writers publish identical, verified content. Never roll
-      // back another tab's files if this write fails or gets cancelled.
       try {
-        for (const i of missing) {
+        // Fix existing keys before filling gaps, regardless of lookup order.
+        // If even the inventory is unreadable, keep the download in memory
+        // rather than risk publishing an incomplete repair as installed.
+        if (readFailed) await refreshCache([this]);
+        const repairs = missing.filter(i => this.files[i].cached);
+        const additions = missing.filter(i => !this.files[i].cached);
+        for (const i of repairs.concat(additions)) {
           if (signal.aborted) break;
           await cache.put(this.files[i].url, new Response(data[i]));
+          this.files[i].cached = true;
         }
       } catch {
         // An unreadable key may still appear in the inventory after a failed put.
         if (!signal.aborted) this.memory = data;
       }
-      await refreshCache([this]).catch(() => { this.cached = 0; });
-      cacheChanges?.postMessage(this.id);
+      await cacheChanged(this);
       signal.throwIfAborted();
     }
     if (!this.installed) this.memory = data;
