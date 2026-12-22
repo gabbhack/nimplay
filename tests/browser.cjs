@@ -21,7 +21,8 @@ before(async () => {
 after(async () => { server?.kill(); await browser?.close(); });
 
 async function open(t, fragment = '', { memory, touch = false } = {}) {
-  const page = await browser.newPage({ hasTouch: touch });
+  const context = await browser.newContext({ hasTouch: touch });
+  const page = await context.newPage();
   if (memory || touch) await page.addInitScript(value => {
     Object.defineProperty(navigator, 'deviceMemory', { value });
   }, memory);
@@ -518,6 +519,63 @@ test('Nim versions share one WASI download across cancellation, reload and remov
     await rows.nth(0).getByText('Remove').click();
     await rows.nth(0).getByText('Download', { exact: true }).waitFor();
     assert.equal(await page.evaluate(async () => (await (await caches.open('nimplay-compilers-v1')).keys()).length), 0);
+  });
+
+async function cachedFiles(page) {
+  return page.evaluate(async () => {
+    const cache = await caches.open('nimplay-compilers-v1');
+    return (await cache.keys()).map(req => new URL(req.url).pathname);
+  });
+}
+
+test('removing a Nim version preserves the shared SDK installed by another tab',
+  { skip: versions.length < 2 }, async t => {
+    const [a, b] = versions;
+    const first = await open(t, '#v=' + a);
+    async function manage(page) {
+      await page.click('#manage');
+      const row = page.locator('.entry').first();
+      await row.getByText('Download', { exact: true }).click();
+      await row.getByText('Remove').waitFor();
+      return row;
+    }
+    const rowA = await manage(first);
+    const second = await first.context().newPage();
+    second.setDefaultTimeout(15000);
+    await second.goto(url + '#v=' + b);
+    const rowB = await manage(second);
+    await rowA.getByText('Remove').click();
+    await rowA.getByText('Download', { exact: true }).waitFor();
+    await second.click('#dismiss');
+    await second.route('**/compilers/**', route => route.abort());
+    await setSource(second, 'echo NimVersion');
+    await run(second);
+    assert.equal(await second.textContent('.output'), b + '\n');
+    await second.click('#manage');
+    await rowB.getByText('Remove').click();
+    await rowB.getByText('Download', { exact: true }).waitFor();
+    assert.deepEqual(await cachedFiles(second), []);
+  });
+
+test('eviction releases a broken frontend and the last removal frees the SDK',
+  { skip: versions.length < 2 }, async t => {
+    const page = await open(t);
+    const status = await page.evaluate(async () => {
+      const { catalog } = await import('./assets/compilers.js');
+      const [a, b] = (await catalog(() => {})).filter(p => p.engine === 'Nim');
+      await Promise.all([a.start(), b.start()]);
+      const cache = await caches.open('nimplay-compilers-v1');
+      const file = (await cache.keys()).find(req => req.url.includes(`/${a.id}/nim.wasm?`));
+      await cache.delete(file);
+      await a.start('echo 1');
+      const files = (await cache.keys()).map(req => req.url);
+      const result = [a.error, a.installed, b.installed, files.some(f => f.includes(`/${a.id}/`))];
+      await b.remove();
+      return result;
+    });
+    assert.match(status[0], /Cached files were evicted/);
+    assert.deepEqual(status.slice(1), [false, true, false]);
+    assert.deepEqual(await cachedFiles(page), []);
   });
 
 test('low memory: cancelling queued individual runs and stopping all releases the single slot',

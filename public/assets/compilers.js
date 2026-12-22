@@ -2,7 +2,7 @@
 // key so a rebuild of the same compiler version cannot mix incompatible files.
 export const mb = bytes => (bytes / 1e6).toFixed(1) + ' MB';
 const base = new URL('../compilers/', import.meta.url);
-let cache;
+const cacheName = 'nimplay-compilers-v1';
 
 // Reserve a slot before loading the package: queued runs should not hold a
 // second copy of the compiler in memory. All panes share this FIFO, including
@@ -39,27 +39,87 @@ function releaseSlot() {
 export async function catalog(update) {
   const res = await fetch(new URL('index.json', base), { cache: 'no-cache' });
   if (!res.ok) throw Error('Compiler catalog unavailable. Build a compiler before serving NimPlay.');
-  const bundles = new Map();
-  const items = (await res.json()).map(entry => new Compiler(entry, update, bundles));
+  const store = new Installations(await res.json(), update);
   try {
-    cache = await caches.open('nimplay-compilers-v1');
-    const keys = new Set((await cache.keys()).map(req => req.url));
-    for (const part of bundles.values()) part.installed = part.files.every(f => keys.has(f.url));
-    // Resolve every complete installation before pruning shared or stale files.
-    for (const item of items) {
-      if (item.installed) for (const part of item.parts) part.users.add(item);
+    // Without cross-tab locking, keep downloads private to this tab.
+    if (navigator.locks) {
+      store.cache = await caches.open(cacheName);
+      await store.lock(() => store.reconcile());
     }
-    for (const part of bundles.values()) {
-      if (!part.users.size) part.installed = false;
-      else for (const file of part.files) keys.delete(file.url);
-    }
-    await Promise.all([...keys].map(url => cache.delete(url)));
   } catch {
     // Private windows and non-HTTPS development hosts can lack Cache Storage.
-    cache = null;
-    for (const part of bundles.values()) part.installed = false;
+    store.cache = null;
+    for (const part of store.bundles.values()) part.cached = false;
   }
-  return items;
+  return store.items;
+}
+
+class Installations {
+  constructor(entries, update) {
+    this.bundles = new Map();
+    this.items = entries.map(entry => new Compiler(entry, update, this));
+  }
+
+  lock(action) {
+    return this.cache ? navigator.locks.request(cacheName, action) : action();
+  }
+
+  // Called under the origin-wide lock. A tab's view of installed compilers
+  // can be stale. Retain exactly the files used by complete installations.
+  async reconcile(removed) {
+    const keys = new Set(this.cache ? (await this.cache.keys()).map(req => req.url) : []);
+    const keep = new Set(), local = new Set();
+    for (const part of this.bundles.values()) part.cached = part.files.every(f => keys.has(f.url));
+    for (const item of this.items) {
+      if (item === removed) continue;
+      if (item.memory) for (const part of item.parts) local.add(part);
+      if (item.parts.every(p => p.cached)) for (const part of item.parts) keep.add(part);
+    }
+    for (const part of this.bundles.values()) {
+      if (!local.has(part)) part.memory = null;
+      part.cached = keep.has(part);
+      if (part.cached) for (const file of part.files) keys.delete(file.url);
+    }
+    await Promise.all([...keys].map(url => this.cache.delete(url)));
+  }
+
+  // Fetch outside the lock. Commit the frontend and SDK together so another
+  // tab never prunes half an install. If it removed a prerequisite during
+  // download, let the caller fetch just that missing part and retry.
+  async commit(parts, data, signal) {
+    await this.reconcile();
+    signal.throwIfAborted();
+    const missing = new Map();
+    for (const [i, part] of parts.entries()) {
+      if (part.cached) continue;
+      const bytes = part.memory || data[i];
+      if (!bytes) return false;
+      missing.set(part, bytes);
+    }
+    if (this.cache) {
+      const written = [];
+      try {
+        for (const [part, bytes] of missing) {
+          for (const [i, file] of part.files.entries()) {
+            await this.cache.put(file.url, new Response(bytes[i]));
+            written.push(file.url);
+            signal.throwIfAborted();
+          }
+        }
+        for (const part of missing.keys()) part.cached = true;
+        return true;
+      } catch {
+        await Promise.all(written.map(url => this.cache.delete(url)));
+        signal.throwIfAborted();
+      }
+    }
+    // Keep a complete in-memory installation on quota failure, even if a
+    // different (persisted) version currently provides the SDK.
+    const local = await Promise.all(parts.map(p => missing.get(p) || p.read(this.cache)));
+    signal.throwIfAborted();
+    for (const [i, part] of parts.entries()) part.memory = local[i];
+    return true;
+  }
 }
 
 // Nim versions have different frontends but share one WASI SDK. Account for
@@ -77,19 +137,31 @@ class Bundle {
       name, ...meta, url: new URL(`${folder}/${name}?v=${meta.sha256}`, base).href,
     }));
     this.size = this.files.reduce((sum, f) => sum + f.size, 0);
-    this.users = new Set();
+    this.consumers = new Set();
     this.update = update;
   }
 
-  async release(item) {
-    this.users.delete(item);
-    if (this.users.size) return;
-    this.request?.abort();
-    await this.pending?.catch(() => {});
-    if (this.users.size) return;
-    this.installed = false;
-    this.memory = null;
-    if (cache) await Promise.all(this.files.map(f => cache.delete(f.url)));
+  get installed() { return this.cached || !!this.memory; }
+
+  // Only live downloads have tab-local consumers. Persistent ownership is
+  // determined by the complete installations in Cache Storage, not this set.
+  prepare(item) {
+    if (this.installed) return;
+    this.consumers.add(item);
+    if (!this.pending) {
+      this.bytes = 0;
+      const request = this.request = new AbortController();
+      this.pending = Promise.all(this.files.map(f => this.download(f, request.signal)))
+        .finally(() => request.abort());
+    }
+    return this.pending;
+  }
+
+  release(item) {
+    if (this.consumers.delete(item) && !this.consumers.size) {
+      this.request.abort();
+      this.pending = this.request = null;
+    }
   }
 
   async download(file, signal) {
@@ -115,50 +187,17 @@ class Bundle {
     return buffer.buffer;
   }
 
-  install(item) {
-    this.users.add(item);
-    if (this.installed) return;
-    if (!this.pending) {
-      this.request = new AbortController();
-      this.pending = this.save(this.request.signal).finally(() => {
-        // If one file failed, stop the other fetches before a retry.
-        this.request.abort();
-        this.pending = this.request = null;
-      });
-    }
-    return this.pending;
-  }
-
-  async save(signal) {
-    this.bytes = 0;
-    const data = await Promise.all(this.files.map(f => this.download(f, signal)));
-    signal.throwIfAborted();
-    if (cache) {
-      try {
-        for (const [i, file] of this.files.entries()) {
-          signal.throwIfAborted();
-          await cache.put(file.url, new Response(data[i]));
-        }
-      } catch {
-        signal.throwIfAborted();
-        this.memory = data;
-      }
-    } else this.memory = data;
-    signal.throwIfAborted();
-    this.installed = true;
-  }
-
-  async read() {
-    if (this.memory) return this.memory;
+  async read(cache) {
     const responses = await Promise.all(this.files.map(f => cache.match(f.url)));
     if (responses.every(Boolean)) return Promise.all(responses.map(r => r.arrayBuffer()));
-    this.installed = false;
     throw Error('Cached files were evicted. Download this compiler again.');
   }
 }
 
 class Compiler {
-  constructor({ id, engine, version, files }, update, bundles) {
+  constructor({ id, engine, version, files }, update, store) {
+    this.store = store;
+    const { bundles } = store;
     this.id = id;
     this.engine = engine;
     this.name = `${engine} ${version}`;
@@ -178,8 +217,8 @@ class Compiler {
     this.error = '';
   }
 
-  get installed() { return this.parts.every(part => part.installed); }
-  get memory() { return this.parts.some(part => part.memory); }
+  get installed() { return this.memory || this.parts.every(part => part.cached); }
+  get memory() { return this.parts.every(part => part.memory); }
   get size() { return this.downloadSize || sizeOf([this], !this.installed); }
   get bytes() { return this.downloading?.reduce((sum, part) => sum + part.bytes, 0); }
 
@@ -194,27 +233,38 @@ class Compiler {
   }
 
   async remove() {
-    await Promise.all(this.parts.map(part => part.release(this)));
+    await this.store.lock(() => this.store.reconcile(this));
     this.error = '';
     this.update();
   }
 
   async install(signal) {
     this.stage = 'Downloading';
-    this.downloadSize = sizeOf([this], true);
-    this.downloading = this.parts.filter(p => !p.installed);
-    this.update();
+    const cancelled = new Promise((_, reject) => { signal.onabort = () => reject(signal.reason); });
     try {
-      // Cancelling one consumer must not stop another one's download.
-      await Promise.race([
-        Promise.all(this.parts.map(part => part.install(this))),
-        new Promise((_, reject) => { signal.onabort = () => reject(signal.reason); }),
-      ]);
-    } catch (error) {
-      await this.remove();
-      throw error;
+      do {
+        this.downloadSize = sizeOf([this], true);
+        this.downloading = this.parts.filter(p => !p.installed);
+        this.update();
+        const downloads = Promise.all(this.parts.map(part => part.prepare(this)));
+        const data = await Promise.race([downloads, cancelled]);
+        if (await this.store.lock(() => this.store.commit(this.parts, data, signal))) return;
+      } while (!signal.aborted);
     } finally {
+      for (const part of this.parts) part.release(this);
       signal.onabort = this.downloading = this.downloadSize = null;
+    }
+  }
+
+  async load() {
+    if (this.memory) return this.parts.flatMap(p => p.memory);
+    try {
+      return (await Promise.all(this.parts.map(p => p.read(this.store.cache)))).flat();
+    } catch (error) {
+      // Eviction invalidates the entire installation, including its claim on
+      // shared files. Reconcile all versions in case the SDK itself is gone.
+      await this.store.reconcile();
+      throw error;
     }
   }
 
@@ -239,7 +289,7 @@ class Compiler {
       if (source === undefined) return;
       this.stage = 'Loading';
       this.update();
-      const data = (await Promise.all(this.parts.map(p => p.read()))).flat();
+      const data = await this.store.lock(() => this.load());
       signal.throwIfAborted();
       this.stage = 'Starting';
       this.update();

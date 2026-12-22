@@ -25,7 +25,8 @@ link in the same tab asks before replacing unsaved edits.
   HTTPS or localhost enables SHA-256 verification and Cache Storage.
   The cache is best-effort: the browser may evict packages under storage
   pressure. Download them again if needed. No persistent storage permission is
-  requested. Without Cache Storage, packages only last for the current page.
+  requested. Cache updates use Web Locks to coordinate across tabs. Without
+  Cache Storage or Web Locks, packages only last for the current page.
   Source code and results are not saved to the compiler cache.
 - On small screens switch between **Code** and **Output**. Select a diagnostic
   to return to the source location. Tab accepts a completion, Enter inserts a
