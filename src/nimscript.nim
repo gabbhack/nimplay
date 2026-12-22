@@ -57,13 +57,16 @@ proc generate(format: string; paths: seq[string]) =
   for path in paths: conf.searchPaths.add(AbsoluteDir(path))
   conf.nimcacheDir = AbsoluteDir("/tmp/cache")
   conf.outDir = conf.projectPath
+  # Match compiler/main.setOutFile for an ordinary executable or JS target.
+  # std/compilesettings reads this during semantic analysis, including for NIF.
+  let ext = if conf.backend == backendJs: ".js" else: platform.OS[conf.target.targetOS].exeExt
+  conf.outFile = RelativeFile(conf.projectName & ext)
   conf.globalOptions.incl optCompileOnly
   conf.options.excl optHints
   defineSymbol(conf.symbols, $conf.backend)
   let graph = newModuleGraph(newIdentCache(), conf)
   when NimMajor < 2: graph.registerPass(semPass)
   if conf.backend == backendJs:
-    conf.outFile = RelativeFile("main.js")
     conf.exc = excCpp
     setTarget(conf.target, osJS, cpuJS)
     defineSymbol(conf.symbols, "ecmascript")

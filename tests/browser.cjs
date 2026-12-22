@@ -117,7 +117,8 @@ when declared(NimVersion):
   {.warning: "demo".}
   import std/compilesettings
   const target = querySetting(SingleValueSetting.backend)
-  static: echo "built ", target
+  const filename = querySetting(SingleValueSetting.outFile)
+  static: echo "built ", target, " ", filename
 proc artifactValue(n: int): int = n + 1
 echo artifactValue(41)`, format);
         if (compiler.error) throw Error(compiler.error);
@@ -132,7 +133,8 @@ echo artifactValue(41)`, format);
       assert.equal(code, 0, `${pkg.id} ${format}: ${stderr} ${JSON.stringify(diagnostics)}`);
       assert.match(output, /artifactValue/);
       assert.equal(results[format].format, format);
-      assert.equal(stderr, pkg.engine === 'Nim' ? `built ${format}\n` : '');
+      const filename = format === 'js' ? 'main.js' : 'main';
+      assert.equal(stderr, pkg.engine === 'Nim' ? `built ${format} ${filename}\n` : '', `${pkg.id} ${format}`);
       if (pkg.engine === 'Nim') assert.match(diagnostics[0].message, /demo/);
     }
     assert.match(results.c.output, /#define NIM_INTBITS 32/);
