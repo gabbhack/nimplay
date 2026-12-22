@@ -75,15 +75,34 @@ function accept() {
   editor.replaceRange(choices[index], { line: cursor.line, ch: editor.getTokenAt(cursor).start }, cursor);
   editor.focus();
 }
+// Build the document index once per pause, not once per keystroke. A sorted
+// dictionary lets each lookup skip straight to the first possible match.
+let dictionary = [], indexTimer;
+function indexWords() {
+  clearTimeout(indexTimer);
+  indexTimer = null;
+  const words = editor.getValue().match(/[a-zA-Z_]\w*/g) || [];
+  dictionary = [...new Set([...words, 'echo', ...editor.getMode().completions])].sort();
+}
+
 function complete(force = false) {
   const pos = editor.getCursor();
   const token = editor.getTokenAt(pos);
   if (token.type === 'comment' || token.type === 'string') return;
   const prefix = token.string.slice(0, pos.ch - token.start);
   if ((!force && prefix.length < 2) || token.end !== pos.ch || !/^[a-zA-Z_]\w*$/.test(prefix)) return;
-  const words = editor.getValue().match(/[a-zA-Z_]\w*/g) || [];
-  choices = [...new Set([...words, 'echo', ...editor.getMode().completions])]
-    .filter(word => word !== prefix && word.startsWith(prefix)).slice(0, 6);
+  if (force && indexTimer) indexWords();
+  let lo = 0, hi = dictionary.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (dictionary[mid] <= prefix) lo = mid + 1;
+    else hi = mid;
+  }
+  choices = [];
+  for (let i = lo; i < dictionary.length && choices.length < 6; i++) {
+    if (!dictionary[i].startsWith(prefix)) break;
+    choices.push(dictionary[i]);
+  }
   if (!choices.length) return;
   hints.replaceChildren();
   choices.forEach((value, i) => {
@@ -109,6 +128,12 @@ export const editor = CodeMirror($('#editor'), {
     'Shift-Tab': 'indentLess', 'Ctrl-Space': () => complete(true),
     Up: () => move(-1), Down: () => move(1), Esc: () => { hints.hidden = true; },
   },
+});
+indexWords();
+editor.on('change', (_, change) => {
+  if (change.origin === 'setValue') return indexWords();
+  clearTimeout(indexTimer);
+  indexTimer = setTimeout(indexWords, 200);
 });
 editor.on('inputRead', (_, change) => {
   if (change.origin === '+input') queueMicrotask(() => complete());

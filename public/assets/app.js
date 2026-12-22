@@ -39,15 +39,11 @@ $('#share').onclick = () => share(panes.map(p => p.compiler.id));
 $('#manage').onclick = () => dialog.showModal();
 $('#dismiss').onclick = () => dialog.close();
 
-function isQueued(compiler) {
-  return panes.some(pane => pane.compiler === compiler && pane.queued);
-}
-
 function installRow(compiler) {
   const row = $('#download-row').content.firstElementChild.cloneNode(true);
   row.querySelector('strong').textContent = compiler.name;
   row.querySelector('button').onclick = () => {
-    if (isQueued(compiler)) return; // Also guard the frame before update() paints.
+    if (compiler.stage === 'Queued') return; // Also guard the frame before update() paints.
     if (compiler.stage) compiler.request.abort();
     else if (compiler.installed) compiler.remove();
     else compiler.start();
@@ -85,12 +81,15 @@ function update() {
     diff.hidden = panes.length < 2;
     const first = panes[0]?.result;
     diff.disabled = !first || !panes.slice(1).some(p => p.result?.revision === first.revision);
-    for (const { compiler: c, el, result, queued } of panes) {
+    const reference = diff.getAttribute('aria-pressed') === 'true' ? first : null;
+    for (const pane of panes) {
+      const { compiler: c, el, result } = pane;
+      renderOutput(pane, reference);
       const state = el.querySelector('.state');
       const error = el.querySelector('.load-error');
       if (error.textContent !== c.error) error.textContent = c.error;
       const stale = result && revision !== result.revision;
-      state.textContent = queued ? 'Queued' : c.stage ? c.status : c.error ? 'Failed' :
+      state.textContent = c.stage ? c.status : c.error ? 'Failed' :
         !c.installed ? `Not downloaded · ${mb(c.size)}` : stale ? 'Outdated' :
         result ? `Exit ${result.code}` : c.status;
       state.classList.toggle('failed', !!(c.error || result?.code));
@@ -100,7 +99,7 @@ function update() {
       const single = el.querySelector('.single');
       single.title = c.stage ? 'Stop' : c.installed ? 'Run' : `Download & run · ${mb(c.size)}`;
       single.setAttribute('aria-label', `${single.title} (${c.name})`);
-      single.disabled = !!queued || !!(batch && !c.stage);
+      single.disabled = !!(batch && !c.stage);
       el.querySelector('.copy').disabled = !result;
       const close = el.querySelector('.close');
       close.hidden = panes.length === 1;
@@ -112,12 +111,12 @@ function update() {
       if (c.installed) total += c.size;
       row.querySelector('span').textContent = c.error || (c.stage ? c.status : `${c.status} · ${mb(c.size)}`);
       const button = row.querySelector('button');
-      button.disabled = isQueued(c);
+      button.disabled = c.stage === 'Queued';
       button.textContent = button.disabled ? 'Queued' : c.stage ? 'Cancel' :
         c.installed ? 'Remove' : c.error ? 'Retry' : 'Download';
       progress(row.querySelector('progress'), c);
     }
-    $('footer').textContent = `${mb(total)} downloaded`;
+    $('footer').textContent = `${mb(total)} installed · Sizes before HTTP compression`;
   });
 }
 
@@ -142,7 +141,6 @@ function refreshChoices() {
       group.append(option);
     }
   }
-  renderOutput();
   update();
 }
 
@@ -166,7 +164,6 @@ function addPane(compiler) {
     refreshChoices();
   };
   el.querySelector('.single').onclick = () => {
-    if (pane.queued) return;
     if (pane.compiler.stage) pane.compiler.request.abort();
     else execute(pane, editor.getValue(), revision);
   };
@@ -186,7 +183,7 @@ $('#compare').onclick = () => {
 
 diff.onclick = () => {
   diff.setAttribute('aria-pressed', diff.getAttribute('aria-pressed') !== 'true');
-  renderOutput();
+  update();
 };
 
 function formatIssue(issue) {
@@ -207,63 +204,72 @@ function renderDiff(output, reference, text) {
     output.append(note, text);
     return;
   }
-  for (let i = 0; i < count; i++) {
-    const line = lines[i];
-    if (line === base[i]) {
-      output.append(line);
+  // One text node or mark per run, not per line. A version banner repeated
+  // 4,000 times needs only one mark, even when comparing six panes.
+  for (let start = 0, end; start < count; start = end) {
+    const same = lines[start] === base[start];
+    end = start + 1;
+    while (end < count && (lines[end] === base[end]) === same) end++;
+    if (same) {
+      output.append(lines.slice(start, end).join(''));
       continue;
     }
+    const changed = [];
+    for (let i = start; i < end; i++) {
+      const line = lines[i];
+      changed.push(line === undefined ? 'Missing line' : line === '\n' ? 'Empty line' : line.replace(/\n$/, ''));
+    }
     const mark = document.createElement('mark');
-    mark.textContent = line === undefined ? 'Missing line' : line === '\n' ? 'Empty line' : line.replace(/\n$/, '');
+    mark.textContent = changed.join('\n');
     output.append(mark);
-    if (i < count - 1 || line?.endsWith('\n')) output.append('\n');
+    if (end < count || lines[end - 1]?.endsWith('\n')) output.append('\n');
   }
 }
 
-function renderOutput() {
-  const compare = diff.getAttribute('aria-pressed') === 'true';
-  const first = panes[0]?.result;
-  for (const { el, compiler, result } of panes) {
-    const output = el.querySelector('.result');
-    output.replaceChildren();
-    if (!result) continue;
-    for (const issue of result.diagnostics) {
-      const link = document.createElement('button');
-      link.className = 'issue';
-      link.textContent = formatIssue(issue);
-      link.onclick = () => {
-        if (result.revision !== revision) return;
-        view('editor');
-        showProblem(compiler.name, issue, true);
-      };
-      output.append(link);
-    }
-    if (result.stderr) {
-      const log = document.createElement('div');
-      log.className = 'stderr';
-      log.textContent = result.stderr;
-      output.append(log);
-    }
-    if (compare && first && first.revision === result.revision && first.output !== result.output) {
-      renderDiff(output, first.output, result.output);
-    } else output.append(result.output);
+function renderOutput(pane, first) {
+  const { el, compiler, result } = pane;
+  const reference = first && first !== result && first.revision === result?.revision ? first.output : null;
+  // Runs publish immutable results. Progress, editor changes and other panes'
+  // completions should not rebuild this output or disturb its scroll position.
+  if (pane.drawn === result && pane.reference === reference) return;
+  pane.drawn = result;
+  pane.reference = reference;
+  const output = el.querySelector('.result');
+  if (!result) return output.replaceChildren();
+  const content = document.createDocumentFragment();
+  for (const issue of result.diagnostics) {
+    const link = document.createElement('button');
+    link.className = 'issue';
+    link.textContent = formatIssue(issue);
+    link.onclick = () => {
+      if (result.revision !== revision) return;
+      view('editor');
+      showProblem(compiler.name, issue, true);
+    };
+    content.append(link);
   }
+  if (result.stderr) {
+    const log = document.createElement('div');
+    log.className = 'stderr';
+    log.textContent = result.stderr;
+    content.append(log);
+  }
+  if (reference !== null && reference !== result.output) {
+    renderDiff(content, reference, result.output);
+  } else content.append(result.output);
+  output.replaceChildren(content);
 }
 
 editor.on('change', () => { revision++; update(); });
 async function execute(pane, source, rev) {
-  pane.queued = false;
   pane.result = null;
   clearProblem();
-  const task = pane.compiler.start(source);
-  renderOutput();
-  const result = await task;
+  const result = await pane.compiler.start(source);
   if (result) {
     pane.result = { ...result, revision: rev };
     // A faster worker must not determine which compiler's fix is shown.
     if (!batch && rev === revision) highlightError([pane]);
   }
-  renderOutput();
   update();
 }
 
@@ -284,17 +290,11 @@ run.onclick = async () => {
   view('results');
   batch = new AbortController();
   const source = editor.getValue(), rev = revision;
-  const queue = [...panes];
-  for (const pane of queue) pane.queued = true;
-  // Limit peak memory on phones. Every pane gets the same source revision.
-  async function drain() {
-    while (queue.length && !batch.signal.aborted) await execute(queue.shift(), source, rev);
-  }
-  try { await Promise.all([drain(), drain()]); }
-  finally {
+  try {
+    await Promise.all(panes.map(pane => execute(pane, source, rev)));
+  } finally {
     if (!batch.signal.aborted && rev === revision) highlightError(panes);
     batch = null;
-    for (const pane of panes) pane.queued = false;
     update();
   }
 };
