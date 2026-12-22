@@ -46,12 +46,36 @@ function factory(files, name) {
   }
 }
 
+// NIF literals may contain arbitrary bytes, and .indexat counts bytes. Never
+// reconstruct the download from the preview, even for valid UTF-8.
+function readNif(bytes) {
+  const nif = new Blob([bytes], { type: 'application/octet-stream' });
+  try {
+    const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+    return { nif, output: strict.decode(bytes) };
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+  }
+  // Escape backslashes too so literal escape sequences stay distinguishable.
+  const escapes = Array.from({ length: 256 }, (_, byte) => {
+    const char = String.fromCharCode(byte);
+    if (char === '\\') return '\\\\';
+    return /[\t\n -~]/.test(char) ? char : '\\x' + byte.toString(16).toUpperCase().padStart(2, '0');
+  });
+  let output = '';
+  for (let i = 0; i < bytes.length; i += 8192) {
+    output += Array.from(bytes.subarray(i, i + 8192), byte => escapes[byte]).join('');
+  }
+  return { nif, output, escaped: true };
+}
+
 // Generated files can include the entire JS runtime. Keep them separate
 // from the compiler log (including compile-time echo) and never execute them.
 let generated;
 function emit(fs, path) {
   if (fs.stat(path).size > 2 * 1024 * 1024) throw Error('Generated code exceeds 2 MiB');
-  generated = decoder.decode(fs.readFile(path));
+  const bytes = fs.readFile(path);
+  generated = path.endsWith('.nif') ? readNif(bytes) : { output: decoder.decode(bytes) };
   return 0;
 }
 
@@ -212,6 +236,7 @@ self.onmessage = async ({ data: { job } }) => {
   if (bytesWritten > maxBytes) {
     postMessage({ format, code: 1, output: '', stderr: limitMessage + '\n', diagnostics: [] });
   } else {
-    postMessage({ format, code, output: generated ?? stdout.text(), stderr: stderr.text() + failure, diagnostics });
+    const result = generated ?? { output: stdout.text() };
+    postMessage({ format, code, ...result, stderr: stderr.text() + failure, diagnostics });
   }
 };

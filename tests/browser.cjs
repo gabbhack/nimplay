@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
+const { readFile } = require('node:fs/promises');
 const { resolve } = require('node:path');
 const packages = require('../public/compilers/index.json');
 const nim = packages.find(p => p.engine === 'Nim');
@@ -170,6 +171,33 @@ test('generation bypasses the cached run-only worker and rejects incompatible re
     await page.waitForFunction(() => [...document.querySelectorAll('.state')].every(el => el.textContent === 'Failed'));
     for (const text of await page.locator('.output').allTextContents()) assert.match(text, /^Incompatible compiler worker/);
     assert.equal(await page.locator('.copy:enabled').count(), 0);
+  });
+
+const nifCompilers = [nim, nimony].filter(pkg => pkg?.formats.includes('nif'));
+test('NIF downloads preserve raw literals and byte offsets independently of the preview',
+  { skip: !nifCompilers.length }, async t => {
+    const page = await open(t, `#v=${nifCompilers.map(pkg => pkg.id)}&f=${nifCompilers.map(() => 'nif')}`);
+    await setSource(page, String.raw`when not declared(echo): import std/syncio
+var ch = '\xFF'
+echo ch, "\xFE"`);
+    await run(page);
+    for (const [i, pkg] of nifCompilers.entries()) {
+      const pane = page.locator('article').nth(i);
+      assert.match(await pane.locator('.nif-file').textContent(), /escaped bytes/);
+      const preview = await pane.locator('code').textContent();
+      assert.match(preview, /\\xFF[\s\S]*\\xFE/);
+      assert.ok(!preview.includes('\uFFFD'));
+      assert.ok(await pane.locator('.copy').isDisabled());
+      const saved = page.waitForEvent('download');
+      await pane.getByRole('button', { name: 'Download NIF' }).click();
+      const bytes = await readFile(await (await saved).path());
+      assert.ok(bytes.includes(0xff) && bytes.includes(0xfe));
+      assert.ok(!bytes.includes('\uFFFD'));
+      if (pkg === nimony) {
+        const offset = bytes.toString('latin1').match(/\(\.indexat (\d+)/)[1];
+        assert.equal(bytes.indexOf('(.index@'), Number(offset));
+      }
+    }
   });
 
 test('output format follows the pane, share link, copy and diff', { skip: !nim || !nimony }, async t => {

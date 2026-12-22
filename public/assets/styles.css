@@ -106,6 +106,8 @@ option:disabled { color: #80858c; }
 .stderr { color: var(--dim); }
 .state.failed, .issue, .load-error { color: var(--error); }
 .output { padding: 8px 18px 18px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 0; flex: 1; overflow: auto; font: 14px/1.6 var(--mono); }
+.nif-file { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--dim); font: 13px/1.4 system-ui, sans-serif; }
+.nif-file button { flex: none; color: var(--accent); background: var(--bar); }
 .result code { display: block; font: inherit; white-space: pre; }
 .result .cm-type { color: #68d6c6; }
 .result .cm-variable { color: #e5c4a8; }

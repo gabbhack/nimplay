@@ -79,7 +79,7 @@ function nextCompiler() {
 
 function comparable(first, result) {
   return result && result.revision === first.revision && result.format === first.format &&
-    (first.format === 'run' || (!first.code && !result.code));
+    (first.format === 'run' || (!first.code && !result.code && first.escaped === result.escaped));
 }
 
 function update() {
@@ -123,7 +123,7 @@ function update() {
         `Download & ${verb[0].toLowerCase() + verb.slice(1)} · ${mb(c.missing)}`;
       single.setAttribute('aria-label', `${single.title} (${c.name})`);
       single.disabled = !!(batch && !c.stage);
-      el.querySelector('.copy').disabled = !result;
+      el.querySelector('.copy').disabled = !result || result.escaped;
       const close = el.querySelector('.close');
       close.hidden = panes.length === 1;
       close.disabled = !!batch;
@@ -314,6 +314,23 @@ function renderDiff(pane, reference) {
   output.replaceChildren(fragment);
 }
 
+function nifDownload(result) {
+  const row = document.createElement('div');
+  row.className = 'nif-file';
+  const save = document.createElement('button');
+  save.textContent = 'Download NIF';
+  save.onclick = () => {
+    const link = document.createElement('a');
+    link.download = 'main.nif';
+    link.href = URL.createObjectURL(result.nif);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+  row.append(save);
+  if (result.escaped) row.append('Not UTF-8. Showing escaped bytes; offsets refer to the original file.');
+  return row;
+}
+
 function renderOutput(pane, first) {
   const { el, compiler, result } = pane;
   const reference = first && first !== result && comparable(first, result) ? first.output : null;
@@ -359,6 +376,7 @@ function renderMessages(compiler, result) {
     log.textContent = result.stderr;
     content.append(log);
   }
+  if (result.nif) content.append(nifDownload(result));
   return content;
 }
 
