@@ -349,6 +349,27 @@ echo ${expr}`);
   }
 });
 
+test('Nim counts compile-time NUL bytes and stops before running an over-budget program',
+  { skip: !nim }, async t => {
+    const page = await open(t);
+    const { valid, overflow, stages } = await page.evaluate(async () => {
+      const { catalog } = await import('./assets/compilers.js');
+      const compiler = (await catalog(() => {})).find(p => p.engine === 'Nim');
+      const valid = await compiler.start('static: echo "a\\0b"\necho "c\\0d"');
+      const stages = [];
+      compiler.update = () => stages.push(compiler.stage);
+      const overflow = await compiler.start('import std/strutils\nstatic: echo "\\0".repeat(262145)\necho "done"');
+      return { valid, overflow, stages };
+    });
+    assert.equal(valid.code, 0);
+    assert.equal(valid.stderr, 'a\0b\n');
+    assert.equal(valid.output, 'c\0d\n');
+    assert.equal(overflow.code, 1);
+    assert.equal(overflow.output, '');
+    assert.equal(overflow.stderr, 'Output limit reached (256 KiB)\n');
+    assert.ok(!stages.includes('Running'));
+  });
+
 test('stdout preserves NUL bytes and excludes stderr and compiler traces', async t => {
   const page = await open(t);
   const results = await page.evaluate(async () => {
