@@ -1,28 +1,16 @@
-# Package
+version = "0.2.0"
+author = "Gabben"
+description = "Run and compare Nim and Nimony in a browser"
+license = "MIT"
+srcDir = "src"
 
-version       = "0.1.0"
-author        = "Gabben"
-description   = "A new awesome Nim playground"
-license       = "MIT"
-srcDir        = "src"
+requires "nim >= 1.6.0"
 
+task wasm, "Build a browser VM for the current Nim compiler":
+  exec "python3 tools/build.py nim"
 
-# Dependencies
+task nimony, "Cross-compile the pinned Nimony toolchain for the browser":
+  exec "python3 tools/build.py nimony"
 
-requires "nim >= 1.0.0"
-requires "nimscripter"
-requires "karax"
-
-import strformat
-
-let
-  pass = "-O3 -flto -s INLINING_LIMIT -s WASM=1 -s ALLOW_MEMORY_GROWTH=1 -s EXPORTED_FUNCTIONS=_main,_runScript -s EXPORTED_RUNTIME_METHODS=ccall"
-  passC = pass
-  passL = pass & &" --pre-js public/assets/worker.js --preload-file ~/.choosenim/toolchains/nim-{NIM_VERSION}/lib"
-  wasmOut = &"./public/assets/{NIM_VERSION}.js"
-
-task frontend, "Build frontend":
-  exec "nim js -d:release -d:danger -o:./public/assets/frontend.js src/frontend"
-
-task wasm, "Compile WASM for current version of Nim":
-  exec &"nim c -d:release -d:danger --gc:none -d:useMalloc -d:emscripten --os:linux --out={wasmOut} --passC=\"{passC}\" --passL=\"{passL}\" src/nimscript"
+task frontend, "Regenerate the catalog of locally built compilers":
+  exec "python3 tools/build.py index"

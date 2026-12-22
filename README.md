@@ -1,28 +1,101 @@
 # NimPlay
 
-NimPlay is a fork of https://github.com/PMunch/nim-playground-frontend/ with Nim VM in WebAssembly.
+Run a single Nim file in a browser and compare its output across compiler
+versions. Forked from [PMunch's playground](https://github.com/PMunch/nim-playground-frontend/).
+The site is static: a compiler download contains no user code. The program and
+its output stay on the device. **Share** puts the source and selected compilers
+in the URL fragment; anyone with the link can read the code. Opening a shared
+link in the same tab asks before replacing unsaved edits.
 
-# Structure
-- src/frontend.nim - frontend and communication with the worker, compiled to JS via `nimble frontend`
-- src/nimscript.nim - Nim VM, exports `runScript` function for JS, compiled to WASM and JS via `nimble wasm`
-- public/worker.js - receives code messages from the main thread and returns the result, included in wasm js at compile time
+## Using the playground
 
-`nimble wasm` will generate 3 files for you:
+- Select a version in each output pane. **Compare** adds a pane (up to six).
+  **Run all** or Ctrl/Cmd+Enter runs the same snapshot in every pane. Individual
+  runs and **Run all** share one queue per tab. Two runs can proceed at once,
+  or just one if the browser reports at most 4 GiB of RAM, a mobile device or
+  a coarse primary pointer. Queued runs can be stopped before they download.
+- **Diff** compares stdout line by line with the first pane, excluding stderr
+  and compiler messages. It marks missing lines and reports when either output
+  exceeds 4,096 lines. Editing the source marks old results as outdated.
+- Nothing is downloaded until you run or install a compiler. **Compilers**
+  lists the installed packages, actual download progress, and removal controls.
+  Sizes and progress count package bytes before HTTP compression, not network
+  traffic. HTTPS or localhost enables SHA-256 verification and Cache Storage.
+  The cache is best-effort: the browser may evict packages under storage
+  pressure. Download them again if needed. No persistent storage permission is
+  requested. Without Cache Storage, packages only last for the current page.
+  Source code and results are not saved to the compiler cache.
+- On small screens switch between **Code** and **Output**. Select a diagnostic
+  to return to the source location. Tab accepts a completion, Enter inserts a
+  newline and Ctrl+Space requests suggestions for the current word. Suggestions
+  use Nim keywords and words in the file, not a language server. Errors are
+  collected on run, not on each edit. Use **Examples → Fix a typo** to try a
+  compiler-suggested replacement.
 
-nim_version.wasm - actually run Nim VM
+## Local build
 
-nim_version.js - provides js api, configures the file system. Compiled with public/worker.js
+Use an official [Nim Linux x64 distribution](https://nim-lang.org/install_unix.html)
+with compiler sources, Python 3, and [Emscripten 4.0.22](https://emscripten.org/docs/getting_started/downloads.html)
+(`emcc` on PATH). The Nimony build also uses `curl`, `tar`, a native C compiler
+and Nim 2.4.4. No Nimble packages or frontend bundler are required.
 
-nim_version.data - Nim stdlib
+```sh
+python3 tools/build.py nim      # or: nimble wasm
+python3 tools/build.py nimony   # or: nimble nimony
+python3 -m http.server 8000 --bind 127.0.0.1 --directory public
+```
 
-nim_version - current Nim version on your machine
+Open <http://127.0.0.1:8000/>. Either compiler can be built independently.
+Switch the `nim` on PATH and repeat the first command to add a version. Each
+build writes `public/compilers/<id>/package.json` and updates the catalog. To
+regenerate the catalog after merging or removing packages, run
+`python3 tools/build.py index` (or `nimble frontend`). Deploy the entire
+`public/` directory. Serve `.js` as JavaScript and enable HTTP compression for
+`.js`, `.wasm` and `.data`. Serve `stdlib.gz` as an ordinary file **without** a
+`Content-Encoding: gzip` header. The worker decompresses it itself.
 
-NimPlay supports switching Nim versions. To do this, you need to generate this 3 files for each version, and add the version number separated by commas to `nim.cfg`
+`tools/nim.sha256` pins the official releases. On Linux, `tools/build-series.sh 2.4`
+reproduces one CI job; other choices are `1.6`, `2.0`, `2.2` and `nimony`.
+CI builds the series in parallel and tests the combined catalog before deploying
+`master` to `gh-pages`. Generated files under `build/` and `public/compilers/`
+are ignored. The compiler download is not part of the initial page load.
 
+## Execution model
 
-# Build
-1. Install Nim > 1.6.0 with [choosenim](https://github.com/dom96/choosenim)
-2. Install [emscripten](https://emscripten.org/docs/getting_started/downloads.html)
-3. Run `nimble frontend`
-4. Run `nimble wasm`
-5. Serve `public/index.html`. For dev you can use `emrun public/index.html` cmd
+- **Nim** uses `compiler/nimeval` directly in `src/nimscript.nim`. This is a
+  NimScript VM, not native C compilation. Only VM-compatible code and libraries
+  run. The compiler hook sends the file, row, byte column, severity and message
+  separately from program output. The editor converts byte offsets to UTF-16.
+  All supported Nim VMs target `wasm32` with the Linux OS profile. For example,
+  `echo hostCPU, " ", defined(wasm32)` prints `wasm32 true` on every release,
+  independent of the device running the browser. From Nim 1.6.12 onwards, ARC
+  frees temporary allocations during heavy imports (e.g. `std/json`), trading
+  larger compiler binaries for lower peak memory. Nim 1.6.0–1.6.10 keep
+  `--gc:none` because ARC breaks imports or loses output in those VM builds.
+  Their heaps are reclaimed when the worker terminates.
+- **Nimony** is a separate, experimental wasm32 target, pinned in
+  `tools/nimony.py`. At build time, the native driver prepares standard modules
+  for the standalone target. In the browser `public/assets/worker.js` passes user
+  input through real WASM tools: `webparse` (Nifler) → `nimsem` (type checking)
+  → `shoggoth` (lowering and dead-code elimination) → `jorogumo` (WASM emission).
+  The worker routes writes to stdout and stderr separately. This is not a
+  remote compiler or an emulation of Nimony with NimScript. Include `import
+  std/syncio` for `echo` in Nimony; the examples use a conditional import so
+  they work in both engines. Only the standard modules prebuilt in `IMPORTS`
+  and their dependencies are available. No package installation, native FFI,
+  external commands, or multi-file projects. Requires `DecompressionStream`.
+- Each run owns a new worker, heap and virtual filesystem. **Stop** terminates
+  the worker. There is a 30-second execution deadline and a 256 KiB output
+  limit shared by stdout and stderr, measured in UTF-8 bytes including newlines.
+  A downloaded package is independent of a running instance.
+
+## Browser tests
+
+Build at least one package first. Build Nim and Nimony to include comparisons.
+Node 22+ is only needed for the test suite. Tests start their own loopback server.
+
+```sh
+npm ci
+npx playwright install chromium  # or set CHROMIUM to a local Chromium executable
+npm test
+```
