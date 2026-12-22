@@ -161,21 +161,50 @@ export function clearProblem() {
 }
 editor.on('change', clearProblem);
 
-// Nim counts bytes in UTF-8. CodeMirror columns are JS string indices.
+// Nim counts bytes in UTF-8. Reject invalid locations rather than letting
+// CodeMirror clamp them to an unrelated position in the editor.
+function position(line, column) {
+  if (!Number.isInteger(line) || line < 1 || line > editor.lineCount() ||
+      !Number.isInteger(column) || column < 1) return;
+  const bytes = new TextEncoder().encode(editor.getLine(line - 1));
+  const offset = column - 1;
+  if (offset > bytes.length || (bytes[offset] & 0xc0) === 0x80) return;
+  const ch = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes.subarray(0, offset)).length;
+  return { line, column, ch };
+}
+
+export function sourceLocation(issue, stderr) {
+  // Only the two engines' input paths, not other modules named main.nim.
+  if (/^(?:\/(?:tmp|src)\/)?main\.nim$/.test(issue.file)) {
+    const direct = position(issue.line, issue.column);
+    if (direct) return direct;
+  }
+  if (issue.level !== 'Error') return;
+  // The VM reports e.g. fatal.nim separately from its most-recent-call-last
+  // trace. Don't use arbitrary filenames embedded in the exception message.
+  const trace = stderr.lastIndexOf('stack trace: (most recent call last)');
+  if (trace < 0) return;
+  const frames = stderr.slice(trace).split('\n');
+  for (let i = frames.length - 1; i > 0; i--) {
+    const match = frames[i].match(/^\s*(?:\/tmp\/)?main\.nim\((\d+),\s*(\d+)\)(?:\s|$)/);
+    if (!match) continue;
+    const frame = position(+match[1], +match[2]);
+    if (frame) return frame;
+  }
+}
+
 export function showProblem(name, issue, focus = false) {
   clearProblem();
-  const line = issue.line - 1;
+  const { location, message: detail } = issue;
+  const line = location.line - 1, ch = location.ch;
   const text = editor.getLine(line);
-  if (text == null || !/(^|\/)main\.nim$/.test(issue.file)) return;
-  const bytes = new TextEncoder().encode(text);
-  const ch = new TextDecoder().decode(bytes.slice(0, Math.max(0, issue.column - 1))).length;
   const from = { line, ch };
   const word = text.slice(ch).match(/^\w+/)?.[0];
   const to = { line, ch: ch + (word?.length || 1) };
-  mark = editor.markText(from, to, { className: 'problem', title: issue.message });
+  mark = editor.markText(from, to, { className: 'problem', title: detail });
   diagnostic.hidden = false;
-  const [message, ...rest] = issue.message.split('\n');
-  diagnostic.querySelector('span').textContent = `${name} · ${issue.line}:${issue.column} ${message}`;
+  const [message, ...rest] = detail.split('\n');
+  diagnostic.querySelector('span').textContent = `${name} · ${location.line}:${location.column} ${message}`;
   const fix = diagnostic.querySelector('button');
   fix.hidden = true;
   // Only offer the compiler's closest valid identifier. Never edit on run.
