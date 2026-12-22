@@ -2,101 +2,83 @@ name: Build
 
 on:
   push:
-    branches:
-      - master
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: nimplay-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-
+  compilers:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ['1.6', '2.0', '2.2', '2.4', nimony]
     steps:
-      - uses: actions/checkout@v3
-      - uses: mymindstorm/setup-emsdk@v11
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: packages
         with:
-          version: 3.1.37
-          actions-cache-folder: 'emsdk-cache'
-
-      - name: Cache nimble
-        id: cache-nimble
-        uses: actions/cache@v3
+          path: public/compilers
+          key: wasm-${{ matrix.series }}-${{ hashFiles('tools/**', 'src/**', 'nim.cfg', '.github/workflows/build.yml') }}
+      - uses: mymindstorm/setup-emsdk@v14
+        if: steps.packages.outputs.cache-hit != 'true'
         with:
-          path: ~/.nimble
-          key: ${{ runner.os }}-nimble-${{ hashFiles('*.nimble') }}
-          restore-keys: |
-            ${{ runner.os }}-nimble-
-        if: runner.os != 'Windows'
-
-      - name: Set up Nim Stable
-        uses: jiro4989/setup-nim-action@v1
+          version: 4.0.22
+      - name: Build compiler packages
+        if: steps.packages.outputs.cache-hit != 'true'
+        run: tools/build-series.sh "${{ matrix.series }}"
+      - uses: actions/upload-artifact@v4
         with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          nim-version: stable
+          name: compilers-${{ matrix.series }}
+          path: |
+            public/compilers/
+            !public/compilers/index.json
+          if-no-files-found: error
+          retention-days: 1
 
-      - name: Install dependencies
-        run: nimble install -d -y
-
-      - name: Build frontend
-        run: nimble frontend
-
-      - name: Set up Nim 1.6.12
-        uses: jiro4989/setup-nim-action@v1
+  test:
+    needs: compilers
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          nim-version: 1.6.12
-
-      - name: Build 1.6.12
-        run: nimble wasm
-      
-      - name: Set up Nim 1.6.14
-        uses: jiro4989/setup-nim-action@v1
+          pattern: compilers-*
+          merge-multiple: true
+          path: public/compilers
+      - run: python3 tools/build.py index
+      - uses: actions/setup-node@v4
         with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          nim-version: 1.6.14
-
-      - name: Build 1.6.14
-        run: nimble wasm
-      
-      - name: Set up Nim 1.6.16
-        uses: jiro4989/setup-nim-action@v1
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          nim-version: 1.6.16
+          name: site
+          path: public
+          retention-days: 1
 
-      - name: Build 1.6.16
-        run: nimble wasm
-      
-      - name: Set up Nim 1.6.18
-        uses: jiro4989/setup-nim-action@v1
+  deploy:
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          nim-version: 1.6.18
-
-      - name: Build 1.6.18
-        run: nimble wasm
-
-      - name: Set up Nim 2.0.0
-        uses: jiro4989/setup-nim-action@v1
-        with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          nim-version: 2.0.0
-
-      - name: Build 2.0.0
-        run: nimble wasm
-
-      - name: Set up Nim 2.0.2
-        uses: jiro4989/setup-nim-action@v1
-        with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          nim-version: 2.0.2
-
-      - name: Build 2.0.2
-        run: nimble wasm
-
-      - name: Deploy
-        uses: peaceiris/actions-gh-pages@v3
+          name: site
+          path: public
+      - uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./public

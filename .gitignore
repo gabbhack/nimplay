@@ -33,7 +33,6 @@ outputGotten.txt
 tests/megatest.nim
 outputExpected.txt
 
-public/assets/frontend.js
-public/wasm.data
-public/assets/wasm.js
-public/assets/wasm.wasm
+public/compilers/
+__pycache__/
+node_modules/
