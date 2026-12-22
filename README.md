@@ -10,14 +10,21 @@ link in the same tab asks before replacing unsaved edits.
 ## Using the playground
 
 - Select a version in each output pane. **Compare** adds a pane (up to six).
-  **Run all** or Ctrl/Cmd+Enter runs the same snapshot with up to two concurrent
-  workers. **Diff** compares stdout line by line with the first pane, excluding
-  stderr and compiler messages. It marks missing lines and reports when either output
+  **Run all** or Ctrl/Cmd+Enter runs the same snapshot in every pane. Individual
+  runs and **Run all** share one queue per tab. Two runs can proceed at once,
+  or just one if the browser reports at most 4 GiB of RAM, a mobile device or
+  a coarse primary pointer. Queued runs can be stopped before they download.
+- **Diff** compares stdout line by line with the first pane, excluding stderr
+  and compiler messages. It marks missing lines and reports when either output
   exceeds 4,096 lines. Editing the source marks old results as outdated.
 - Nothing is downloaded until you run or install a compiler. **Compilers**
   lists the installed packages, actual download progress, and removal controls.
-  HTTPS or localhost enables persistent Cache Storage and SHA-256 verification;
-  without Cache Storage, packages only persist in the current tab.
+  Sizes and progress count package bytes before HTTP compression, not network
+  traffic. HTTPS or localhost enables SHA-256 verification and Cache Storage.
+  The cache is best-effort: the browser may evict packages under storage
+  pressure. Download them again if needed. No persistent storage permission is
+  requested. Without Cache Storage, packages only last for the current page.
+  Source code and results are not saved to the compiler cache.
 - On small screens switch between **Code** and **Output**. Select a diagnostic
   to return to the source location. Tab accepts a completion, Enter inserts a
   newline and Ctrl+Space requests suggestions for the current word. Suggestions
@@ -43,8 +50,9 @@ Switch the `nim` on PATH and repeat the first command to add a version. Each
 build writes `public/compilers/<id>/package.json` and updates the catalog. To
 regenerate the catalog after merging or removing packages, run
 `python3 tools/build.py index` (or `nimble frontend`). Deploy the entire
-`public/` directory, serving `.js` as JavaScript and `.gz` as an ordinary file,
-not with a `Content-Encoding: gzip` header. The worker decompresses `stdlib.gz`.
+`public/` directory. Serve `.js` as JavaScript and enable HTTP compression for
+`.js`, `.wasm` and `.data`. Serve `stdlib.gz` as an ordinary file **without** a
+`Content-Encoding: gzip` header. The worker decompresses it itself.
 
 `tools/nim.sha256` pins the official releases. On Linux, `tools/build-series.sh 2.4`
 reproduces one CI job; other choices are `1.6`, `2.0`, `2.2` and `nimony`.
@@ -60,9 +68,11 @@ are ignored. The compiler download is not part of the initial page load.
   separately from program output. The editor converts byte offsets to UTF-16.
   All supported Nim VMs target `wasm32` with the Linux OS profile. For example,
   `echo hostCPU, " ", defined(wasm32)` prints `wasm32 true` on every release,
-  independent of the device running the browser. Nim 2.2.2 and 2.2.4 use ARC
-  to keep imports such as `std/json` within the worker heap; this does not
-  change the target seen by the script.
+  independent of the device running the browser. From Nim 1.6.12 onwards, ARC
+  frees temporary allocations during heavy imports (e.g. `std/json`), trading
+  larger compiler binaries for lower peak memory. Nim 1.6.0–1.6.10 keep
+  `--gc:none` because ARC breaks imports or loses output in those VM builds.
+  Their heaps are reclaimed when the worker terminates.
 - **Nimony** is a separate, experimental wasm32 target, pinned in
   `tools/nimony.py`. At build time, the native driver prepares standard modules
   for the standalone target. In the browser `public/assets/worker.js` passes user

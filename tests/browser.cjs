@@ -20,8 +20,11 @@ before(async () => {
 });
 after(async () => { server?.kill(); await browser?.close(); });
 
-async function open(t, fragment = '') {
-  const page = await browser.newPage();
+async function open(t, fragment = '', { memory, touch = false } = {}) {
+  const page = await browser.newPage({ hasTouch: touch });
+  if (memory || touch) await page.addInitScript(value => {
+    Object.defineProperty(navigator, 'deviceMemory', { value });
+  }, memory);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   t.after(async () => { await page.context().close(); assert.deepEqual(errors, []); });
@@ -228,7 +231,7 @@ test('queued compilers cannot be installed separately during Run all',
     await page.click('#compare');
     await page.click('#run');
     try {
-      await page.locator('.state').filter({ hasText: 'Queued' }).waitFor();
+      await page.locator('.state').filter({ hasText: 'Queued' }).first().waitFor();
       await page.click('#manage');
       const button = page.locator('.entry button').nth(2);
       assert.ok(await button.isDisabled());
@@ -362,4 +365,125 @@ test('a successful manager Retry clears a run download error without running aga
   await row.getByText('Download', { exact: true }).waitFor();
   assert.match(await page.textContent('.state'), /Not downloaded/);
   assert.equal(await page.textContent('.output'), '');
+});
+
+// Count actual worker lifetimes rather than inferring concurrency from UI text.
+async function trackWorkers(page) {
+  await page.evaluate(() => {
+    const stats = window.workerStats = { active: 0, peak: 0, started: 0 };
+    window.Worker = class extends Worker {
+      constructor(...args) {
+        super(...args);
+        stats.started++;
+        stats.peak = Math.max(stats.peak, ++stats.active);
+      }
+      terminate() { stats.active--; super.terminate(); }
+    };
+  });
+}
+
+const versions = packages.filter(p => p.engine === 'Nim').slice(0, 6).map(p => p.id);
+test('six individual runs share two slots; Diff keeps unchanged panes and groups adjacent changes',
+  { skip: versions.length < 6 }, async t => {
+    const page = await open(t, '#v=' + versions.join(','), { memory: 8 });
+    await trackWorkers(page);
+    await setSource(page, 'for i in 1..4000: echo NimVersion');
+    await page.evaluate(() => document.querySelectorAll('.single').forEach(button => button.click()));
+    await waitForExit(page, 0);
+    assert.deepEqual(await page.evaluate(() => workerStats), { active: 0, peak: 2, started: 6 });
+    await page.click('#diff');
+    await page.waitForSelector('mark');
+    assert.equal(await page.locator('mark').count(), 5);
+    assert.deepEqual(await page.locator('.result').allTextContents(), versions.map(v => `${v}\n`.repeat(4000)));
+    // Re-running a non-reference pane must not replace its neighbours' nodes.
+    await page.evaluate(() => {
+      window.original = Array.from(document.querySelectorAll('.result'), el => el.firstChild);
+      document.querySelectorAll('.single')[2].click();
+    });
+    await page.waitForFunction(() => workerStats.started === 7 && workerStats.active === 0);
+    await waitForExit(page, 0);
+    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('.result'),
+      (el, i) => original[i] === el.firstChild)), [true, true, false, true, true, true]);
+    await page.locator('.close').first().click();
+    await page.waitForFunction(() => document.querySelectorAll('mark').length === 4);
+    assert.equal(await page.locator('article').first().locator('mark').count(), 0);
+  });
+
+test('low memory: cancelling queued individual runs and stopping all releases the single slot',
+  { skip: versions.length < 3 }, async t => {
+    const page = await open(t, '#v=' + versions.slice(0, 3).join(','), { memory: 4 });
+    await trackWorkers(page);
+    const requested = new Set();
+    let release;
+    const blocked = new Promise(resolve => { release = resolve; });
+    await page.route(/\.wasm\?/, async route => {
+      requested.add(new URL(route.request().url()).pathname.split('/').at(-2));
+      await blocked;
+      await route.continue();
+    });
+    try {
+      await page.evaluate(() => document.querySelectorAll('.single').forEach(button => button.click()));
+      const queued = page.locator('.state').filter({ hasText: 'Queued' });
+      await queued.nth(1).waitFor();
+      await page.locator('.single').nth(1).click();
+      await page.locator('.state').nth(1).filter({ hasText: 'Not downloaded' }).waitFor();
+      assert.equal(await queued.count(), 1);
+      await page.click('#run'); // Stop the active download and the last queued run.
+      await page.locator('#run').filter({ hasText: 'Download & run' }).waitFor();
+      assert.deepEqual([...requested], [versions[0]]);
+      assert.equal(await page.evaluate(() => workerStats.started), 0);
+    } finally { release(); }
+    await run(page);
+    assert.deepEqual(await page.evaluate(() => workerStats), { active: 0, peak: 1, started: 3 });
+  });
+
+test('a touch device without deviceMemory runs individual panes sequentially',
+  { skip: packages.length < 2 }, async t => {
+    const page = await open(t, '#v=' + packages.slice(0, 2).map(p => p.id).join(','), { touch: true });
+    await trackWorkers(page);
+    await page.evaluate(() => document.querySelectorAll('.single').forEach(button => button.click()));
+    await waitForExit(page, 0);
+    assert.deepEqual(await page.evaluate(() => workerStats), { active: 0, peak: 1, started: 2 });
+  });
+
+test('completion reuses the document index and Ctrl+Space includes recent edits', async t => {
+  const page = await open(t, '#b=');
+  await setSource(page, 'let uniqueLocal = 5\necho ');
+  await page.click('#editor');
+  await page.keyboard.press('Control+End');
+  await page.evaluate(() => {
+    const cm = document.querySelector('.CodeMirror').CodeMirror;
+    const getValue = cm.getValue.bind(cm);
+    window.reads = 0;
+    cm.getValue = () => { window.reads++; return getValue(); };
+  });
+  await page.keyboard.type('uniqu');
+  await page.locator('#hints button').filter({ hasText: 'uniqueLocal' }).waitFor();
+  assert.ok(await page.evaluate(() => reads < 2));
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await page.keyboard.insertText('let justEdited = 3\necho justE');
+  await page.keyboard.press('Control+Space');
+  await page.locator('#hints button').filter({ hasText: 'justEdited' }).waitFor();
+  await page.keyboard.press('Tab');
+  assert.match(await source(page), /echo uniqueLocal\nlet justEdited = 3\necho justEdited$/);
+});
+
+test('a missing cache entry offers a fresh download without losing the source', async t => {
+  const page = await open(t, '#v=' + packages[0].id);
+  const code = 'when not declared(echo): import std/syncio\necho 123';
+  await setSource(page, code);
+  await run(page);
+  const removed = await page.evaluate(async () => {
+    const cache = await caches.open('nimplay-compilers-v1');
+    const file = (await cache.keys()).find(req => new URL(req.url).pathname.endsWith('.wasm'));
+    return cache.delete(file);
+  });
+  assert.ok(removed);
+  await page.click('#run');
+  await page.locator('.load-error').filter({ hasText: 'Cached files were evicted' }).waitFor();
+  assert.match(await page.innerText('#run'), /Download & run/);
+  assert.equal(await source(page), code);
+  await run(page);
+  assert.equal(await page.textContent('.output'), '123\n');
 });

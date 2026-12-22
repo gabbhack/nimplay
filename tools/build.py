@@ -38,11 +38,11 @@ def compile_wasm(src, dest, *, vm=False, lib=None):
                   '--preload-file', f'"{lib}@/nim/lib"']
     else:
         flags += ['-sINVOKE_RUN=0', '-sEXIT_RUNTIME=1', '-sEXPORTED_RUNTIME_METHODS=FS,callMain']
-    # Nim 2.2.2 and 2.2.4 exhaust the heap on std/json without ARC. Keep the
-    # CPU independent of the allocator: nimeval exposes it to user programs.
-    arc = not vm or dest.parent.name in ('2.2.2', '2.2.4')
+    # ARC lowers peak memory during imports. With Nim 1.6.0–1.6.10 it
+    # breaks std/json or silently drops VM output; keep their one-shot heaps.
+    legacy = vm and tuple(map(int, dest.parent.name.split('.'))) < (1, 6, 12)
     run('nim', 'c', '--hints:off', '-d:release', '--opt:none',
-        '--mm:arc' if arc else '--gc:none', '--threads:off', '--os:linux',
+        '--gc:none' if legacy else '--mm:arc', '--threads:off', '--os:linux',
         '--cpu:wasm32', '--cc:clang', '--clang.exe:emcc', '--clang.linkerexe:emcc',
         '--clang.options.linker:', '--parallelBuild:4', '--passC:-Oz',
         '--passL:' + ' '.join(flags) + f' "{stub}"', f'--nimcache:{cache}',
