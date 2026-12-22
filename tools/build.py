@@ -41,7 +41,11 @@ def compile_wasm(src, dest, *, vm=False, lib=None):
     # ARC lowers peak memory during imports. With Nim 1.6.0–1.6.10 it
     # breaks std/json or silently drops VM output; keep their one-shot heaps.
     legacy = vm and tuple(map(int, dest.parent.name.split('.'))) < (1, 6, 12)
-    run('nim', 'c', '--hints:off', '-d:release', '--opt:none',
+    # vmops.registerAdditionalOps only installs compiler callbacks (including
+    # std/compilesettings) when the embedded compiler is built with nimcore.
+    # Its osproc dependency must match Emscripten's 64-bit time_t on wasm32.
+    defines = ['-d:nimcore', '-d:nimUse64BitCTime'] if vm else []
+    run('nim', 'c', '--hints:off', '-d:release', '--opt:none', *defines,
         '--gc:none' if legacy else '--mm:arc', '--threads:off', '--os:linux',
         '--cpu:wasm32', '--cc:clang', '--clang.exe:emcc', '--clang.linkerexe:emcc',
         '--clang.options.linker:', '--parallelBuild:4', '--passC:-Oz',

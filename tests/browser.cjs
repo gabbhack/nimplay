@@ -115,7 +115,9 @@ test('generate the main module with every advertised backend without running it'
         results[format] = await compiler.start(`when not declared(echo): import std/syncio
 when declared(NimVersion):
   {.warning: "demo".}
-  static: echo "built"
+  import std/compilesettings
+  const target = querySetting(SingleValueSetting.backend)
+  static: echo "built ", target
 proc artifactValue(n: int): int = n + 1
 echo artifactValue(41)`, format);
         if (compiler.error) throw Error(compiler.error);
@@ -130,7 +132,7 @@ echo artifactValue(41)`, format);
       assert.equal(code, 0, `${pkg.id} ${format}: ${stderr} ${JSON.stringify(diagnostics)}`);
       assert.match(output, /artifactValue/);
       assert.equal(results[format].format, format);
-      assert.equal(stderr, pkg.engine === 'Nim' ? 'built\n' : '');
+      assert.equal(stderr, pkg.engine === 'Nim' ? `built ${format}\n` : '');
       if (pkg.engine === 'Nim') assert.match(diagnostics[0].message, /demo/);
     }
     assert.match(results.c.output, /#define NIM_INTBITS 32/);
