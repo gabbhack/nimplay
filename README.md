@@ -58,7 +58,7 @@ Opening a shared link in the same tab asks before replacing unsaved edits.
 
 All generated formats use syntax highlighting, including in **Diff**. To compare
 two C outputs, select **C** in both panes, choose **Generate all**, then **Diff**.
-**Copy** copies just the generated file, without diagnostics or diff markers.
+**Copy** copies just the generated text, without diagnostics or diff markers.
 The file size limit is 2 MiB per pane. Generation still evaluates compile-time
 code such as Nim `static` blocks, but never runs the generated program.
 
@@ -70,6 +70,10 @@ code such as Nim `static` blocks, but never runs the generated program.
   particular, Nimony's experimental C++ output may not compile as-is.
 - **NIF** shows Nim 2.4's `nim nif` output or Nimony's semantically checked
   `.s.nif`, before lowering. These are different compiler representations.
+  **Download NIF** saves the original bytes, preserving embedded index offsets.
+  If a file is not valid UTF-8, the pane shows an escaped preview (`\xFF` for
+  a byte, `\\` for a backslash). Copy is disabled for these previews, and Diff
+  only compares them with other escaped previews.
 - **JS** shows the JavaScript output for the whole program. Nim uses its JS
   target; Nimony uses `jorogumo` in browser mode with the standalone library.
 
