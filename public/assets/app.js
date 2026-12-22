@@ -123,7 +123,7 @@ function update() {
         `Download & ${verb[0].toLowerCase() + verb.slice(1)} · ${mb(c.missing)}`;
       single.setAttribute('aria-label', `${single.title} (${c.name})`);
       single.disabled = !!(batch && !c.stage);
-      el.querySelector('.copy').disabled = !result || result.escaped;
+      el.querySelector('.copy').disabled = !result || result.escaped || (result.format !== 'run' && !!result.code);
       const close = el.querySelector('.close');
       close.hidden = panes.length === 1;
       close.disabled = !!batch;

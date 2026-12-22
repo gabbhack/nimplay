@@ -202,6 +202,23 @@ echo ch, "\xFE"`);
     }
   });
 
+test('compile-time quit(0) cannot report success without a generated file', { skip: !nim }, async t => {
+  const page = await open(t, '#v=' + nim.id);
+  await setSource(page, 'static: quit(0)\necho 42');
+  for (const format of nim.formats) {
+    await page.selectOption('.format', format);
+    await run(page, 1);
+    assert.match(await page.textContent('.output'), /exited without generating a file/);
+    assert.equal(await page.locator('.result code').count(), 0);
+    assert.ok(await page.isDisabled('.copy'));
+    assert.ok(await page.isDisabled('#diff'));
+  }
+  await page.selectOption('.format', 'run');
+  await setSource(page, 'echo 42\nquit(0)');
+  await run(page);
+  assert.match(await page.textContent('.output'), /42\n$/);
+});
+
 test('output format follows the pane, share link, copy and diff', { skip: !nim || !nimony }, async t => {
   const page = await open(t);
   await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
