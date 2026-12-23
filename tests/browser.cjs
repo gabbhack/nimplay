@@ -1494,8 +1494,24 @@ async function mockPackages(page) {
   ];
   const repos = {
     demo: {
-      'lib/greeting.nimble': `srcDir = "code"
-requires "nim >= 1.6", "old_name >= 1.0"
+      'lib/greeting.nimble': `#[
+srcDir = "wrong"
+#[ nested ]#
+requires "unsupported"
+]#
+description = """
+requires "alsoUnused"
+srcDir = "tests"
+"""
+srcDir = "code"
+##[ A literal ]# does not close this documentation comment.
+srcDir = "tests"
+]##
+let example = r"""
+requires "notARequirement"
+"""
+requires "nim >= 1.6", # minimum compiler version
+         "old_name >= 1.0"
 task test, "not an install dependency":
   requires "unsupported"`,
       'lib/code/greeting.nim': 'import greeting/message\nexport message',

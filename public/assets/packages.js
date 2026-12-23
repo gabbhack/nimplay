@@ -47,18 +47,68 @@ export async function registry(signal) {
   return entries;
 }
 
+// Keep quoted text as one token: a multiline description may itself contain
+// examples of srcDir or requires. Nim block comments can nest, including docs.
+function manifestTokens(text) {
+  const tokens = [];
+  // Sticky matching keeps the cursor at the first unread character. Consume
+  // each quoted literal, character and backtick identifier before punctuation.
+  const lex = /\s+|##?\[|#[^\n]*|r?"""|r"(?:""|[^"\n])*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])'|`[^`\n]*`|\w+|./iy;
+  let depth = 0, match;
+  while ((match = lex.exec(text))) {
+    const word = match[0];
+    if (word === '#[' || word === '##[') {
+      const marker = word === '#[' ? /#\[|\]#/g : /##\[|\]##/g;
+      marker.lastIndex = lex.lastIndex;
+      let nesting = 1;
+      while (nesting) {
+        const next = marker.exec(text);
+        if (!next) throw Error('Unclosed Nimble comment.');
+        nesting += next[0][0] === '#' ? 1 : -1;
+      }
+      lex.lastIndex = marker.lastIndex;
+      continue;
+    }
+    if (word[0] === '#' || /\s/.test(word[0])) continue;
+    const top = depth === 0 && (match.index === 0 || text[match.index - 1] === '\n');
+    let literal;
+    if (/^r?"""$/i.test(word)) {
+      const end = /"""(?!")/g;
+      end.lastIndex = lex.lastIndex;
+      const close = end.exec(text);
+      if (!close) throw Error('Unclosed Nimble string.');
+      literal = text.slice(lex.lastIndex, close.index).replace(/^[ \t]*\n/, '');
+      lex.lastIndex = end.lastIndex;
+    } else if (word.startsWith('"')) literal = word.slice(1, -1);
+    else if (/^r"/i.test(word)) literal = word.slice(2, -1).replaceAll('""', '"');
+    tokens.push({ word, literal, top });
+    if ('([{'.includes(word)) depth++;
+    if (')]}'.includes(word)) depth--;
+  }
+  return tokens;
+}
+
 // Read only literal, top-level declarations. A .nimble file is executable
 // NimScript: never run it, its tasks, or URLs supplied as dependencies.
 function manifest(text) {
-  const dir = text.match(/^src_?dir\s*=\s*"([^"\r\n]*)"/im)?.[1];
+  const tokens = manifestTokens(text.replace(/\r\n?/g, '\n'));
   const requires = new Set();
-  for (const [statement] of text.matchAll(/^requires\b\s*(?:\(\s*)?"[^"\n]*"(?:\s*,\s*"[^"\n]*")*/gim)) {
-    for (const [, value] of statement.matchAll(/"([^"\n]+)"/g)) {
-      for (const spec of value.split(',')) {
+  let dir;
+  for (let i = 0; i < tokens.length; i++) {
+    const { word, top } = tokens[i];
+    if (!top) continue;
+    if (/^src_?dir$/i.test(word) && tokens[i + 1]?.word === '=') dir = tokens[i + 2]?.literal;
+    if (!/^requires$/i.test(word)) continue;
+    let j = i + 1;
+    if (tokens[j]?.word === '(') j++;
+    while (tokens[j]?.literal !== undefined) {
+      for (const spec of tokens[j].literal.split(',')) {
         const name = spec.trim().match(/^(\w[\w.-]*)(?=\s|[<>=#@~^!]|$)/)?.[1];
         if (!name) throw Error(`Unsupported Nimble requirement: ${spec}`);
         if (key(name) !== 'nim') requires.add(name);
       }
+      if (tokens[j + 1]?.word !== ',') break;
+      j += 2;
     }
   }
   return { dir, requires };
