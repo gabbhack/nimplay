@@ -26,6 +26,9 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
     const row = page.locator('#inventory .entry').first();
     await row.getByText('Download', { exact: true }).click();
     await row.getByText(/Downloaded/).waitFor();
+    // Chromium 143 still lets service workers reach the server with setOffline(true).
+    const disconnect = route => route.abort('internetdisconnected');
+    await page.context().route('**/*', disconnect);
     await page.context().setOffline(true);
     assert.ok((await page.reload()).fromServiceWorker());
     await page.waitForSelector('#run:enabled');
@@ -42,9 +45,11 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
     await page.click('#offline');
     await page.locator('#offline-status').filter({ hasText: 'Could not save' }).waitFor();
     assert.equal(await page.textContent('#offline'), 'Enable offline');
+    await page.context().unroute('**/*', disconnect);
     await page.context().setOffline(false);
     await page.click('#offline');
     await page.getByRole('button', { name: 'Disable offline' }).waitFor();
+    await page.context().route('**/*', disconnect);
     await page.context().setOffline(true);
     assert.ok((await page.reload()).fromServiceWorker());
     await page.waitForSelector('#run:enabled');
