@@ -1,5 +1,6 @@
-import { catalog, mb, cacheChanges, refreshCache } from './compilers.js';
-import { editor, sourceLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js';
+import { catalog, mb, cacheChanges, refreshCache } from './compilers.js?v=2';
+import { highlight } from './highlight.js';
+import { editor, sourceLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js?v=2';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];
@@ -7,6 +8,7 @@ const downloads = new Map();
 const run = $('#run');
 const dialog = $('dialog');
 const diff = $('#diff');
+const formatNames = { run: 'Run', c: 'C', cpp: 'C++', llvm: 'LLVM IR', nif: 'NIF', js: 'JS' };
 const limit = 6;
 let compilers = [], revision = 0, batch, frame;
 
@@ -35,7 +37,7 @@ divider.onkeydown = e => {
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') split(+divider.ariaValueNow + (e.key === 'ArrowLeft' ? -2 : 2));
 };
 
-$('#share').onclick = () => share(panes.map(p => p.compiler.id));
+$('#share').onclick = () => share(panes.map(p => p.compiler.id), panes.map(p => p.format));
 function refreshDownloads() {
   // Keep the last known inventory if storage becomes unavailable.
   refreshCache(compilers).then(update).catch(() => {});
@@ -75,6 +77,11 @@ function nextCompiler() {
     available.find(c => panes.every(p => branch(p.compiler) !== branch(c))) || available[0];
 }
 
+function comparable(first, result) {
+  return result && result.revision === first.revision && result.format === first.format &&
+    (first.format === 'run' || (!first.code && !result.code && first.escaped === result.escaped));
+}
+
 function update() {
   // Network chunks may arrive hundreds of times per second.
   if (frame) return;
@@ -82,15 +89,19 @@ function update() {
     frame = null;
     const running = batch || panes.some(p => p.compiler.stage);
     const missing = panes.reduce((n, p) => n + p.compiler.missing, 0);
+    const generating = panes.filter(p => p.format !== 'run').length;
+    const mixed = generating > 0 && generating < panes.length;
+    const action = mixed ? 'Run & generate' : generating ? 'Generate' : 'Run';
     run.disabled = !panes.length;
-    run.title = `${running ? 'Stop' : 'Run'} (Ctrl / Cmd + Enter)`;
+    run.title = `${running ? 'Stop' : action} (Ctrl / Cmd + Enter)`;
     run.querySelector('use').setAttribute('href', running ? '#stop' : '#play');
-    run.querySelector('span').textContent = running ? 'Stop' : missing ? `Download & run · ${mb(missing)}` :
-      panes.length > 1 ? 'Run all' : 'Run';
+    run.querySelector('span').textContent = running ? 'Stop' :
+      missing ? `Download & ${mixed ? 'start' : action.toLowerCase()} · ${mb(missing)}` :
+      panes.length > 1 && !mixed ? action + ' all' : action;
     $('#compare').disabled = !!batch || panes.length >= limit || !nextCompiler();
     diff.hidden = panes.length < 2;
     const first = panes[0]?.result;
-    diff.disabled = !first || !panes.slice(1).some(p => p.result?.revision === first.revision);
+    diff.disabled = !first || !panes.slice(1).some(p => comparable(first, p.result));
     const reference = diff.getAttribute('aria-pressed') === 'true' ? first : null;
     for (const pane of panes) {
       const { compiler: c, el, result } = pane;
@@ -107,14 +118,16 @@ function update() {
       progress(el.querySelector('progress'), c);
       el.querySelector('.single use').setAttribute('href', c.stage ? '#stop' : '#play');
       const single = el.querySelector('.single');
-      single.title = c.stage ? 'Stop' : c.installed ? 'Run' : `Download & run · ${mb(c.missing)}`;
+      const verb = pane.format === 'run' ? 'Run' : `Generate ${formatNames[pane.format]}`;
+      single.title = c.stage ? 'Stop' : c.installed ? verb :
+        `Download & ${verb[0].toLowerCase() + verb.slice(1)} · ${mb(c.missing)}`;
       single.setAttribute('aria-label', `${single.title} (${c.name})`);
       single.disabled = !!(batch && !c.stage);
-      el.querySelector('.copy').disabled = !result;
+      el.querySelector('.copy').disabled = !result || result.escaped || (result.format !== 'run' && !!result.code);
       const close = el.querySelector('.close');
       close.hidden = panes.length === 1;
       close.disabled = !!batch;
-      el.querySelector('select').disabled = !!(c.stage || batch);
+      for (const select of el.querySelectorAll('select')) select.disabled = !!(c.stage || batch);
     }
     let total = 0;
     for (const [c, { row, remove }] of downloads) {
@@ -143,7 +156,7 @@ function refreshChoices() {
   const active = panes.map(pane => pane.compiler);
   for (const item of new Set([...active, ...compilers])) inventory.append(downloads.get(item).row);
   for (const { el, compiler } of panes) {
-    const select = el.querySelector('select');
+    const select = el.querySelector('.compiler');
     select.replaceChildren();
     let group;
     for (const c of compilers) {
@@ -161,21 +174,35 @@ function refreshChoices() {
   update();
 }
 
-function addPane(compiler) {
+function addPane(compiler, format = 'run') {
   if (!compiler || panes.length >= limit) return;
   const el = $('#pane').content.firstElementChild.cloneNode(true);
-  const pane = { compiler, el };
+  const pane = { compiler, el, format };
   panes.push(pane);
   $('#panes').append(el);
-  el.querySelector('select').onchange = e => {
+  const picker = el.querySelector('.format');
+  function refreshFormats() {
+    const choices = ['run', ...pane.compiler.formats];
+    if (!choices.includes(pane.format)) pane.format = 'run';
+    picker.replaceChildren(...choices.map(f => new Option(formatNames[f], f, false, f === pane.format)));
+  }
+  refreshFormats();
+  picker.onchange = () => {
+    pane.format = picker.value;
+    pane.result = null;
+    clearProblem();
+    update();
+  };
+  el.querySelector('.compiler').onchange = e => {
     pane.compiler = compilers.find(c => c.id === e.target.value);
+    refreshFormats();
     pane.result = null;
     clearProblem();
     refreshChoices();
   };
   el.querySelector('.close').onclick = () => {
     pane.compiler.request?.abort();
-    clearDiff(pane);
+    clearHighlights(pane);
     panes.splice(panes.indexOf(pane), 1);
     el.remove();
     clearProblem();
@@ -188,14 +215,15 @@ function addPane(compiler) {
   el.querySelector('.copy').onclick = () => {
     // Don't copy Diff annotations into the program's output.
     if (!pane.result) return;
-    const { diagnostics, stderr, output } = pane.result;
+    const { diagnostics, stderr, output, format, code } = pane.result;
+    if (format !== 'run' && !code) return copy(output, `${formatNames[format]} copied`);
     const separator = stderr && output && !stderr.endsWith('\n') ? '\n' : '';
     copy([...diagnostics.map(formatIssue), stderr + separator + output].join('\n'), 'Output copied');
   };
   refreshChoices();
 }
 $('#compare').onclick = () => {
-  addPane(nextCompiler());
+  addPane(nextCompiler(), panes[0].format);
   $('#panes').lastChild.scrollIntoView({ block: 'nearest' });
 };
 
@@ -213,7 +241,9 @@ function formatIssue(issue) {
 const highlights = CSS.highlights && window.StaticRange && window.Highlight?.prototype.add && new Highlight();
 if (highlights) CSS.highlights.set('diff', highlights);
 
-function clearDiff(pane) {
+function clearHighlights(pane) {
+  pane.highlight?.disconnect();
+  pane.highlight = null;
   if (!pane.ranges) return;
   for (const range of pane.ranges) highlights.delete(range);
   pane.ranges = null;
@@ -260,7 +290,9 @@ function renderDiff(pane, reference) {
     change.end = display.length;
     if (i + 1 < count || line?.endsWith('\n')) display += '\n';
   }
-  if (highlights && changes.length > 64) {
+  // Syntax highlighting replaces text nodes as code scrolls. Keep marks for
+  // generated code so StaticRanges never point at detached text nodes.
+  if (highlights && changes.length > 64 && pane.result.format === 'run') {
     const node = plainText(output, display);
     pane.ranges = changes.map(({ start, end }) => {
       const range = new StaticRange({ startContainer: node, startOffset: start, endContainer: node, endOffset: end });
@@ -282,13 +314,30 @@ function renderDiff(pane, reference) {
   output.replaceChildren(fragment);
 }
 
+function nifDownload(result) {
+  const row = document.createElement('div');
+  row.className = 'nif-file';
+  const save = document.createElement('button');
+  save.textContent = 'Download NIF';
+  save.onclick = () => {
+    const link = document.createElement('a');
+    link.download = 'main.nif';
+    link.href = URL.createObjectURL(result.nif);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+  row.append(save);
+  if (result.escaped) row.append('Not UTF-8. Showing escaped bytes; offsets refer to the original file.');
+  return row;
+}
+
 function renderOutput(pane, first) {
   const { el, compiler, result } = pane;
-  const reference = first && first !== result && first.revision === result?.revision ? first.output : null;
+  const reference = first && first !== result && comparable(first, result) ? first.output : null;
   // Runs publish immutable results. Progress, editor changes and other panes'
   // completions should not rebuild this output or disturb its scroll position.
   if (pane.drawn === result && pane.reference === reference) return;
-  clearDiff(pane);
+  clearHighlights(pane);
   pane.reference = reference;
   if (pane.drawn !== result) {
     pane.drawn = result;
@@ -297,10 +346,14 @@ function renderOutput(pane, first) {
       pane.stdout = null;
       return output.replaceChildren();
     }
-    pane.stdout = document.createElement('div');
+    pane.stdout = document.createElement(result.format === 'run' || result.code ? 'div' : 'code');
     output.replaceChildren(renderMessages(compiler, result), pane.stdout);
   }
-  if (result) renderDiff(pane, reference);
+  if (!result) return;
+  renderDiff(pane, reference);
+  if (pane.stdout.tagName === 'CODE') {
+    pane.highlight = highlight(pane.stdout, result.format, el.querySelector('.output'));
+  }
 }
 
 function renderMessages(compiler, result) {
@@ -323,6 +376,7 @@ function renderMessages(compiler, result) {
     log.textContent = result.stderr;
     content.append(log);
   }
+  if (result.nif) content.append(nifDownload(result));
   return content;
 }
 
@@ -338,7 +392,8 @@ editor.on('change', revised);
 async function execute(pane, source, rev) {
   pane.result = null;
   clearProblem();
-  const result = await pane.compiler.start(source);
+  const { compiler, format } = pane;
+  const result = await compiler.start(source, format);
   if (result) {
     if (rev === revision) {
       for (const issue of result.diagnostics) issue.location = sourceLocation(issue, result.stderr);
@@ -384,7 +439,9 @@ document.addEventListener('keydown', e => {
 
 let currentUrl, position = 0, selected = [];
 function loadPanes() {
-  for (const id of new Set(selected)) addPane(compilers.find(c => c.id === id));
+  for (const { id, format } of selected) {
+    if (!panes.some(p => p.compiler.id === id)) addPane(compilers.find(c => c.id === id), format);
+  }
   if (!panes.length) {
     addPane(compilers[0]);
     addPane(compilers.find(c => c.engine !== compilers[0].engine));
@@ -412,7 +469,7 @@ function navigate() {
   position = next;
   history.replaceState({ ...history.state, nimplayPosition: position }, '');
   stop();
-  panes.forEach(clearDiff);
+  panes.forEach(clearHighlights);
   panes.length = 0;
   $('#panes').replaceChildren();
   editor.setValue(link.source);

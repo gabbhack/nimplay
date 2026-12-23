@@ -86,8 +86,8 @@ def build(compile_wasm, describe):
     shutil.copy(library, folder / library.name)
     shutil.copy(SOURCE / 'license.txt', folder)
     files = [library.name]
-    for tool in TOOLS:
+    for tool in [*TOOLS, 'lengc/lengc']:
         name = Path(tool).name
         compile_wasm(SOURCE / 'src' / (tool + '.nim'), folder / (name + '.js'))
         files.extend([name + '.js', name + '.wasm'])
-    describe(folder, 'Nimony', version, files)
+    describe(folder, 'Nimony', version, files, ['c', 'cpp', 'llvm', 'nif', 'js'])
