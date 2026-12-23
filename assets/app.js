@@ -1,6 +1,6 @@
-import { catalog, mb, cacheChanges, refreshCache } from './compilers.js?v=2';
+import { catalog, mb, sizeOf, cacheChanges, refreshCache } from './compilers.js?v=3';
 import { highlight } from './highlight.js';
-import { editor, sourceLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js?v=2';
+import { editor, sourceLocation, runtimeLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js?v=3';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];
@@ -73,7 +73,7 @@ function progress(el, compiler) {
 function nextCompiler() {
   const available = compilers.filter(c => !panes.some(p => p.compiler === c));
   const branch = c => c.id.slice(0, c.id.lastIndexOf('.'));
-  return available.find(c => c.engine === 'Nimony') || available.find(c => c.installed) ||
+  return available.find(c => c.engine === 'Nimony') || available.find(c => c.complete) ||
     available.find(c => panes.every(p => branch(p.compiler) !== branch(c))) || available[0];
 }
 
@@ -88,7 +88,7 @@ function update() {
   frame = requestAnimationFrame(() => {
     frame = null;
     const running = batch || panes.some(p => p.compiler.stage);
-    const missing = panes.reduce((n, p) => n + p.compiler.missing, 0);
+    const missing = sizeOf(panes.map(p => p.compiler), true);
     const generating = panes.filter(p => p.format !== 'run').length;
     const mixed = generating > 0 && generating < panes.length;
     const action = mixed ? 'Run & generate' : generating ? 'Generate' : 'Run';
@@ -119,7 +119,7 @@ function update() {
       el.querySelector('.single use').setAttribute('href', c.stage ? '#stop' : '#play');
       const single = el.querySelector('.single');
       const verb = pane.format === 'run' ? 'Run' : `Generate ${formatNames[pane.format]}`;
-      single.title = c.stage ? 'Stop' : c.installed ? verb :
+      single.title = c.stage ? 'Stop' : c.complete ? verb :
         `Download & ${verb[0].toLowerCase() + verb.slice(1)} · ${mb(c.missing)}`;
       single.setAttribute('aria-label', `${single.title} (${c.name})`);
       single.disabled = !!(batch && !c.stage);
@@ -129,21 +129,20 @@ function update() {
       close.disabled = !!batch;
       for (const select of el.querySelectorAll('select')) select.disabled = !!(c.stage || batch);
     }
-    let total = 0;
+    const total = sizeOf(compilers);
     for (const [c, { row, remove }] of downloads) {
-      total += c.cached;
-      const partial = c.cached && !c.installed;
+      const resumable = c.cached && !c.installed;
       const removeLabel = c.removalError ? 'Retry removal' : 'Remove';
-      if (!c.stage && partial) {
+      if (!c.stage && resumable) {
         remove.textContent = removeLabel;
         if (!remove.parentNode) row.append(remove);
       } else remove.remove();
       row.querySelector('span').textContent = c.removalError || c.error ||
-        (c.stage || partial ? c.status : `${c.status} · ${mb(c.size)}`);
+        (c.stage || resumable ? c.status : `${c.status} · ${mb(c.size)}`);
       const button = row.querySelector('button');
       button.disabled = c.stage === 'Queued';
       button.textContent = button.disabled ? 'Queued' : c.stage ? 'Cancel' :
-        c.installed ? removeLabel : c.error ? 'Retry' : 'Download';
+        c.installed ? removeLabel : c.error ? 'Retry' : c.complete ? 'Verify' : 'Download';
       progress(row.querySelector('progress'), c);
     }
     $('footer').textContent = `${mb(total)} cached · Sizes before HTTP compression`;
@@ -358,22 +357,27 @@ function renderOutput(pane, first) {
 
 function renderMessages(compiler, result) {
   const content = document.createDocumentFragment();
-  for (const issue of result.diagnostics) {
+  function sourceLink(issue, text) {
     const active = issue.location && result.revision === revision;
     const link = document.createElement(active ? 'button' : 'div');
     link.className = 'issue';
-    link.textContent = formatIssue(issue);
+    link.textContent = text;
     if (active) link.onclick = () => {
       if (result.revision !== revision) return;
       view('editor');
       showProblem(compiler.name, issue, true);
     };
-    content.append(link);
+    return link;
   }
+  for (const issue of result.diagnostics) content.append(sourceLink(issue, formatIssue(issue)));
   if (result.stderr) {
     const log = document.createElement('div');
     log.className = 'stderr';
-    log.textContent = result.stderr;
+    const trace = result.runtime;
+    if (trace) {
+      log.append(result.stderr.slice(0, trace.index), sourceLink(trace, trace.text),
+        result.stderr.slice(trace.index + trace.text.length));
+    } else log.textContent = result.stderr;
     content.append(log);
   }
   if (result.nif) content.append(nifDownload(result));
@@ -397,6 +401,9 @@ async function execute(pane, source, rev) {
   if (result) {
     if (rev === revision) {
       for (const issue of result.diagnostics) issue.location = sourceLocation(issue, result.stderr);
+      if (format === 'run' && compiler.engine === 'Nim' && result.code && !result.diagnostics.some(d => d.level === 'Error')) {
+        result.runtime = runtimeLocation(result.stderr);
+      }
     }
     pane.result = { ...result, revision: rev };
     // A faster worker must not determine which compiler's fix is shown.
@@ -407,7 +414,7 @@ async function execute(pane, source, rev) {
 
 function highlightError(list) {
   for (const { compiler, result } of list) {
-    const error = result?.diagnostics.find(d => d.level === 'Error' && d.location);
+    const error = result?.diagnostics.find(d => d.level === 'Error' && d.location) || result?.runtime;
     if (error) return showProblem(compiler.name, error);
   }
 }

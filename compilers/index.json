@@ -11,16 +11,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 102668,
-        "sha256": "0c389fd43371318b4f045b73bcabbf4a34c20e118b5e68cceb85beccb1a5cd80"
+        "size": 101736,
+        "sha256": "20fab3983773cd01b190b41182a588fcea31f14661b5aecdd35703bf590a2cc0"
       },
       "nim.data": {
         "size": 5308192,
         "sha256": "9272e4f50d2cefaff1af39d2daa3c91b9d1ab893cdc3651cc2077dd1ccb3dbe6"
       },
       "nim.wasm": {
-        "size": 6364794,
-        "sha256": "b1e595f8cef6aa27d17df557179aff0739125c14d71719c33c04eb025d961506"
+        "size": 6471437,
+        "sha256": "6f9d69c34edf04ee5796a5c75b6a43d612d406a093d551e7eab9e8cfd79aed62"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -36,16 +61,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 102668,
-        "sha256": "bbd5fdce8e7343706b338eddb0d735cfbef8033c4212d46f9391ddee5822c0cc"
+        "size": 101736,
+        "sha256": "d997d8d801d1475482e6394ad69e27e3471adbb45e9ad9500ce5607a95486896"
       },
       "nim.data": {
         "size": 5297356,
         "sha256": "b1d8758e4a49101032cb0e308325b8cafc4e49f9e46a980115869fc46ba33abb"
       },
       "nim.wasm": {
-        "size": 6293083,
-        "sha256": "65aabc1bafee0ce1cb675e8eeddc7d95406707ef4a855bd8972affeb8489c52a"
+        "size": 6398422,
+        "sha256": "3f4d0a7150d92e9aa3071e241aa3c827b890e384ea2015d25517ca0b19a14788"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -61,16 +111,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 102596,
-        "sha256": "3e544d3b3c87ae7d1688f910c2459240203f3fc506cfd43a500dc9517860d397"
+        "size": 101664,
+        "sha256": "a46d1c6f3d7906835679b82d2f5a269f88b1ad445534e2f549431effdf297bb7"
       },
       "nim.data": {
         "size": 5286599,
         "sha256": "970d840f9b233fbdaa599e784c9ac19929b0c55a956c9c200d924d17e15838bf"
       },
       "nim.wasm": {
-        "size": 6268007,
-        "sha256": "badad67852c974edcf6a27547a126c3cdd9fd01ae6d2df002bff252834b1d59d"
+        "size": 6373037,
+        "sha256": "d11924de9fc0d8b6a3f27169381bf199e168dc009f7517fc49c0b093db98fe3a"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -85,16 +160,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 101119,
-        "sha256": "27415fa732881a34bb008aff661d479e8695e22eb15176b0a557bed16fec0772"
+        "size": 100187,
+        "sha256": "7a63ff310a1d2d87fb81e82b0cb3b85d8191b3c09455209e929541e22ba44699"
       },
       "nim.data": {
         "size": 4973032,
         "sha256": "199cd73d19038f84682a59d357d2a4686d212bbbaf97c83558be9f0589832584"
       },
       "nim.wasm": {
-        "size": 5084287,
-        "sha256": "28e2b05ae5981c7b98e3f77cb25c3b01aeb29e51bef09cd9da4ae05060cbb529"
+        "size": 5180075,
+        "sha256": "7b53c99e83f4d53b2011263d724e5d13ad4331779c7845287d85e15cdf2204b0"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -109,16 +209,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 101051,
-        "sha256": "a7b4c4af8f5c42d859612a82506c533da77a3d4770178433534f2b907d5fb159"
+        "size": 100119,
+        "sha256": "f3f0c9c4fb18e2b963238936c37a4a0c3b0485bd2ac2f8633456fb0eca6a5ac5"
       },
       "nim.data": {
         "size": 4956484,
         "sha256": "518d79562b66acb1a0c86e057c392e052b858895ba3612b566c4d5b8885ff114"
       },
       "nim.wasm": {
-        "size": 5061331,
-        "sha256": "6ab9bb76f314d38bd16d829f112c6ae586ee6a2719417bd7bf52d9379572f95e"
+        "size": 5156903,
+        "sha256": "74c12b4de263a82e2418ec6be9248dc2be5a9b30f2f9f7e001331c564f50ea23"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -133,16 +258,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 101047,
-        "sha256": "157caaa203f07e0a9d33db0171ae0266e8ce6dfb7166852056c130026179500d"
+        "size": 100115,
+        "sha256": "c73efd240512f9fc6b8932f09c36ac68f1e3b393b1e8cae60b87b2680f264921"
       },
       "nim.data": {
         "size": 4928250,
         "sha256": "def269caae8256825686bb319b2b9b2953defdea7669c7e076f9989ad0c7cf69"
       },
       "nim.wasm": {
-        "size": 4914805,
-        "sha256": "d196f79350985093e72237ed0f7f780683fd00638b643374c52c99b4c413cb89"
+        "size": 5007770,
+        "sha256": "ff4ccefd2ddbcc7cca1d5b417142a5d88713c147c54ed905e45f81f831072b8e"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -157,16 +307,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 101051,
-        "sha256": "22c605c1dce549538088f9fab9202156c737cfcd432a5f237a92b6b80d298835"
+        "size": 100119,
+        "sha256": "cbf3e74a7e2a9c7e8e032752ab34e92bc09cca01978a80a0d4ca492d49cd0866"
       },
       "nim.data": {
         "size": 4904007,
         "sha256": "60ccf4d0535172dfd89da8773cb165f4405b5353517d779c34c9dd0c441c7af8"
       },
       "nim.wasm": {
-        "size": 4936547,
-        "sha256": "8ce5a157531f1dacf311ef26dcf74535e2353ea78b3595b280a53145d0a54ba2"
+        "size": 5028823,
+        "sha256": "09c82756d79344a1f7e2ee13c91a2f991897e2d656c8a9f82685c6b2b61dc477"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -181,16 +356,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 101048,
-        "sha256": "60ca08d227bcdfb588c0fb765a0b621e2a8b24bbdc0a3b427042d91bbca4448d"
+        "size": 100116,
+        "sha256": "65357abecdcb0a397a6f1a0c6d5691144f36b0760a5ada860b25d9df1458eae5"
       },
       "nim.data": {
         "size": 4896491,
         "sha256": "27358dffca6b623541d8ab1598856e9098424b911916a626e682786774436fb3"
       },
       "nim.wasm": {
-        "size": 4908933,
-        "sha256": "348de75ad2e1d9e3a61b73eb40f54018359c10ff7d003c1be6bcd28f3f0c80d0"
+        "size": 5001296,
+        "sha256": "70f7216b6d13e6bceded8e5551d28aacca162b23e779767387ea9d6e72430f70"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -205,16 +405,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 100982,
-        "sha256": "832e7c971f761d6caa40c0986cd3d4d17ef0e11fe5ed9b3f18394b7c6452184c"
+        "size": 100050,
+        "sha256": "9276e33d3ee6e7fa473f17c00974b9973ba1aa0e175162a24b64890cb26f726f"
       },
       "nim.data": {
         "size": 4870793,
         "sha256": "4eb4481dda2ae0304b27607c52ed904a77bb78be82ca047d554113383c490dce"
       },
       "nim.wasm": {
-        "size": 4803109,
-        "sha256": "c8d6d49903fa64006411529eef627b7efd49fb85094a54ea2fe09fb1a1ff7458"
+        "size": 4892965,
+        "sha256": "9ab4b5858a9c24f6dbacdd0ddaedb7883dd703f1c4c849870956fbf703e9b2fa"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -229,16 +454,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 100717,
-        "sha256": "280302d2c0e88aae0d58a77575cb2265d31ce0188633bd5daf12c592cb5dd3af"
+        "size": 99785,
+        "sha256": "236a7d190abe7ef1820864c32fc389b451e1dd39b486157356ec0bd865df04b2"
       },
       "nim.data": {
         "size": 4851201,
         "sha256": "3e2ea4c7a3ac270fb89add12130814b2e9efdda52d16083e5f4a7f457e246edf"
       },
       "nim.wasm": {
-        "size": 4781602,
-        "sha256": "a948f0d2c8163eb3d743340c5894658e1a22f2eff288cb348daf800d929cb286"
+        "size": 4871462,
+        "sha256": "f401cc9dde3e84cece9d00611cc7d22f9b696d4d4ce820733e1faad5c457389d"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -253,16 +503,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 100721,
-        "sha256": "938e9934e0043299de034b29573477e8f90f7cb8a25254cd0eddef367efd8f78"
+        "size": 99789,
+        "sha256": "1b7caf14a33da001f4a5b83f5d4a21fd27bbfa78a373fc447a3a481e3c15a2e5"
       },
       "nim.data": {
         "size": 4843039,
         "sha256": "68c495d21ef559c1b5bf6c37f740bde66cddcbb9625b570e50b49ca3b0970d0f"
       },
       "nim.wasm": {
-        "size": 4762190,
-        "sha256": "df13144c0f19a2cb2084f98ff4e836199717419d887a5aaecb5bccddec9d1dae"
+        "size": 4852032,
+        "sha256": "4047ed4d7ec9776b38e3f6bfaba5bb0aaa21d238d059b3eb3e4da4b2beb4e2c4"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -277,16 +552,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 100721,
-        "sha256": "a1c2b1d59dbdb4a6fcd054036b9313bfb8efe1f717fe6ff302b15db61e93271c"
+        "size": 99789,
+        "sha256": "366f882e5d9d64cc2ad01bc94af9ed7b338374b3d58e4a7112e2cf7ba36af90a"
       },
       "nim.data": {
         "size": 4826350,
         "sha256": "7870f53b298f7626411808002a8c4c291d23e28896fa26805b989fc442782825"
       },
       "nim.wasm": {
-        "size": 4715170,
-        "sha256": "288e29ad0ea3cf16f333081cb4454a604d71ed45d97403f5b083bc3893c5dddc"
+        "size": 4804067,
+        "sha256": "2bc960199737702ac54746fb252d3fc082229d947cb88e58f91e29bcde54480d"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -301,16 +601,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 100585,
-        "sha256": "234a00d47991594f873afac4b8d1ae3d48b9fddf59a65144ae65cf6613fca342"
+        "size": 99653,
+        "sha256": "4e85cee74cbffda453fbf8f24aa5b9d68b25ffa332eca5568004883f535e77e9"
       },
       "nim.data": {
         "size": 4779728,
         "sha256": "04a96c718a69c6760d3ef962f27ff6d2fa77333f1d1fb6e513fe861f64819924"
       },
       "nim.wasm": {
-        "size": 4538561,
-        "sha256": "76cbe8202d7ba02c9a4c077faa6d78e55c4e6e3745142ec8343f16061e79f5de"
+        "size": 4629037,
+        "sha256": "84808e8b7555116cb5c1a3047ae2e91b2c7c2a1179496c9357720c62192a1e17"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -325,16 +650,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 100583,
-        "sha256": "62c7d5146f30a2dd2a8d4bf61ab95132f99bbc09d07ecd3a734a655aac989011"
+        "size": 99651,
+        "sha256": "f7077337c4c3467dbd3a7941e770dac75cbcee615c2cce4239a6cb572174b1af"
       },
       "nim.data": {
         "size": 4779270,
         "sha256": "c7b51507739e6dbc7da0a9a64f540cff02937242e9ddbdb601764a5b58d198c5"
       },
       "nim.wasm": {
-        "size": 4538698,
-        "sha256": "87a4b5b5a23c967bb7e20958186d7bef522567bd040727fd5500a05ea921d388"
+        "size": 4629122,
+        "sha256": "28af1285cb1ddf258f81d093f4202d81c59a9603d601ec88785d1fd95fe1e875"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -349,16 +699,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 100585,
-        "sha256": "a5ecc0886e8f7771de6cd244b0583f947694bfc1a451e1d10a745f4f5729e9e9"
+        "size": 99653,
+        "sha256": "f680fe67d6e941edebc23ac4da339b5c64b944a98244619e7802d33a65642c8f"
       },
       "nim.data": {
         "size": 4779178,
         "sha256": "dcb78a4b1ec1c2ea8ef674b4cf945e52f7a2d45e4581a36810a010d8f236ad9b"
       },
       "nim.wasm": {
-        "size": 4535027,
-        "sha256": "bd73535e2713ece9230f52dba5333c0c69af728ae754ea34f06cacc33a582ca8"
+        "size": 4625482,
+        "sha256": "605cfeba8d2c4ec9d5b3271c8c9b775d24ddfaa41c2e564cb30613648a4b9e41"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -373,16 +748,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 100585,
-        "sha256": "9a72cd2ddf2f87d2f155e4609f20733235ff7fd0d704fc50a8568194a239df18"
+        "size": 99653,
+        "sha256": "654b63382ebc74143134ff3a9ddebc6e5bd11d6ee2b97e6147728977e5531288"
       },
       "nim.data": {
         "size": 4779162,
         "sha256": "d18ec9c0d14955e3bd2bda04a8aa9eb5fc569815eefa2e69854574e388246ad3"
       },
       "nim.wasm": {
-        "size": 4533873,
-        "sha256": "8a42553a82d9efddbc8eba4bc7bdab04795d10c99292e5726e4260caa192718a"
+        "size": 4624318,
+        "sha256": "0e75011f64e2301420846cc715990feefaca5112fde773281ecfc80ade9090ec"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -397,16 +797,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 100580,
-        "sha256": "90628c44bd3592947cdc73f61725cc38492ea0cfbf0bad4dcedf0f21b7d3ef37"
+        "size": 99648,
+        "sha256": "be06bf75abc5871500c6a13b043ac1560451c30506aee67f255f5e300b4c111c"
       },
       "nim.data": {
         "size": 4768308,
         "sha256": "9020ae196c5a3db080b0ea2a4f0145c4ec812409b7480e6fa8a5e55d72c1f2fb"
       },
       "nim.wasm": {
-        "size": 4517903,
-        "sha256": "fe2b6dafe5a035288dd25e8f04e4d7f9bcc379b648e02bc5a0bd21f01abd19ec"
+        "size": 4608417,
+        "sha256": "cd2bbdf95bd83b12603c6d5eb35222206aec7bb216031a789d121476c53cc9f4"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -421,16 +846,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 100578,
-        "sha256": "9fea43241821a8812ace13a8b2ce94a469419c73bceefb3f93649c0ef50b0967"
+        "size": 99646,
+        "sha256": "d053a767037c6357f1d9fb661df62844700db1847a104f82af58174dbe4c8824"
       },
       "nim.data": {
         "size": 4768189,
         "sha256": "709eba7135b84feb190851ad3dffc1c03a00c5ac0473f05b4b74b2578d62bd49"
       },
       "nim.wasm": {
-        "size": 4517035,
-        "sha256": "40c028dd927e07dbf5690a1f19cbbb36b1993854461ca88d3c60be1562412696"
+        "size": 4607587,
+        "sha256": "c0cb9f2372537e7b488bdc15f83913898c437540460a9f5a4da43e3606c11815"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -445,16 +895,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 100582,
-        "sha256": "06dc898a7608fb4090b25c0f9e9119f8e686f280ca414a4ad0c9bbb897f382b6"
+        "size": 99650,
+        "sha256": "829b3cf4305f04f3b58e0e269cdb1feb9e6513a9e3bd94c141647e90ad164bcb"
       },
       "nim.data": {
         "size": 4789604,
         "sha256": "b815ffa294349482a225dddf74c17a99d23b6bca71f44093a70113d80db791df"
       },
       "nim.wasm": {
-        "size": 4500287,
-        "sha256": "6047179d216e1bdb3ea0c2ac6282640660fb57b86a877159e62c59d79b032cdf"
+        "size": 4590325,
+        "sha256": "4d07d4406ae3021b056690e8f281d6eba8e775475a0d42a8e7728d5476e5bbf9"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -469,16 +944,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 100582,
-        "sha256": "3aeeff04c7057bfc50be085420da394b837172c84b9d3b994a85242a0b83b976"
+        "size": 99650,
+        "sha256": "1a55d0c689fef89aefb23bfc29fc672d4ef3bb31266325ff96eb5838c9a1ab66"
       },
       "nim.data": {
         "size": 4789566,
         "sha256": "ce8cc7fa6cdb0b275ae5033a3f6a5127b4701e57b5f8cece55472226f8a85fb1"
       },
       "nim.wasm": {
-        "size": 4480874,
-        "sha256": "d628010c37dfb1787618d8eee3caa453e617f79fb64fd1f40a27bc1135247108"
+        "size": 4570898,
+        "sha256": "1c651a8c6a69d34bafd41d9ed0c65bfb6aa47454ead0817379dc67290b78408e"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -493,16 +993,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 100582,
-        "sha256": "15fa3f9f664e9ac8347d6e5c3436715a253a308f0f3874fe07fb2c5eb350ed7a"
+        "size": 99650,
+        "sha256": "927dc2b54ddfb9913123094c1a5c08bee2b0fb003836d1f2e56416402c8c5b52"
       },
       "nim.data": {
         "size": 4787171,
         "sha256": "8c29b18f8457a8ab2249ba9f94d171d4208f38713ed9202ee20a2bb3f9637d64"
       },
       "nim.wasm": {
-        "size": 4479037,
-        "sha256": "185b7a5ed8d229c6ddf441b5ee5f08b60633ca569c2d351379b3c0bccc993e97"
+        "size": 4569283,
+        "sha256": "bad593131a61adf6b887a10b777d5c88c51e085f0331aeacd5430bcfa1615460"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -517,16 +1042,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 99574,
-        "sha256": "44e2fd7d7cd80bea946bca2a15d7f3295147229f0ea5b748d842996e6368394b"
+        "size": 98328,
+        "sha256": "642335542f80d9d1504bb414b82617307d99f599f44d08e11640e8ae277354f8"
       },
       "nim.data": {
         "size": 4955552,
         "sha256": "99712846d650c20f963c1246972313a4dcdc5bb9d3d586ce824382d5e415bdce"
       },
       "nim.wasm": {
-        "size": 3698660,
-        "sha256": "5cdc9c9150e3445c4087d0e56afc783b56d68197a9f97d9b8e856d792791e48d"
+        "size": 3781424,
+        "sha256": "38a97bf689cbd2d1a87b644e202ffafea4d9aa0fa032aa264e33f98fcc82e446"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -541,16 +1091,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 99574,
-        "sha256": "232ee7115b7e85e83628d3167baac03adeda6adf01554ef34ecc1069dd4227c7"
+        "size": 98328,
+        "sha256": "a1a57b5a68c085e05c0e1e59fed2a232591eb72d0566c38fb4fa50c59e71bcd5"
       },
       "nim.data": {
         "size": 4955552,
         "sha256": "0f83c1a54fb8e8ad174ccfe1320aabefef02d6eeba3839c892bfb5e9bc5488fc"
       },
       "nim.wasm": {
-        "size": 3684720,
-        "sha256": "c1a33b5dd7cc1b1eaa6334e29a890c52a7091d6d03e5b3d65a0c9899e9b2a37a"
+        "size": 3767468,
+        "sha256": "f6417fe7e50a86e645841c312e3b051e83d2b5aa0b610ecdc3c6c124a37378c1"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -565,16 +1140,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 99574,
-        "sha256": "af572c4915a095e163ce02bc573623e418e699c12bf84eabc21e8aac67082864"
+        "size": 98328,
+        "sha256": "431a671a38c8bd9e9914c7581ec68288327b60bae43b5a40cbf5a202288c36fa"
       },
       "nim.data": {
         "size": 4955794,
         "sha256": "f7c3673484df15376a09840a2f96c7db5ddc39a58d1974268bdfacb069d136ae"
       },
       "nim.wasm": {
-        "size": 3680704,
-        "sha256": "65c8698c55b850d79f05bc162025122802227fea04fa179f3333b9f54266528a"
+        "size": 3763449,
+        "sha256": "14b0589a7e61cfcb3db2535ebbdf227e0fb6095d698741d8eff42a05f0e855b3"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -589,16 +1189,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 99574,
-        "sha256": "e856bc7e3385710ec981fc52e919754ba86ae208e4f98a2920b4dc465331dc26"
+        "size": 98328,
+        "sha256": "5f6a3446d74a2276a5740ff4fe262ad419555ab598b85b9e5790c1965c3f8fbd"
       },
       "nim.data": {
         "size": 4952499,
         "sha256": "8eeed425013f97209e244526f4e72b27194c40afa497f925724f8b7075810238"
       },
       "nim.wasm": {
-        "size": 3664622,
-        "sha256": "61c181f081e8023f6c1220e279680d98706a37fc8529c14df0756b1fea987667"
+        "size": 3747921,
+        "sha256": "d32a5236980a1baa67e83069378a2f1ca927b6e4e9d8a7122b56dc25b4924c0a"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -613,16 +1238,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 99574,
-        "sha256": "75ee0a24c8ed48d8c8b1a8c1cf65ae08c49a2873e82198129f5f06e994c83ca8"
+        "size": 98328,
+        "sha256": "66a3494e2bc7af49542955fb043c6394f3cae7e8e84cae1aae63e34ec2fb3439"
       },
       "nim.data": {
         "size": 4948642,
         "sha256": "d631277da9fd1c2aeda77b1d7d3ed5179b9353bfd2f84f62954adb168008042f"
       },
       "nim.wasm": {
-        "size": 3629824,
-        "sha256": "197ff264d72ce9dc09bc9ac941fa2e7e689fece10081f4b8838a3745e498e64e"
+        "size": 3713202,
+        "sha256": "4c7407447101fd0daa6c1855c342f777a104214bca09943fbdc9b61fd593a3d9"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -637,16 +1287,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 104192,
-        "sha256": "49d539c94d5d850cf6c0fc7c2c8f5ec8de0f71ec6c649cf79fcdd6dedb66a62c"
+        "size": 103385,
+        "sha256": "aa887bfb752ac8e29b317b610efa102044c45b423e170ecfb17f066c114c9d1d"
       },
       "nim.data": {
         "size": 4941815,
         "sha256": "3b446165499cfe90a0c799f44c9a21e78f29e5fec2141abb94401483d301afb6"
       },
       "nim.wasm": {
-        "size": 2717076,
-        "sha256": "cd7195efd97c09662f09254d3e42239bb15f9141f6868d16f8392b526f4faff5"
+        "size": 2835335,
+        "sha256": "2db1d51613a0aba665bde6be3e0c85ecd454705a04e6fb85f839c3cdfc05083f"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -661,16 +1336,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 104189,
-        "sha256": "27e9f297ed26d79cd608051e0cc38b374e38f12a8feb283500073e2f04f500e0"
+        "size": 103382,
+        "sha256": "ef8bfea601495b368c590659dd16926b4020f8cb738ad31e8baef920a7356d4f"
       },
       "nim.data": {
         "size": 4939445,
         "sha256": "96a6ef38c7a239f592310fe1e0cc25768e8a8b47da465866d581e509a31cb920"
       },
       "nim.wasm": {
-        "size": 2703994,
-        "sha256": "dd5412b7bb1a6cb44645654fb7f2b9046cf8d6fc87fe76a565d167111137e80c"
+        "size": 2822484,
+        "sha256": "505271ebe433320408bf013c7809b339e6e0e941e83de8b5a92e75fd81e719dc"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -685,16 +1385,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 104189,
-        "sha256": "de13d39d622cb1354a790fd7ef23c1c965183750aea31550cbf6be11c2f9cb36"
+        "size": 103382,
+        "sha256": "c8ed629719c3139dcaa04a2e3b13d81e025c6dc8bc102d3537f36ddea6620ed9"
       },
       "nim.data": {
         "size": 4937534,
         "sha256": "66f26685827cdeeed234bba1c833f21da049100dc586bd737e7c90c1883c2b8f"
       },
       "nim.wasm": {
-        "size": 2694638,
-        "sha256": "f259c742c9ec54722a5304ec78f94db672f1d1eda43c39274100abc0ae2671e9"
+        "size": 2813157,
+        "sha256": "915a0fea7b28a855871b1891c17b0e19ba2f7561e951f07a900e4b9fb9051c40"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -709,16 +1434,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 104189,
-        "sha256": "9e3f148dc2015dda749f061bdb3c312277fe8ab882065cad201fce58fa023c22"
+        "size": 103382,
+        "sha256": "88038ffe601681ac1234c0ac5849c3915ac3ba24d3d1d729a5b933f5e85967fc"
       },
       "nim.data": {
         "size": 4920504,
         "sha256": "b6ed41c8372fb9395f602b4dbb2b88c1b51a197b51113a93132838672e51e9f4"
       },
       "nim.wasm": {
-        "size": 2605361,
-        "sha256": "dc2bba123919ba6bd210513632ae81104a3b56ac764ab3cddea06fac1a3b26a9"
+        "size": 2723792,
+        "sha256": "898b3677ccf3ee578e89626c426e2adf4b6202243f70b117f6157a6a31b0539f"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -733,16 +1483,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 104189,
-        "sha256": "25f41aeb16961f83f19563bfe9c2627495cb6c5168373f132e3487a857d5063f"
+        "size": 103382,
+        "sha256": "cff331bc98b7b511288e8e9f58ce554f7c4cce417e1aea313ff8a4fd926ef3a4"
       },
       "nim.data": {
         "size": 4920118,
         "sha256": "78573370ac4a9716d1a1ab9064ab02160147b1d5c30fd6bd1fe9619ee0f641ba"
       },
       "nim.wasm": {
-        "size": 2612427,
-        "sha256": "2ebee9a8ed0d0a8d82af6a2574c3868c422d572f51655cc95953e9df71fe340e"
+        "size": 2730547,
+        "sha256": "295f5b0784f097a154d8bda43c07ac7063a483eff9d8de5db302835c884a818f"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -757,16 +1532,41 @@
     ],
     "files": {
       "nim.js": {
-        "size": 104187,
-        "sha256": "259f27ad06264538cfb3764ebb504ac1ee91982312264897464645844bcea182"
+        "size": 103380,
+        "sha256": "3880b7edd2b6db9abff79f4e99bdbe293f44991825f04c72f0c33e73aa8ad7a1"
       },
       "nim.data": {
         "size": 4917140,
         "sha256": "7e0a82c979ed1b14f642505c0614c7ef3d8f21eeda87e51ddbfc877259426971"
       },
       "nim.wasm": {
-        "size": 2610001,
-        "sha256": "b0ae0538b791c2c87bd891836977bfcbcfdd94f40b73d75e570dfaedfaedce72"
+        "size": 2727292,
+        "sha256": "7fe125b5467819d0bfb71be575b00b9c3463b0fec00163fbe526ed1636bfcf60"
+      },
+      "wasi.js": {
+        "size": 52780,
+        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
       }
     }
   },
@@ -792,23 +1592,23 @@
       },
       "webparse.wasm": {
         "size": 623598,
-        "sha256": "b9cdde545e7c77053b5c1a043ad85f2ba379715aa3991eb628c6da5d3b94a677"
+        "sha256": "35205e364509ea506e370cb0bfbe33e2218b117732bfe8431d9b969e67e4af4a"
       },
       "nimsem.js": {
         "size": 72047,
         "sha256": "5e6e75c3ac981916fb7e0fdd69c74fb798bbffa4fd4bfbf2548501dea328bf35"
       },
       "nimsem.wasm": {
-        "size": 2866674,
-        "sha256": "0d64260bf03abe703aa8c3424e36e31efa23099639600001ff8048a507007154"
+        "size": 2866686,
+        "sha256": "2d7f439252110197ca09527178019178c075ad5cee6bb6f2675a76b29be65723"
       },
       "shoggoth.js": {
         "size": 71427,
         "sha256": "4c508f2e1b6155339f2b904af1f9f734aac846bbd753cf50f479c1cb6db411a3"
       },
       "shoggoth.wasm": {
-        "size": 2201476,
-        "sha256": "2ee25dd8d96117e5f6c3552a2c56c886305aa6fba87822bdf52729cfa017e917"
+        "size": 2201488,
+        "sha256": "915be8c8251fc92382b3a29dab58659867968935b4a9248ba18856c59d0bb78f"
       },
       "jorogumo.js": {
         "size": 64784,
@@ -816,7 +1616,7 @@
       },
       "jorogumo.wasm": {
         "size": 602308,
-        "sha256": "cd680b6002f556583e6dcec2a0f5cb1f77eb1864e7f0bc172f208fe4c8f1cfb3"
+        "sha256": "e635cc05d7aefea389f92e18a9f34753f8c815e7369601b44b2b0fd1276d52e3"
       },
       "lengc.js": {
         "size": 64329,
@@ -824,7 +1624,7 @@
       },
       "lengc.wasm": {
         "size": 701281,
-        "sha256": "32b5ba931bb7c5decfdcb1232296e771fe8373d454c985e360750c33db3d3a83"
+        "sha256": "548904fbffe2005d470b7d83a7440518c910b9da8ec31df23f65b890264234e9"
       }
     }
   }

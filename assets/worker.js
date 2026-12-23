@@ -36,14 +36,23 @@ function logLine(line) {
   stderr.write(encoder.encode(line + '\n'));
 }
 
-function factory(files, name) {
+function loadScript(files, name) {
   const url = URL.createObjectURL(new Blob([files[name + '.js']], { type: 'text/javascript' }));
   try {
     importScripts(url);
-    return self.createTool;
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+function factory(files, name) {
+  loadScript(files, name);
+  return self.createTool;
+}
+
+async function unpack(data) {
+  const zipped = new Blob([data]).stream();
+  return new Response(zipped.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
 // NIF literals may contain arbitrary bytes, and .indexat counts bytes. Never
@@ -79,25 +88,56 @@ function emit(fs, path) {
   return 0;
 }
 
-async function runNim(files, source, format) {
-  const vm = await factory(files, 'nim')({
-    wasmBinary: files['nim.wasm'],
+async function compileNim(files, source, format) {
+  const nim = await factory(files, 'nim')({
+    wasmBinary: files['nim.wasm'], thisProgram: '/nim/bin/nim',
     getPreloadedPackage: () => files['nim.data'],
     diagnostic: item => diagnostics.push(item),
-    // Emscripten's line-oriented print() drops NULs and adds line endings.
-    stdout: format === 'run' ? stdout.put : stderr.put,
-    printErr: line => logLine(line.replace(/\x1b\[[0-9;]*m/g, '')),
+    // Emscripten's line-oriented print callbacks drop NUL before accounting.
+    stdout: stderr.put, stderr: stderr.put,
   });
-  postMessage({ stage: format === 'run' ? 'Running' : 'Compiling' });
-  const code = vm.ccall('runScript', 'number', ['string', 'string'], [source, format]);
-  if (code || format === 'run') return code;
-  const fs = vm.FS;
-  if (format === 'js') return emit(fs, '/tmp/main.js');
-  // Nim 2.4 writes <module>.<project>.nim2.nif; only main has equal hashes.
-  const name = format === 'nif' ? fs.readdir('/tmp/cache').find(f => /^([^.]+)\.\1\.nim2\.nif$/.test(f)) :
-    '@mmain.nim.' + format;
-  if (!name) throw Error('No NIF file generated for main.nim');
-  return emit(fs, '/tmp/cache/' + name);
+  const fs = nim.FS;
+  fs.symlink('/nim/bin/nim', '/proc/self/exe');
+  fs.mkdir('/out');
+  fs.writeFile('/tmp/main.nim', source);
+  const code = nim.callMain([format]);
+  // Emscripten can convert a thrown write callback to EIO and keep going.
+  if (bytesWritten > maxBytes) throw Error(limitMessage);
+  if (code) throw Error(diagnostics.length || bytesWritten ? '' : `Nim exited with code ${code}`);
+  // callMain can return 0 after a compile-time quit(0), with no output.
+  const names = fs.readdir('/out');
+  if (format !== 'run') {
+    if (format === 'js') {
+      if (fs.readdir('/tmp').includes('main.js')) return emit(fs, '/tmp/main.js');
+    } else {
+      // Nim 2.4 writes <module>.<project>.nim2.nif; only main has equal hashes.
+      const name = format === 'nif' ? names.find(f => /^([^.]+)\.\1\.nim2\.nif$/.test(f)) :
+        '@mmain.nim.' + format;
+      if (names.includes(name)) return emit(fs, '/out/' + name);
+    }
+    throw Error('Compiler exited without generating a file.');
+  }
+  const sources = names.filter(name => name.endsWith('.c'))
+    .map(name => fs.readFile('/out/' + name));
+  if (!sources.length) throw Error('Compiler exited without generating a file.');
+  return { sources, header: fs.readFile('/nim/lib/nimbase.h') };
+}
+
+async function runNim(files, source, format) {
+  postMessage({ stage: format === 'run' ? 'Checking' : 'Compiling' });
+  const result = await compileNim(files, source, format);
+  if (format !== 'run') return result;
+  const { sources, header } = result;
+  postMessage({ stage: 'Compiling' });
+  loadScript(files, 'wasi');
+  const sysroot = library(new Uint8Array(await unpack(files['sysroot.gz'])));
+  sysroot.push(['nimbase.h', header]);
+  sources.push(new Uint8Array(files['wasi_main.c']));
+  const clang = await WebAssembly.compile(await unpack(files['clang.wasm.gz']));
+  const lld = await WebAssembly.compile(await unpack(files['lld.wasm.gz']));
+  const program = await self.nimWasi.build(clang, lld, sysroot, sources, stderr.write);
+  postMessage({ stage: 'Running' });
+  return self.nimWasi.run(program, stdout.write, stderr.write);
 }
 
 function library(bytes) {
@@ -126,8 +166,7 @@ function compilerMessage(text) {
 }
 
 async function runNimony(files, source, format) {
-  const zipped = new Blob([files['stdlib.gz']]).stream();
-  const raw = await new Response(zipped.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const raw = await unpack(files['stdlib.gz']);
   const std = library(new Uint8Array(raw));
   const modules = new Map();
   const artifacts = { 'main.nim': source };
@@ -218,7 +257,7 @@ async function runNimony(files, source, format) {
 }
 
 self.onmessage = async ({ data: { job } }) => {
-  // Never let a malformed request fall back to the VM's default Run mode.
+  // Never let a malformed request fall back to Run mode.
   if (!job?.format) {
     postMessage({ code: 1, output: '', stderr: 'Incompatible compiler client. Reload the page.\n', diagnostics: [] });
     return;

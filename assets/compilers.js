@@ -1,11 +1,17 @@
-// A package is either complete, or not installed. Use a digest in the cache
-// key so a rebuild of the same compiler version cannot mix incompatible files.
+// A digest in each cache key keeps rebuilds separate. Inventory reports
+// completeness; only loading and checking the bytes verifies an installation.
 export const mb = bytes => (bytes / 1e6).toFixed(1) + ' MB';
 const base = new URL('../compilers/', import.meta.url);
 const cacheName = 'nimplay-compilers-v1';
-let cache;
+const revisionKey = cacheName + ':catalog';
+
 export let cacheChanges;
 try { cacheChanges = new BroadcastChannel(cacheName); } catch { /* Optional cross-tab updates. */ }
+
+async function sha256(bytes) {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
+}
 
 // Reserve a slot before loading the package: queued runs should not hold a
 // second copy of the compiler in memory. All panes share this FIFO, including
@@ -40,102 +46,147 @@ function releaseSlot() {
 }
 
 export async function catalog(update) {
+  // Snapshot before fetching: a slow response must not supersede a catalog
+  // another tab activated while this request was in flight.
+  let previous;
+  try { previous = localStorage.getItem(revisionKey); } catch { /* storage disabled */ }
   const res = await fetch(new URL('index.json', base), { cache: 'no-cache' });
   if (!res.ok) throw Error('Compiler catalog unavailable. Build a compiler before serving NimPlay.');
-  const items = (await res.json()).map(entry => new Compiler(entry, update));
+  const entries = await res.json();
+  const store = new Installations(entries, update);
   try {
-    cache = await caches.open(cacheName);
-    await refreshCache(items, true);
+    // Without cross-tab locking, keep downloads private to this tab.
+    if (navigator.locks && previous !== undefined) {
+      store.revision = await sha256(new TextEncoder().encode(JSON.stringify(entries)));
+      store.cache = await caches.open(cacheName);
+      await store.lock(() => {
+        if (previous !== store.revision && localStorage.getItem(revisionKey) === previous) {
+          localStorage.setItem(revisionKey, store.revision);
+        }
+        return store.refresh(true);
+      });
+    }
   } catch {
     // Private windows and non-HTTPS development hosts can lack Cache Storage.
-    cache = null;
-    for (const item of items) {
-      for (const file of item.files) file.cached = false;
+    store.cache = null;
+    for (const file of store.files.values()) file.cached = false;
+  }
+  return store.items;
+}
+
+export async function refreshCache(items) {
+  const store = items[0]?.store;
+  if (store?.cache) await store.lock(() => store.refresh());
+}
+
+// A shared SDK component is the same object in every compiler that uses it.
+// Count its bytes once, not once per pane or per entry in the manager.
+export function sizeOf(items, missing = false) {
+  const files = new Set(items.flatMap(c => c.files));
+  let size = 0;
+  for (const f of files) if (missing ? !f.cached && !f.memory : f.cached) size += f.size;
+  return size;
+}
+
+class Installations {
+  constructor(entries, update) {
+    this.files = new Map();
+    this.items = entries.map(entry => new Compiler(entry, update, this));
+  }
+
+  lock(action, signal) {
+    return this.cache ? navigator.locks.request(cacheName, { signal }, action) : action();
+  }
+
+  // Called under the origin-wide lock before reading, committing or removing.
+  // Only the active catalog may prune keys. Keep current partial installations
+  // so they can be verified and resumed, including after an interrupted repair.
+  async refresh(prune = false) {
+    if (!this.cache) return false;
+    if (localStorage.getItem(revisionKey) !== this.revision) {
+      this.cache = null;
+      for (const file of this.files.values()) file.cached = false;
+      return false;
     }
-  }
-  return items;
-}
-
-// A partial package may be in the middle of a write in another tab. Only
-// prune obsolete keys; current digest-keyed entries are safe to resume.
-export async function refreshCache(items, prune = false) {
-  if (!cache) return;
-  const keys = new Set((await cache.keys()).map(req => req.url));
-  for (const item of items) {
-    const installed = item.installed;
-    for (const file of item.files) file.cached = keys.delete(file.url);
-    if (!installed && item.installed) item.error = '';
-    if (!item.cached) item.removalError = '';
-  }
-  if (prune) await Promise.all([...keys].map(url => cache.delete(url)));
-}
-
-// Include concurrent writes from other tabs when possible. If enumeration
-// fails, keep the last known state plus individually confirmed changes.
-async function cacheChanged(item) {
-  try { await refreshCache([item]); } catch { /* Storage is best-effort. */ }
-  cacheChanges?.postMessage(item.id);
-}
-
-async function verified(file, buffer) {
-  if (buffer.byteLength !== file.size) return false;
-  if (!crypto.subtle) return true;
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', buffer));
-  return Array.from(hash, b => b.toString(16).padStart(2, '0')).join('') === file.sha256;
-}
-
-class Compiler {
-  constructor({ id, engine, version, formats = [], files }, update) {
-    this.id = id;
-    this.engine = engine;
-    this.formats = formats;
-    this.name = `${engine} ${version}`;
-    this.files = Object.entries(files).map(([name, meta]) => ({
-      name, ...meta, url: new URL(`${id}/${name}?v=${meta.sha256}`, base).href,
-    }));
-    this.size = this.files.reduce((sum, f) => sum + f.size, 0);
-    this.update = update;
-    this.stage = '';
-    this.error = '';
-    this.removalError = '';
-  }
-
-  get cached() { return this.files.reduce((sum, f) => sum + (f.cached ? f.size : 0), 0); }
-  get installed() { return !!this.memory || this.files.every(f => f.cached); }
-  get missing() { return this.installed ? 0 : this.size - this.cached; }
-
-  get status() {
-    if (this.stage === 'Downloading') {
-      return `${Math.floor(this.bytes * 100 / this.transferSize)}% · ${mb(this.bytes)} / ${mb(this.transferSize)}`;
+    const keys = new Set((await this.cache.keys()).map(req => req.url));
+    const incomplete = this.items.filter(item => !item.complete);
+    for (const file of this.files.values()) file.cached = keys.delete(file.url);
+    // If deletion leaves only SDK files, keep them removable on the last
+    // frontend's row (or one Nim row on reload), not on every Nim version.
+    this.sdkRow = this.items.find(c => c.engine === 'Nim' && c.hasFrontend) ||
+      this.sdkRow || this.items.find(c => c.engine === 'Nim');
+    for (const item of incomplete) if (item.complete) item.error = '';
+    for (const item of this.items) {
+      // Restoring the SDK can fill the last gap in another compiler. Its
+      // remaining files have not been checked by the restoring compiler.
+      if (!item.complete) item.verified = false;
+      if (!item.cached) item.removalError = '';
     }
-    if (this.stage === 'Queued') return this.stage;
-    if (this.stage) return this.stage + '…';
-    if (this.installed) return this.memory ? 'This tab only' : 'Downloaded';
-    return this.cached ? `Partial · ${mb(this.cached)} cached · ${mb(this.missing)} remaining` : 'Not downloaded';
+    if (prune) await Promise.all([...keys].map(url => this.cache.delete(url)));
+    return true;
   }
 
-  async remove() {
-    this.memory = null;
-    this.error = '';
-    this.removalError = '';
-    if (cache) {
-      await Promise.all(this.files.map(async file => {
+  async changed(item) {
+    try { await this.refresh(); } catch { /* Keep individually confirmed changes. */ }
+    cacheChanges?.postMessage(item.id);
+  }
+
+  // Never delete an SDK still referenced by another frontend, including a
+  // resumable one. If the inventory is unavailable, do not guess ownership.
+  async remove(item) {
+    const others = this.items.filter(c => c !== item);
+    const local = new Set(others.filter(c => c.memory).flatMap(c => c.files));
+    for (const file of item.files) if (!local.has(file)) file.memory = null;
+    if (!this.cache) return;
+    try {
+      if (!await this.refresh()) return;
+      const keep = new Set(others.filter(c => c.hasFrontend).flatMap(c => c.files));
+      await Promise.all(item.files.filter(f => f.cached && !keep.has(f)).map(async file => {
         try {
-          await cache.delete(file.url);
+          await this.cache.delete(file.url);
           file.cached = false;
-        } catch { /* Keep the last known state until the inventory confirms removal. */ }
+        } catch { /* Leave failed deletions visible for Retry removal. */ }
       }));
-      await cacheChanged(this);
-      if (this.cached) this.removalError = 'Could not remove all cached files.';
-    }
-    this.update();
+      await this.changed(item);
+    } catch { /* Keep the last known inventory if storage becomes unavailable. */ }
+    if (item.cached) item.removalError = 'Could not remove all cached files.';
+  }
+}
+
+class Component {
+  constructor(name, url, meta, update) {
+    Object.assign(this, meta, { name, url, update });
+    this.consumers = new Set();
   }
 
-  async download(file, signal) {
-    const response = await fetch(file.url, { signal, cache: 'no-store' });
-    if (!response.ok) throw Error(`${file.name}: HTTP ${response.status}`);
+  // Only active loads have tab-local consumers. Persistent ownership is
+  // determined by the inventory under the cache lock, not this set.
+  prepare(item) {
+    this.consumers.add(item);
+    if (!this.pending) {
+      this.bytes = 0;
+      const request = this.request = new AbortController();
+      this.pending = this.download(request.signal).finally(() => request.abort());
+    }
+    return this.pending;
+  }
+
+  release(item) {
+    if (this.consumers.delete(item) && !this.consumers.size) {
+      this.request.abort();
+      this.pending = this.request = null;
+    }
+  }
+
+  async verified(buffer) {
+    return buffer.byteLength === this.size && (!crypto.subtle || await sha256(buffer) === this.sha256);
+  }
+
+  async download(signal) {
+    const response = await fetch(this.url, { signal, cache: 'no-store' });
+    if (!response.ok) throw Error(`${this.name}: HTTP ${response.status}`);
     const reader = response.body.getReader();
-    const buffer = new Uint8Array(file.size);
+    const buffer = new Uint8Array(this.size);
     let offset = 0;
     for (;;) {
       const { done, value } = await reader.read();
@@ -145,73 +196,154 @@ class Compiler {
       this.bytes += value.byteLength;
       this.update();
     }
-    if (offset !== file.size) throw Error(`Incomplete download: ${file.name}`);
-    if (!await verified(file, buffer)) throw Error(`Checksum mismatch: ${file.name}`);
+    if (offset !== this.size) throw Error(`Incomplete download: ${this.name}`);
+    if (!await this.verified(buffer)) throw Error(`Checksum mismatch: ${this.name}`);
     return buffer.buffer;
   }
+}
 
-  async load(signal) {
-    if (this.memory) return this.memory;
-    const installed = this.installed;
-    let evicted = false, readFailed = false;
-    const data = await Promise.all(this.files.map(async file => {
-      let buffer;
-      try {
-        const response = await cache?.match(file.url);
-        file.cached = !!response;
-        if (!response) {
-          if (installed) evicted = true;
-          return;
-        }
-        buffer = await response.arrayBuffer();
-      } catch {
-        // A rejected lookup says nothing about whether the key exists.
-        readFailed = true;
-        return;
-      }
-      if (installed || await verified(file, buffer)) return buffer;
-    }));
-    signal.throwIfAborted();
-    if (evicted) {
-      await cacheChanged(this);
-      throw Error('Cached files were evicted. Download this compiler again.');
+class Compiler {
+  constructor({ id, engine, version, formats = [], files }, update, store) {
+    this.store = store;
+    this.id = id;
+    this.engine = engine;
+    this.formats = formats;
+    this.name = `${engine} ${version}`;
+    this.files = Object.entries(files).map(([name, meta]) => {
+      const url = new URL(`${meta.folder || id}/${name}?v=${meta.sha256}`, base).href;
+      if (!store.files.has(url)) store.files.set(url, new Component(name, url, meta, update));
+      return store.files.get(url);
+    });
+    this.update = update;
+    this.verified = false;
+    this.stage = this.error = this.removalError = '';
+  }
+
+  get memory() { return this.files.every(f => f.memory); }
+  get complete() { return this.memory || this.files.every(f => f.cached); }
+  get installed() { return this.complete && this.verified; }
+  get hasFrontend() { return this.files.some(f => !f.folder && f.cached); }
+  get cached() { return this.hasFrontend || this.store.sdkRow === this ? sizeOf([this]) : 0; }
+  get missing() { return sizeOf([this], true); }
+  get size() { return this.complete ? this.files.reduce((sum, f) => sum + f.size, 0) : this.missing; }
+  get bytes() { return this.downloading?.reduce((sum, f) => sum + f.bytes, 0); }
+
+  get status() {
+    if (this.stage === 'Downloading') {
+      return `${Math.floor(this.bytes * 100 / this.transferSize)}% · ${mb(this.bytes)} / ${mb(this.transferSize)}`;
     }
-    const missing = [...this.files.keys()].filter(i => !data[i]);
-    if (!missing.length) return data;
-    this.stage = 'Downloading';
-    this.transferSize = missing.reduce((sum, i) => sum + this.files[i].size, 0);
-    this.bytes = 0;
+    if (this.stage === 'Queued') return this.stage;
+    if (this.stage) return this.stage + '…';
+    if (this.installed) return this.memory ? 'This tab only' : 'Downloaded';
+    if (this.complete) return `Cached · ${mb(this.cached)} · Not verified`;
+    return this.cached ? `Partial · ${mb(this.cached)} cached · ${mb(this.missing)} remaining` : 'Not downloaded';
+  }
+
+  async remove() {
+    this.error = this.removalError = '';
+    await this.store.lock(() => this.store.remove(this));
     this.update();
-    await Promise.all(missing.map(async i => {
-      data[i] = await this.download(this.files[i], signal);
-    }));
-    signal.throwIfAborted();
-    if (cache) {
-      try {
-        // Fix existing keys before filling gaps, regardless of lookup order.
-        // If even the inventory is unreadable, keep the download in memory
-        // rather than risk publishing an incomplete repair as installed.
-        if (readFailed) await refreshCache([this]);
-        const repairs = missing.filter(i => this.files[i].cached);
-        const additions = missing.filter(i => !this.files[i].cached);
-        for (const i of repairs.concat(additions)) {
-          if (signal.aborted) break;
-          await cache.put(this.files[i].url, new Response(data[i]));
-          this.files[i].cached = true;
-        }
-      } catch {
-        // An unreadable key may still appear in the inventory after a failed put.
-        if (!signal.aborted) this.memory = data;
-      }
-      await cacheChanged(this);
-      signal.throwIfAborted();
+  }
+
+  async download(files, signal) {
+    this.stage = 'Downloading';
+    this.downloading = files;
+    this.transferSize = files.reduce((sum, f) => sum + f.size, 0);
+    const cancelled = new Promise((_, reject) => { signal.onabort = () => reject(signal.reason); });
+    try {
+      const downloads = Promise.all(files.map(file => file.prepare(this)));
+      this.update();
+      return await Promise.race([downloads, cancelled]);
+    } finally {
+      signal.onabort = null;
     }
-    if (!this.installed) this.memory = data;
-    return data;
+  }
+
+  // Network requests run outside the lock. Refresh both before choosing files
+  // to fetch and before writing: another tab may install or remove the SDK.
+  async load(signal, transfer) {
+    if (this.memory) return this.files.map(f => f.memory);
+    const data = new Map(), repairs = new Set();
+    for (;;) {
+      this.stage = 'Loading';
+      this.update();
+      const missing = await this.store.lock(async () => {
+        let persistent;
+        try { persistent = await this.store.refresh(); } catch { /* Use memory if enumeration fails. */ }
+        signal.throwIfAborted();
+        // For a new frontend, defer reading the shared SDK until the frontend
+        // is ready. A cancelled download should not allocate or copy the SDK.
+        if (persistent && !this.hasFrontend && !data.size) {
+          const needed = this.files.filter(f => !f.cached && !f.memory);
+          if (needed.length) return needed;
+        }
+        await Promise.all(this.files.map(async file => {
+          if (data.has(file)) return;
+          if (file.memory) return data.set(file, file.memory);
+          if (!persistent) return;
+          try {
+            const response = await this.store.cache.match(file.url);
+            if (response) {
+              const buffer = await response.arrayBuffer();
+              // Never trust a cache key (or a previous read) for bytes that
+              // will be executed. Only pass this exact checked buffer on.
+              if (await file.verified(buffer)) {
+                transfer.push(buffer);
+                return data.set(file, buffer);
+              }
+            }
+          } catch { /* An unreadable response needs the same repair as corrupt bytes. */ }
+          if (file.cached) {
+            this.verified = false;
+            repairs.add(file);
+          }
+        }));
+        signal.throwIfAborted();
+        const needed = this.files.filter(f => !data.has(f));
+        if (needed.length) return needed;
+        if (!persistent || !await this.commit(data, repairs, signal)) {
+          for (const file of this.files) file.memory = data.get(file);
+        }
+        this.verified = true;
+      }, signal);
+      signal.throwIfAborted();
+      if (!missing) return this.files.map(f => data.get(f));
+      const downloaded = await this.download(missing, signal);
+      missing.forEach((file, i) => {
+        data.set(file, downloaded[i]);
+        // Unlike a private cache read, the live SDK download can be shared
+        // with another worker. Transferring its buffer would detach it.
+        if (!file.folder) transfer.push(downloaded[i]);
+      });
+    }
+  }
+
+  // Called with a fresh inventory and the lock held. Repair existing keys
+  // before filling gaps. Roll back only our additions, never another tab's.
+  async commit(data, repairs, signal) {
+    const additions = this.files.filter(f => !f.cached);
+    const writes = [...repairs].filter(f => f.cached).concat(additions);
+    if (!writes.length) return true;
+    const added = [];
+    try {
+      for (const file of writes) {
+        await this.store.cache.put(file.url, new Response(data.get(file)));
+        if (!file.cached) added.push(file);
+        file.cached = true;
+        signal.throwIfAborted();
+      }
+      return true;
+    } catch {
+      await Promise.allSettled(added.map(f => this.store.cache.delete(f.url)));
+      signal.throwIfAborted();
+      return false;
+    } finally {
+      await this.store.changed(this);
+    }
   }
 
   // No source means install only. A new worker for each execution also resets
-  // compiler globals, VM memory, and the filesystem between programs.
+  // compiler globals, WASM memory, and the filesystem between programs.
   async start(source, format = 'run') {
     if (this.stage) return;
     const request = this.request = new AbortController();
@@ -230,16 +362,20 @@ class Compiler {
         reserved = true;
         signal.throwIfAborted();
       }
-      this.stage = 'Loading';
-      this.update();
-      const data = await this.load(signal);
+      const transfer = [];
+      // Another pane can still see a missing SDK file while we wait for the
+      // cache lock. Share the finished download until commit or memory fallback,
+      // and release our interest immediately if the load fails or is cancelled.
+      const data = await this.load(signal, transfer).finally(() => {
+        for (const file of this.files) file.release(this);
+      });
       signal.throwIfAborted();
       if (source === undefined) return;
       this.stage = 'Starting';
       this.update();
       // v1 ignored format and always ran the source. Also nest the payload so
       // a stale worker served at the new URL cannot read the source or files.
-      worker = new Worker(new URL('./worker.js?v=2', import.meta.url));
+      worker = new Worker(new URL('./worker.js?v=3', import.meta.url));
       const files = Object.fromEntries(this.files.map((file, i) => [file.name, data[i]]));
       return await new Promise((resolve, reject) => {
         signal.onabort = () => resolve();
@@ -254,7 +390,7 @@ class Compiler {
           this.update();
         };
         const job = { engine: this.engine, files, source, format };
-        worker.postMessage({ job }, this.memory ? [] : data);
+        worker.postMessage({ job }, this.memory ? [] : transfer);
       });
     } catch (error) {
       if (!signal.aborted) this.error = error.message || 'Download failed.';
