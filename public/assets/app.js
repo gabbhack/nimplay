@@ -6,6 +6,9 @@ import { formatDocument } from './format.js';
 import { highlight } from './highlight.js';
 import { initDiff, clearHighlights, renderDiff } from './diff.js';
 import { initRegression } from './regression.js';
+import { initNavigation } from './navigation.js';
+import { initCommands, embedded } from './commands.js';
+import { initOffline } from './offline.js';
 import { initProjects } from './projects.js';
 import { readLink, validateState, shareURL } from './share.js';
 import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js?v=8';
@@ -602,7 +605,7 @@ function applyState(link) {
   setFlags(cleanFlags);
   savedLayout = null;
   project.reset(link.files);
-  if (selectPackages(link.packages, link.locks)) notice('Open Packages to review missing or mismatched dependencies.');
+  if (selectPackages(link.packages ?? (embedded ? [] : null), link.locks)) notice('Open Packages to review missing or mismatched dependencies.');
   selected = link.selected;
   if (compilers.length) loadPanes(selected);
   applying = false;
@@ -648,10 +651,11 @@ async function navigate() {
   projects?.openedLink();
   applyState(link);
 }
+initOffline();
 await initPackages(() => { clearProblem(); revised(); });
 window.addEventListener('hashchange', navigate);
 await navigate();
-projects = initProjects({ getState, loadState, notice });
+if (!embedded) projects = initProjects({ getState, loadState, notice });
 
 try {
   compilers = await catalog(update);
@@ -661,6 +665,10 @@ try {
     group.disabled = !compilers.some(c => c.engine === group.dataset.engine);
   }
   loadPanes(selected);
+  const navigation = initNavigation({ editor, project, notice, compilers, view, current: () => panes[0].compiler });
+  initCommands({
+    navigation, view, copy, notice, format: () => formatDocument(editor, notice), share: () => shareURL(getState()),
+  });
   closeRegression = initRegression({
     compilers, copy, notice,
     snapshot: () => ({ ...snapshot(), flags: regressionFlags() }),

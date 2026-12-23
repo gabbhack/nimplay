@@ -232,6 +232,20 @@ class Compiler {
     return Object.assign(Object.create(this.installation), { stage: '', error: '', request: null });
   }
 
+  // The library browser reads verified source archives without executing the compiler.
+  async readFile(name, signal) {
+    const file = this.files.find(f => f.name === name);
+    if (!file) throw Error(`Missing library component: ${name}`);
+    const job = this.fork();
+    try {
+      const [data] = await job.load(signal, [], [file]);
+      return data;
+    } finally {
+      file.release(job);
+      this.update();
+    }
+  }
+
   filesFor(format) {
     return !format || format === 'run' || format === 'wat' ? this.files : this.files.filter(file => !file.folder);
   }
