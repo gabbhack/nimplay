@@ -1,12 +1,14 @@
-import { catalog, mb, sizeOf, cacheChanges, refreshCache } from './compilers.js?v=3';
+import { catalog, mb, sizeOf, cacheChanges, refreshCache } from './compilers.js?v=4';
+import { examples } from './examples.js';
+import { normalizeFlags } from './flags.js';
 import { highlight } from './highlight.js';
-import { editor, sourceLocation, runtimeLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js?v=3';
+import { editor, sourceLocation, runtimeLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js?v=4';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];
 const downloads = new Map();
 const run = $('#run');
-const dialog = $('dialog');
+const dialog = $('#compilers');
 const diff = $('#diff');
 const formatNames = { run: 'Run', c: 'C', cpp: 'C++', llvm: 'LLVM IR', nif: 'NIF', js: 'JS' };
 const limit = 6;
@@ -37,7 +39,45 @@ divider.onkeydown = e => {
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') split(+divider.ariaValueNow + (e.key === 'ArrowLeft' ? -2 : 2));
 };
 
-$('#share').onclick = () => share(panes.map(p => p.compiler.id), panes.map(p => p.format));
+const flagDialog = $('#flag-settings');
+const flagInput = $('#compiler-flags');
+let flags = '', cleanFlags = '';
+function setFlags(text) {
+  flags = text;
+  $('#flags').classList.toggle('active', !!flags);
+  $('#flags').title = flags || 'Compiler flags';
+}
+$('#flags').onclick = () => {
+  flagInput.value = flags;
+  $('#flag-error').textContent = '';
+  flagDialog.showModal();
+};
+$('#cancel-flags').onclick = () => flagDialog.close();
+flagInput.oninput = () => { $('#flag-error').textContent = ''; };
+for (const preset of document.querySelectorAll('#presets button')) {
+  preset.onclick = () => {
+    flagInput.value = preset.dataset.flags;
+    $('#flag-error').textContent = '';
+    flagInput.focus();
+  };
+}
+flagDialog.querySelector('form').onsubmit = event => {
+  event.preventDefault();
+  let text;
+  try { text = normalizeFlags(flagInput.value); } catch (error) {
+    $('#flag-error').textContent = error.message;
+    flagInput.focus();
+    return;
+  }
+  if (text !== flags) {
+    setFlags(text);
+    clearProblem();
+    revised();
+  }
+  flagDialog.close();
+};
+
+$('#share').onclick = () => share(panes.map(p => p.compiler.id), panes.map(p => p.format), flags);
 function refreshDownloads() {
   // Keep the last known inventory if storage becomes unavailable.
   refreshCache(compilers).then(update).catch(() => {});
@@ -93,6 +133,7 @@ function update() {
     const mixed = generating > 0 && generating < panes.length;
     const action = mixed ? 'Run & generate' : generating ? 'Generate' : 'Run';
     run.disabled = !panes.length;
+    $('#examples').disabled = !!running;
     run.title = `${running ? 'Stop' : action} (Ctrl / Cmd + Enter)`;
     run.querySelector('use').setAttribute('href', running ? '#stop' : '#play');
     run.querySelector('span').textContent = running ? 'Stop' :
@@ -145,7 +186,7 @@ function update() {
         c.installed ? removeLabel : c.error ? 'Retry' : c.complete ? 'Verify' : 'Download';
       progress(row.querySelector('progress'), c);
     }
-    $('footer').textContent = `${mb(total)} cached · Sizes before HTTP compression`;
+    $('#compilers footer').textContent = `${mb(total)} cached · Sizes before HTTP compression`;
   });
 }
 
@@ -187,12 +228,14 @@ function addPane(compiler, format = 'run') {
   }
   refreshFormats();
   picker.onchange = () => {
+    savedLayout = null;
     pane.format = picker.value;
     pane.result = null;
     clearProblem();
     update();
   };
   el.querySelector('.compiler').onchange = e => {
+    savedLayout = null;
     pane.compiler = compilers.find(c => c.id === e.target.value);
     refreshFormats();
     pane.result = null;
@@ -200,6 +243,7 @@ function addPane(compiler, format = 'run') {
     refreshChoices();
   };
   el.querySelector('.close').onclick = () => {
+    savedLayout = null;
     pane.compiler.request?.abort();
     clearHighlights(pane);
     panes.splice(panes.indexOf(pane), 1);
@@ -222,6 +266,7 @@ function addPane(compiler, format = 'run') {
   refreshChoices();
 }
 $('#compare').onclick = () => {
+  savedLayout = null;
   addPane(nextCompiler(), panes[0].format);
   $('#panes').lastChild.scrollIntoView({ block: 'nearest' });
 };
@@ -397,7 +442,7 @@ async function execute(pane, source, rev) {
   pane.result = null;
   clearProblem();
   const { compiler, format } = pane;
-  const result = await compiler.start(source, format);
+  const result = await compiler.start(source, format, flags);
   if (result) {
     if (rev === revision) {
       for (const issue of result.diagnostics) issue.location = sourceLocation(issue, result.stderr);
@@ -438,15 +483,18 @@ run.onclick = async () => {
   }
 };
 document.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !dialog.open && !e.repeat) {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('dialog[open]') && !e.repeat) {
     e.preventDefault();
     run.click();
   }
 });
 
-let currentUrl, position = 0, selected = [];
-function loadPanes() {
-  for (const { id, format } of selected) {
+let currentUrl, position = 0, selected = [], savedLayout;
+function loadPanes(layout) {
+  panes.forEach(clearHighlights);
+  panes.length = 0;
+  $('#panes').replaceChildren();
+  for (const { id, format } of layout) {
     if (!panes.some(p => p.compiler.id === id)) addPane(compilers.find(c => c.id === id), format);
   }
   if (!panes.length) {
@@ -455,14 +503,37 @@ function loadPanes() {
   }
 }
 
+// Only narrow the comparison for engine-specific examples. Restore the
+// original versions and formats unless the user has since changed the panes.
+$('#examples').onchange = ({ target }) => {
+  const option = target.selectedOptions[0];
+  const engine = option.parentElement.dataset.engine;
+  if (engine) {
+    savedLayout ??= panes.map(({ compiler, format }) => ({ id: compiler.id, engine: compiler.engine, format }));
+    const formats = option.dataset.formats?.split(' ');
+    const matching = savedLayout.filter(item => item.engine === engine).map(item =>
+      !formats || formats.includes(item.format) ? item : { ...item, format: 'run' });
+    loadPanes(matching.length ? matching : [compilers.find(c => c.engine === engine)]);
+  } else if (savedLayout) {
+    loadPanes(savedLayout);
+    savedLayout = null;
+  }
+  editor.setValue(examples[target.value]);
+  target.value = '';
+  editor.focus();
+};
+
 function navigate() {
   // A cancelled Back/Forward returns to the current entry. Do not reload it
   // (or ask again) and, in particular, do not overwrite the destination URL.
   if (location.href === currentUrl) return;
   const next = history.state?.nimplayPosition ?? (currentUrl ? position + 1 : 0);
   const link = readLink();
-  if (!link || (!editor.isClean() && editor.getValue() !== link.source &&
-      !confirm('Discard unsaved changes and open the shared code?'))) {
+  const wouldDiscard = link && (
+    (!editor.isClean() && editor.getValue() !== link.source) ||
+    (flags !== cleanFlags && flags !== link.flags)
+  );
+  if (!link || (wouldDiscard && !confirm('Discard unsaved changes and open the shared code?'))) {
     if (currentUrl && position !== next) {
       history.go(position - next);
     } else {
@@ -476,14 +547,15 @@ function navigate() {
   position = next;
   history.replaceState({ ...history.state, nimplayPosition: position }, '');
   stop();
-  panes.forEach(clearHighlights);
-  panes.length = 0;
-  $('#panes').replaceChildren();
+  flagDialog.close();
+  cleanFlags = link.flags;
+  setFlags(cleanFlags);
+  savedLayout = null;
   editor.setValue(link.source);
   editor.clearHistory();
   editor.markClean();
   selected = link.selected;
-  if (compilers.length) loadPanes();
+  if (compilers.length) loadPanes(selected);
   view('editor');
 }
 window.addEventListener('hashchange', navigate);
@@ -492,7 +564,10 @@ navigate();
 try {
   compilers = await catalog(update);
   for (const c of compilers) installRow(c);
-  loadPanes();
+  for (const group of document.querySelectorAll('#examples [data-engine]')) {
+    group.disabled = !compilers.some(c => c.engine === group.dataset.engine);
+  }
+  loadPanes(selected);
 } catch (error) {
   $('#panes').textContent = $('#inventory').textContent = error.message;
   view('results');

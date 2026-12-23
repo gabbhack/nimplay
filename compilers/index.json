@@ -19,12 +19,12 @@
         "sha256": "9272e4f50d2cefaff1af39d2daa3c91b9d1ab893cdc3651cc2077dd1ccb3dbe6"
       },
       "nim.wasm": {
-        "size": 6471437,
-        "sha256": "6f9d69c34edf04ee5796a5c75b6a43d612d406a093d551e7eab9e8cfd79aed62"
+        "size": 6476948,
+        "sha256": "1b364767a5f97cf2251b05c0c91a95e278bfdcbe344f3a0518aa80a173222c46"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -69,12 +69,12 @@
         "sha256": "b1d8758e4a49101032cb0e308325b8cafc4e49f9e46a980115869fc46ba33abb"
       },
       "nim.wasm": {
-        "size": 6398422,
-        "sha256": "3f4d0a7150d92e9aa3071e241aa3c827b890e384ea2015d25517ca0b19a14788"
+        "size": 6404160,
+        "sha256": "28783f173e4071565ababd0dda7f4be5e3c3d90aa60dc96be903f9baf3ce24aa"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -119,12 +119,12 @@
         "sha256": "970d840f9b233fbdaa599e784c9ac19929b0c55a956c9c200d924d17e15838bf"
       },
       "nim.wasm": {
-        "size": 6373037,
-        "sha256": "d11924de9fc0d8b6a3f27169381bf199e168dc009f7517fc49c0b093db98fe3a"
+        "size": 6378765,
+        "sha256": "033ec1542f67bca2cf608eb566337319e1816815e6f789b430abf60550dd65dd"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -168,12 +168,12 @@
         "sha256": "199cd73d19038f84682a59d357d2a4686d212bbbaf97c83558be9f0589832584"
       },
       "nim.wasm": {
-        "size": 5180075,
-        "sha256": "7b53c99e83f4d53b2011263d724e5d13ad4331779c7845287d85e15cdf2204b0"
+        "size": 5184730,
+        "sha256": "7dec13375de9e23ba4c83e63f525a56fad602f61973c014d988e8099e0d3c8b1"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -217,12 +217,12 @@
         "sha256": "518d79562b66acb1a0c86e057c392e052b858895ba3612b566c4d5b8885ff114"
       },
       "nim.wasm": {
-        "size": 5156903,
-        "sha256": "74c12b4de263a82e2418ec6be9248dc2be5a9b30f2f9f7e001331c564f50ea23"
+        "size": 5161622,
+        "sha256": "e3f3c1c1272f328b52c715d6f8bb4f4d4782e439fe41ee15d686e573870268ff"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -266,12 +266,12 @@
         "sha256": "def269caae8256825686bb319b2b9b2953defdea7669c7e076f9989ad0c7cf69"
       },
       "nim.wasm": {
-        "size": 5007770,
-        "sha256": "ff4ccefd2ddbcc7cca1d5b417142a5d88713c147c54ed905e45f81f831072b8e"
+        "size": 5012384,
+        "sha256": "dc9d70735c9a48078c0f711fbe7f17df1b055a9b2b184cb62ea720199aba6a30"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -315,12 +315,12 @@
         "sha256": "60ccf4d0535172dfd89da8773cb165f4405b5353517d779c34c9dd0c441c7af8"
       },
       "nim.wasm": {
-        "size": 5028823,
-        "sha256": "09c82756d79344a1f7e2ee13c91a2f991897e2d656c8a9f82685c6b2b61dc477"
+        "size": 5033437,
+        "sha256": "6a7e8472bc67f00563fce4a2558c54bba7d518966b8b991b78ae8f1bd06bf6c9"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -364,12 +364,12 @@
         "sha256": "27358dffca6b623541d8ab1598856e9098424b911916a626e682786774436fb3"
       },
       "nim.wasm": {
-        "size": 5001296,
-        "sha256": "70f7216b6d13e6bceded8e5551d28aacca162b23e779767387ea9d6e72430f70"
+        "size": 5005912,
+        "sha256": "4c329115c8ae6834cc06108f9212fcd7a3fbe1a5a244ce0ac0d71296b9eb2f5b"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -413,12 +413,12 @@
         "sha256": "4eb4481dda2ae0304b27607c52ed904a77bb78be82ca047d554113383c490dce"
       },
       "nim.wasm": {
-        "size": 4892965,
-        "sha256": "9ab4b5858a9c24f6dbacdd0ddaedb7883dd703f1c4c849870956fbf703e9b2fa"
+        "size": 4897404,
+        "sha256": "651fe1bc0dc186b4f5e21866afbc6b10116644afd294719877fd7dc50a41e35b"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -462,12 +462,12 @@
         "sha256": "3e2ea4c7a3ac270fb89add12130814b2e9efdda52d16083e5f4a7f457e246edf"
       },
       "nim.wasm": {
-        "size": 4871462,
-        "sha256": "f401cc9dde3e84cece9d00611cc7d22f9b696d4d4ce820733e1faad5c457389d"
+        "size": 4875903,
+        "sha256": "756317b9f27b6f218cc2c3a769ae664a6b35fdc014fc9820436659a2eedc19c2"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -511,12 +511,12 @@
         "sha256": "68c495d21ef559c1b5bf6c37f740bde66cddcbb9625b570e50b49ca3b0970d0f"
       },
       "nim.wasm": {
-        "size": 4852032,
-        "sha256": "4047ed4d7ec9776b38e3f6bfaba5bb0aaa21d238d059b3eb3e4da4b2beb4e2c4"
+        "size": 4856466,
+        "sha256": "b71a1b92478221062e56db64dcb7b5f81d9b31b669ffea80a04ca18922099813"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -560,12 +560,12 @@
         "sha256": "7870f53b298f7626411808002a8c4c291d23e28896fa26805b989fc442782825"
       },
       "nim.wasm": {
-        "size": 4804067,
-        "sha256": "2bc960199737702ac54746fb252d3fc082229d947cb88e58f91e29bcde54480d"
+        "size": 4808506,
+        "sha256": "53d47f2b69699bd7b1ee115df5ddb7a5b227338f8617f21d7c0dc752c1ea232a"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -609,12 +609,12 @@
         "sha256": "04a96c718a69c6760d3ef962f27ff6d2fa77333f1d1fb6e513fe861f64819924"
       },
       "nim.wasm": {
-        "size": 4629037,
-        "sha256": "84808e8b7555116cb5c1a3047ae2e91b2c7c2a1179496c9357720c62192a1e17"
+        "size": 4633276,
+        "sha256": "b064ad64a71b7172e19feca6e6cb284baba617b9fa89c1cbd86bfe0cd487e713"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -658,12 +658,12 @@
         "sha256": "c7b51507739e6dbc7da0a9a64f540cff02937242e9ddbdb601764a5b58d198c5"
       },
       "nim.wasm": {
-        "size": 4629122,
-        "sha256": "28af1285cb1ddf258f81d093f4202d81c59a9603d601ec88785d1fd95fe1e875"
+        "size": 4633326,
+        "sha256": "07e3811d7406f07cc261f26d9a2d7ad370b34a999d9f2aff4ae3c02a8640664e"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -707,12 +707,12 @@
         "sha256": "dcb78a4b1ec1c2ea8ef674b4cf945e52f7a2d45e4581a36810a010d8f236ad9b"
       },
       "nim.wasm": {
-        "size": 4625482,
-        "sha256": "605cfeba8d2c4ec9d5b3271c8c9b775d24ddfaa41c2e564cb30613648a4b9e41"
+        "size": 4629717,
+        "sha256": "7b3f2c114afc94d06450c2bee802e964b4294d351b6eff21e80bfcf951ae1a0e"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -756,12 +756,12 @@
         "sha256": "d18ec9c0d14955e3bd2bda04a8aa9eb5fc569815eefa2e69854574e388246ad3"
       },
       "nim.wasm": {
-        "size": 4624318,
-        "sha256": "0e75011f64e2301420846cc715990feefaca5112fde773281ecfc80ade9090ec"
+        "size": 4628559,
+        "sha256": "d629b6d5b5db7711ddd1cfcda269c1b996b49fd202570238e77f53419c1a1d54"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -805,12 +805,12 @@
         "sha256": "9020ae196c5a3db080b0ea2a4f0145c4ec812409b7480e6fa8a5e55d72c1f2fb"
       },
       "nim.wasm": {
-        "size": 4608417,
-        "sha256": "cd2bbdf95bd83b12603c6d5eb35222206aec7bb216031a789d121476c53cc9f4"
+        "size": 4612723,
+        "sha256": "6d19ae51138f0678f7bd74fe1e7b9cddea25057f7e0579e82e167174818be550"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -854,12 +854,12 @@
         "sha256": "709eba7135b84feb190851ad3dffc1c03a00c5ac0473f05b4b74b2578d62bd49"
       },
       "nim.wasm": {
-        "size": 4607587,
-        "sha256": "c0cb9f2372537e7b488bdc15f83913898c437540460a9f5a4da43e3606c11815"
+        "size": 4611827,
+        "sha256": "cc3f831cd8811dddd677e53831a38b7c024df920f34ab99ef75595a9c0ca182f"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -903,12 +903,12 @@
         "sha256": "b815ffa294349482a225dddf74c17a99d23b6bca71f44093a70113d80db791df"
       },
       "nim.wasm": {
-        "size": 4590325,
-        "sha256": "4d07d4406ae3021b056690e8f281d6eba8e775475a0d42a8e7728d5476e5bbf9"
+        "size": 4594586,
+        "sha256": "bff1ab70643bac223b3e0283e62819ffd2a856f4c4475aceb81ed1a539fd6ed5"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -952,12 +952,12 @@
         "sha256": "ce8cc7fa6cdb0b275ae5033a3f6a5127b4701e57b5f8cece55472226f8a85fb1"
       },
       "nim.wasm": {
-        "size": 4570898,
-        "sha256": "1c651a8c6a69d34bafd41d9ed0c65bfb6aa47454ead0817379dc67290b78408e"
+        "size": 4575182,
+        "sha256": "d30e72b49cdeed08f269bdec46cb2534e8d41ec085d4c47623260689ae8954f1"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1001,12 +1001,12 @@
         "sha256": "8c29b18f8457a8ab2249ba9f94d171d4208f38713ed9202ee20a2bb3f9637d64"
       },
       "nim.wasm": {
-        "size": 4569283,
-        "sha256": "bad593131a61adf6b887a10b777d5c88c51e085f0331aeacd5430bcfa1615460"
+        "size": 4573581,
+        "sha256": "2c2bf8b725ec3ae29b67f94d24ed0a7a5a32eec3a3b77063f718dbfa70e20da1"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1050,12 +1050,12 @@
         "sha256": "99712846d650c20f963c1246972313a4dcdc5bb9d3d586ce824382d5e415bdce"
       },
       "nim.wasm": {
-        "size": 3781424,
-        "sha256": "38a97bf689cbd2d1a87b644e202ffafea4d9aa0fa032aa264e33f98fcc82e446"
+        "size": 3785911,
+        "sha256": "e8c4d5dd1dc7cca44f4dc9789be840242b55fe8f8ed589eadefa976efcb8c704"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1099,12 +1099,12 @@
         "sha256": "0f83c1a54fb8e8ad174ccfe1320aabefef02d6eeba3839c892bfb5e9bc5488fc"
       },
       "nim.wasm": {
-        "size": 3767468,
-        "sha256": "f6417fe7e50a86e645841c312e3b051e83d2b5aa0b610ecdc3c6c124a37378c1"
+        "size": 3771955,
+        "sha256": "1a1eb70558df9ad48813f614dabc18d3e960f24fa23dd9ddc7242aa3803cfb1e"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1148,12 +1148,12 @@
         "sha256": "f7c3673484df15376a09840a2f96c7db5ddc39a58d1974268bdfacb069d136ae"
       },
       "nim.wasm": {
-        "size": 3763449,
-        "sha256": "14b0589a7e61cfcb3db2535ebbdf227e0fb6095d698741d8eff42a05f0e855b3"
+        "size": 3767936,
+        "sha256": "2d0e8e2250888aaf9ba153155acc8772415e8b5e01b787a155c6f8543b71ec50"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1197,12 +1197,12 @@
         "sha256": "8eeed425013f97209e244526f4e72b27194c40afa497f925724f8b7075810238"
       },
       "nim.wasm": {
-        "size": 3747921,
-        "sha256": "d32a5236980a1baa67e83069378a2f1ca927b6e4e9d8a7122b56dc25b4924c0a"
+        "size": 3752408,
+        "sha256": "94906057bca528bd50151786d414139db002d0cfb41755cac20fb4ecd9de4097"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1246,12 +1246,12 @@
         "sha256": "d631277da9fd1c2aeda77b1d7d3ed5179b9353bfd2f84f62954adb168008042f"
       },
       "nim.wasm": {
-        "size": 3713202,
-        "sha256": "4c7407447101fd0daa6c1855c342f777a104214bca09943fbdc9b61fd593a3d9"
+        "size": 3717689,
+        "sha256": "53674b0396f4d7535e7f3e36ffcd201b0b71adf5ff0d6f4977af5537ab0d45b6"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1295,12 +1295,12 @@
         "sha256": "3b446165499cfe90a0c799f44c9a21e78f29e5fec2141abb94401483d301afb6"
       },
       "nim.wasm": {
-        "size": 2835335,
-        "sha256": "2db1d51613a0aba665bde6be3e0c85ecd454705a04e6fb85f839c3cdfc05083f"
+        "size": 2836297,
+        "sha256": "8ebdc4d6ed27c6e89480c6be91050eb7d486065ece73fe9f9dd39f8dff4f5857"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1344,12 +1344,12 @@
         "sha256": "96a6ef38c7a239f592310fe1e0cc25768e8a8b47da465866d581e509a31cb920"
       },
       "nim.wasm": {
-        "size": 2822484,
-        "sha256": "505271ebe433320408bf013c7809b339e6e0e941e83de8b5a92e75fd81e719dc"
+        "size": 2823448,
+        "sha256": "ab224d2519106bd1f7a69492b920b527380a75e750e5b2ef9b6ddcd8dd9ce5aa"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1393,12 +1393,12 @@
         "sha256": "66f26685827cdeeed234bba1c833f21da049100dc586bd737e7c90c1883c2b8f"
       },
       "nim.wasm": {
-        "size": 2813157,
-        "sha256": "915a0fea7b28a855871b1891c17b0e19ba2f7561e951f07a900e4b9fb9051c40"
+        "size": 2814119,
+        "sha256": "dc063b4d4e9123ed17513a993f8d2edaad6b505f53660620a0cae4a7afe97831"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1442,12 +1442,12 @@
         "sha256": "b6ed41c8372fb9395f602b4dbb2b88c1b51a197b51113a93132838672e51e9f4"
       },
       "nim.wasm": {
-        "size": 2723792,
-        "sha256": "898b3677ccf3ee578e89626c426e2adf4b6202243f70b117f6157a6a31b0539f"
+        "size": 2724758,
+        "sha256": "cc86fd7c5945b8dec5365798103cc90198f75d3a7c725149861ec9fb865d1115"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1491,12 +1491,12 @@
         "sha256": "78573370ac4a9716d1a1ab9064ab02160147b1d5c30fd6bd1fe9619ee0f641ba"
       },
       "nim.wasm": {
-        "size": 2730547,
-        "sha256": "295f5b0784f097a154d8bda43c07ac7063a483eff9d8de5db302835c884a818f"
+        "size": 2731513,
+        "sha256": "79cad5753974956570bf53b5ac2b6d657adb9deedd65ae08255cfb70f17b34da"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1540,12 +1540,12 @@
         "sha256": "7e0a82c979ed1b14f642505c0614c7ef3d8f21eeda87e51ddbfc877259426971"
       },
       "nim.wasm": {
-        "size": 2727292,
-        "sha256": "7fe125b5467819d0bfb71be575b00b9c3463b0fec00163fbe526ed1636bfcf60"
+        "size": 2728256,
+        "sha256": "7c21f6f6e0023e2889e604fd152436836eaf334f9323de1c61f9a067ad603490"
       },
       "wasi.js": {
-        "size": 52780,
-        "sha256": "5e8498fe4b7772a190fb5e50de32e407b705310710976fea1ff8c2c05a9a4ff8",
+        "size": 52999,
+        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1592,7 +1592,7 @@
       },
       "webparse.wasm": {
         "size": 623598,
-        "sha256": "35205e364509ea506e370cb0bfbe33e2218b117732bfe8431d9b969e67e4af4a"
+        "sha256": "e381ce0d0f088a5f7fbd03c90129912879ef53bfab9418c552eabd7f278c8b61"
       },
       "nimsem.js": {
         "size": 72047,
@@ -1600,7 +1600,7 @@
       },
       "nimsem.wasm": {
         "size": 2866686,
-        "sha256": "2d7f439252110197ca09527178019178c075ad5cee6bb6f2675a76b29be65723"
+        "sha256": "fc1e06260a6c15a6b3b24e5c1f74c14b14e40225828c6a932b38580e82a8bdf0"
       },
       "shoggoth.js": {
         "size": 71427,
@@ -1608,7 +1608,7 @@
       },
       "shoggoth.wasm": {
         "size": 2201488,
-        "sha256": "915be8c8251fc92382b3a29dab58659867968935b4a9248ba18856c59d0bb78f"
+        "sha256": "33185f3f836138d85f6d1e5b6132b7b2e079f0778320974fc76b818b925f62f7"
       },
       "jorogumo.js": {
         "size": 64784,
@@ -1616,7 +1616,7 @@
       },
       "jorogumo.wasm": {
         "size": 602308,
-        "sha256": "e635cc05d7aefea389f92e18a9f34753f8c815e7369601b44b2b0fd1276d52e3"
+        "sha256": "9dc0afe1b0c5b3f5ead8309fa29c4a415c1cf4b43bc63e69c6b8db8a2b1e3d5d"
       },
       "lengc.js": {
         "size": 64329,
@@ -1624,7 +1624,7 @@
       },
       "lengc.wasm": {
         "size": 701281,
-        "sha256": "548904fbffe2005d470b7d83a7440518c910b9da8ec31df23f65b890264234e9"
+        "sha256": "fe9ccf7d249395c3684e93d722e7314ec90f13cc9a26034f2abe2e1198ed3731"
       }
     }
   }
