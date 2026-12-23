@@ -241,12 +241,12 @@ export function runtimeLocation(stderr) {
     if (location) return { location, message, text: assertion[1], index: stderr.indexOf(assertion[1], exception) };
   }
   let frame;
-  // Match a whole absolute path, even after an unterminated stderr write.
-  // In particular, /packages/foo/tmp/x.nim is not the project's /tmp/x.nim.
-  const frames = /(\/[\w.+/-]+\.nim)\((\d+)\)(?= +\S)/g;
+  // An unterminated stderr write may itself contain slashes. Start at a
+  // compiler mount and consume the whole frame, including /tmp/ inside a package.
+  const frames = /\/(tmp|packages|nim\/lib)\/([\w.+/-]+\.nim)\((\d+)\)(?= +\S)/g;
   for (const match of stderr.slice(0, exception).matchAll(frames)) {
-    if (!match[1].startsWith('/tmp/')) continue;
-    const location = position(match[1].slice(5), +match[2], 1);
+    if (match[1] !== 'tmp') continue;
+    const location = position(match[2], +match[3], 1);
     if (location) frame = { location, message, text: match[0], index: match.index };
   }
   return frame;
