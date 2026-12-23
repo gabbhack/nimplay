@@ -29,6 +29,12 @@ def licenses(folder):
             dest.write_bytes(src.extractfile(f'wasi-libc-{LIBC}/{name}').read())
 
 
+def build_wabt(folder):
+    folder.mkdir(exist_ok=True)
+    shutil.copy(MODULES / 'wabt/index.js', folder / 'wabt.js')
+    shutil.copy(MODULES / 'wabt/LICENSE', folder / 'LICENSE-wabt')
+
+
 def build(folder):
     if not CLANG.exists():
         raise SystemExit('Run npm ci before building the Nim catalog.')

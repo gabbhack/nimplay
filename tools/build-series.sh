@@ -21,6 +21,9 @@ while read -r sha archive; do
   echo "$sha  $work/$archive" | sha256sum --check
   tar -xJf "$work/$archive" -C "$work"
   PATH="$work/nim-$version/bin:$PATH" python3 tools/build.py "$target" "${@:2}"
+  if [[ $series == 2.4 && $version == 2.4.4 ]]; then
+    PATH="$work/nim-$version/bin:$PATH" python3 tools/formatter.py
+  fi
   built=true
 done < tools/nim.sha256
 if [[ $built != true ]]; then echo "No releases for $series" >&2; exit 1; fi

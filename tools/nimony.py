@@ -76,4 +76,4 @@ def build(compile_wasm, describe):
         name = Path(tool).name
         compile_wasm(SOURCE / 'src' / (tool + '.nim'), folder / (name + '.js'))
         files.extend([name + '.js', name + '.wasm'])
-    describe(folder, 'Nimony', version, files, ['c', 'cpp', 'llvm', 'nif', 'js'])
+    describe(folder, 'Nimony', version, files, ['c', 'cpp', 'llvm', 'nif', 'js', 'check'])

@@ -177,6 +177,37 @@ not its precompiled standard library. Its NIF output precedes optimization.
 Optimizing can take longer to compile. The playground does not forward arbitrary
 options or pragmas to Clang or the linker.
 
+## Inspecting a program
+
+- **Check** stops after semantic analysis in Nim and Nimony. It runs no
+  user executable. In Nim, it defines `nimcheck`. It cannot catch link errors.
+- **AST** parses `main.nim` without resolving imports or evaluating macros.
+  **Typed AST** shows the main module after semantic analysis, including
+  resolved symbols and types.
+- For **Expand Macro** or **Expand ARC**, enter the unqualified name as
+  declared, for example `twice` or `showCopy`. Call it in the source.
+  Nim reports macro expansions or the procedure after ARC lowering, including
+  inserted copies and destruction. These views use the selected Nim version
+  and flags. Compiler diagnostics and compile-time output stay separate.
+- **Shift+Alt+F** formats the active file with nimpretty 2.4.4 (two spaces,
+  80 columns). Undo with Ctrl/Cmd+Z. The formatter requires HTTPS or localhost.
+  Its files can be reused offline after the first successful load.
+
+### WASM and input
+
+**Run** and **WAT** show the executable size and compilation time, excluding
+downloads. Select the size to inspect imports and exports. **Download WASM**
+saves the exact linked module. **WAT** uses the bundled WebAssembly Binary
+Toolkit to disassemble it without execution. Nim uses WASI for both modes.
+Nimony modules require the host imports shown in the inspector.
+
+**Input** supplies stdin for Nim. In **Test cases**, enter up to 16 inputs and
+their expected outputs (16,384 characters per field). One compilation serves all
+cases. Each starts in a fresh instance. A pass requires exit code zero and
+matching stdout, ignoring CRLF differences and one final newline. Run time covers
+all cases together. Nimony has no stdin support. Input and expectations travel
+with the Share link.
+
 ## Generated code
 
 | Compiler | Output formats besides Run |
@@ -185,7 +216,7 @@ options or pragmas to Clang or the linker.
 | Nim 2.4 | C, C++, NIF, JS |
 | Nimony | C, C++, LLVM IR, NIF, JS |
 
-All generated formats use syntax highlighting, including in **Diff**. To compare
+Generated code uses syntax highlighting, including in **Diff**. To compare
 two C outputs, select **C** in both panes, choose **Generate all**, then **Diff**.
 **Copy** copies just the generated text, without diagnostics or diff markers.
 The file size limit is 2 MiB per pane. Generation still evaluates compile-time
@@ -211,19 +242,20 @@ code such as Nim `static` blocks, but never runs the generated program.
 
 Use an official [Nim Linux x64 distribution](https://nim-lang.org/install_unix.html)
 with compiler sources, Python 3, `curl` and [Emscripten 4.0.22](https://emscripten.org/docs/getting_started/downloads.html)
-(`emcc` on PATH). The Nim catalog build uses Node 22+ and npm for the pinned
-Clang/LLD binaries, WASI shim and bundler. Building Nimony alone needs `tar`,
-a native C compiler and Nim 2.4.4, but not npm.
+(`emcc` on PATH). The catalog build uses Node 22+ and npm for the pinned
+Clang/LLD binaries, WASI shim, WABT and bundler. Building Nimony also needs
+`tar`, a native C compiler and Nim 2.4.4.
 
 ```sh
 npm ci
 python3 tools/build.py nim      # or: nimble wasm
 python3 tools/build.py nimony   # or: nimble nimony
+python3 tools/formatter.py      # full Nim 2.4.4 distribution
 python3 -m http.server 8000 --bind 127.0.0.1 --directory public
 ```
 
 Open <http://127.0.0.1:8000/>. Either compiler can be built independently.
-Rebuild old Nim compiler packages for project and package import paths.
+Rebuild old Nim compiler packages to enable compiler inspection.
 Switch the `nim` on PATH and repeat the Nim build to add a version. Each
 build writes `public/compilers/<id>/package.json` and updates the catalog. To
 regenerate the catalog after merging or removing packages, run
@@ -244,7 +276,7 @@ are ignored. The compiler download is not part of the initial page load.
 - **Nim** in Run mode executes WebAssembly, not NimScript. `src/webnim.nim` uses the
   selected compiler's C backend and standard library in a worker. Clang compiles
   the generated C files, then `wasm-ld` links a WASI executable. `src/wasi.js`
-  instantiates it separately from the compiler, with empty stdin, separate
+  instantiates it separately from the compiler, with the supplied stdin, separate
   stdout and stderr, no environment variables and no filesystem access. Compile-time
   evaluation (macros and `static`) still works; its messages and diagnostics
   are not program stdout. The editor uses the compiler's UTF-8 byte columns.

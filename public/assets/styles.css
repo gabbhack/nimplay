@@ -254,8 +254,17 @@ footer, .package-note { color: var(--dim); padding: 10px 18px; border-top: 1px s
 }
 .pane-flags.active { color: var(--accent); }
 @container (max-width: 615px) {
+  #panes { grid-auto-rows: minmax(220px, 1fr); }
   .state { order: 2; flex: 1 1 40%; margin: 0 6px; }
   .pane-tools .pane-flags { order: 1; }
   .pane-tools .duplicate { order: 3; }
   .pane-tools::after { content: ''; order: 0; flex-basis: 100%; }
+}
+.pane-tools .format { width: 124px; }
+.target-field { display: flex; align-items: center; gap: 8px; padding: 2px 14px 6px; font-size: 13px; color: var(--dim); }
+.target { background: var(--canvas); border: 1px solid var(--line); color: var(--text); padding: 5px 8px; font: 13px var(--mono); min-width: 0; }
+@container (max-width: 395px) {
+  .pane-tools .format { width: 84px; }
+  .pane-tools .compiler { width: 103px; }
+  .pane-tools button { min-width: 33px; }
 }
