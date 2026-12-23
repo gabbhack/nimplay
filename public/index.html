@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="assets/styles.css?v=7">
   <script src="codemirror/lib/codemirror.js"></script>
   <script src="codemirror/mode/nim/nim.js"></script>
-  <script type="module" src="assets/app.js?v=7"></script>
+  <script type="module" src="assets/app.js?v=8"></script>
 </head>
 <body data-view="editor">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -122,7 +122,7 @@
       <div id="package-transfer" hidden><span role="status"></span><button>Cancel</button></div>
     </div>
     <div id="package-list"></div>
-    <div class="package-note"><strong>Nim only.</strong> Downloads include named dependencies from the default branches on GitHub. Only install packages you trust.</div>
+    <div class="package-note"><strong>Nim only.</strong> Downloads include named dependencies. Packages without a selected version use the default branch on GitHub. Only install packages you trust.</div>
   </dialog>
   <template id="package-row">
     <div class="entry">

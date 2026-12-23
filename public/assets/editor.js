@@ -36,6 +36,22 @@ function encode(value) {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_');
 }
 
+const packageRef = /^(?:[vV]?\d+(?:\.\d+)*(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?|[a-f0-9]{40})$/;
+function readPackages(params) {
+  if (!params.has('p')) return params.has('b') ? new Map() : null;
+  const specs = params.get('p').split(',', 33);
+  if (specs.length > 32 || params.getAll('p').length !== 1) throw Error();
+  const packages = new Map();
+  for (const spec of specs) {
+    const [name, ref, extra] = spec.split('@', 3);
+    if (!/^\w[\w.-]{0,127}$/.test(name) || extra !== undefined) throw Error();
+    if (ref !== undefined && (ref.length > 128 || !packageRef.test(ref))) throw Error();
+    if (packages.has(name) && packages.get(name) !== ref) throw Error();
+    packages.set(name, ref);
+  }
+  return packages;
+}
+
 export function readLink() {
   try {
     if (location.hash.length > linkLimit) throw Error();
@@ -51,8 +67,7 @@ export function readLink() {
       if (typeof flags !== 'string' || typeof inherit !== 'boolean') throw Error();
       return { id, format: formats[i] || 'run', flags: normalizeFlags(flags), inherit };
     });
-    const packages = params.has('p') ? params.get('p').split(',') : params.has('b') ? [] : null;
-    if (packages && (packages.length > 32 || packages.some(name => !/^\w[\w.-]{0,127}$/.test(name)))) throw Error();
+    const packages = readPackages(params);
     let flags;
     try { flags = normalizeFlags(params.get('flags') || ''); } catch (error) {
       notice(error.message);
