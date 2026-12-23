@@ -7,10 +7,10 @@
   <title>Nim Playground</title>
   <link rel="icon" href="assets/logo_bw.png">
   <link rel="stylesheet" href="codemirror/lib/codemirror.css">
-  <link rel="stylesheet" href="assets/styles.css?v=5">
+  <link rel="stylesheet" href="assets/styles.css?v=6">
   <script src="codemirror/lib/codemirror.js"></script>
   <script src="codemirror/mode/nim/nim.js"></script>
-  <script type="module" src="assets/app.js?v=5"></script>
+  <script type="module" src="assets/app.js?v=6"></script>
 </head>
 <body data-view="editor">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -42,13 +42,30 @@
         <label class="picker">Examples<svg><use href="#down"/></svg>
           <select id="examples" aria-label="Load an example">
             <option value="" disabled selected>Examples</option>
-            <option value="squares">Sum of squares</option>
-            <option value="version">Compiler version</option>
-            <option value="bigints">Big integers (Nim package)</option>
-            <option value="typo">Fix a typo</option>
+            <optgroup label="Nim &amp; Nimony">
+              <option value="squares">Sum of squares</option>
+              <option value="mandelbrot">ASCII Mandelbrot set</option>
+              <option value="automaton">Cellular automaton</option>
+              <option value="distance">Edit distance</option>
+              <option value="flags">Compiler flags</option>
+              <option value="version">Compiler version</option>
+              <option value="typo">Fix a typo</option>
+            </optgroup>
+            <optgroup label="Nimony only" data-engine="Nimony" disabled>
+              <option value="expressions">Sum types &amp; pattern matching</option>
+              <option value="errors">Catching ErrorCode values</option>
+              <option value="overflow">Detecting signed overflow</option>
+              <option value="itinerary">Nullable references</option>
+            </optgroup>
+            <optgroup label="Nim only" data-engine="Nim" disabled>
+              <option value="bigints">Big integers (Nim package)</option>
+              <option value="json">Planets from JSON</option>
+              <option value="wasm" data-formats="run c cpp nif">Sorting with WASI libc</option>
+            </optgroup>
             <option value="blank">Empty file</option>
           </select>
         </label>
+        <button id="flags" aria-haspopup="dialog">Flags</button>
         <button id="packages" aria-haspopup="dialog" disabled>Packages<span hidden></span></button>
         <div class="spacer"></div>
         <button id="smaller" title="Decrease font size" aria-label="Decrease font size">A−</button>
@@ -111,6 +128,33 @@
       <div><strong></strong><span></span><a target="_blank" rel="noopener noreferrer"></a></div><button></button>
     </div>
   </template>
+  <dialog id="flag-settings" aria-labelledby="flag-title">
+    <form>
+      <div class="toolbar"><h2 id="flag-title">Compiler flags</h2></div>
+      <div class="flag-options">
+        <label for="compiler-flags">Apply to all panes</label>
+        <input id="compiler-flags" placeholder="-d:release -d:rule=90" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="flag-error flag-help" autofocus>
+        <div id="flag-error" role="alert"></div>
+        <div id="presets" role="group" aria-label="Replace with a preset">
+          <button type="button" data-flags="">Default</button>
+          <button type="button" data-flags="-d:release">Release</button>
+          <button type="button" data-flags="--opt:size">Size</button>
+          <button type="button" data-flags="-d:danger">Danger</button>
+        </div>
+        <div id="flag-help">
+          <p>Separate flags with spaces. Later options override earlier ones.</p>
+          <div class="flag-syntax">
+            <code>--opt:none|speed|size</code>
+            <code>-d:name</code> <code>-d:name=value</code> <code>--define:name</code>
+            <code>--checks:on|off</code> <code>--boundChecks:on|off</code>
+          </div>
+          <p><strong>Release</strong> optimizes for speed. <strong>Danger</strong> also disables runtime checks.</p>
+          <p>In Run mode, <strong>Nim</strong> uses Clang <code>-O3</code> for speed and <code>-Os</code> for size. <strong>Nimony</strong> uses the same optimization pass for both.</p>
+        </div>
+      </div>
+      <div class="flag-actions"><button type="button" id="cancel-flags">Cancel</button><button id="apply-flags">Apply</button></div>
+    </form>
+  </dialog>
   <template id="pane">
     <article>
       <div class="pane-tools">

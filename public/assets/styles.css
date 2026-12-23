@@ -70,6 +70,9 @@ strong { font-weight: 550; }
 .toolbar button, .picker { color: #c4c9d1; }
 .picker { position: relative; gap: 3px; color: var(--dim); }
 .picker select { position: absolute; inset: 0; width: 100%; opacity: 0; }
+#source { container-type: inline-size; }
+#flags.active { color: var(--accent); }
+#flags.active::after { content: ''; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
 #editor { min-height: 0; flex: 1; font-size: 15px; }
 #editor .CodeMirror { height: 100%; background: var(--canvas); color: #e3e5e9; font: inherit; font-family: var(--mono); line-height: 1.65; }
 #editor .CodeMirror-gutters, .CodeMirror-scrollbar-filler, .CodeMirror-gutter-filler { background: var(--canvas); border: none; }
@@ -126,6 +129,21 @@ dialog { width: min(460px, 94vw); max-height: 82dvh; padding: 0; color: inherit;
 dialog[open] { display: flex; flex-direction: column; }
 dialog::backdrop { background: #0008; }
 h2 { font-size: 15px; font-weight: 550; margin: 0; }
+#flag-settings form { display: flex; flex-direction: column; min-height: 0; }
+.flag-options { overflow: auto; padding: 16px 18px; font-size: 13px; }
+#compiler-flags { display: block; width: 100%; margin-top: 6px; padding: 9px; color: var(--text); background: #131518; border: 1px solid var(--line); border-radius: 3px; font: 14px var(--mono); }
+#flag-error { color: var(--error); overflow-wrap: anywhere; }
+#presets, .flag-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+#presets { margin: 10px 0 16px; }
+#presets button { flex: 1; padding-inline: 4px; background: #31343b; }
+#presets button:hover { background: #424650; }
+#flag-help { color: var(--dim); }
+.flag-syntax { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.flag-syntax code { white-space: nowrap; }
+#flag-help code, #flag-help strong { color: var(--text); }
+#flag-help p:last-child { margin-bottom: 0; }
+.flag-actions { justify-content: flex-end; border-top: 1px solid var(--line); padding: 10px 18px; }
+#apply-flags { background: var(--accent); color: #242010; padding: 0 16px; font-weight: 600; }
 #inventory { overflow: auto; }
 .entry { padding: 10px 18px; gap: 10px; }
 .entry + .entry { border-top: 1px solid var(--line); }
@@ -161,7 +179,6 @@ footer, .package-note { color: var(--dim); padding: 10px 18px; border-top: 1px s
   section { width: 100%; }
   #results .toolbar strong, #divider, [data-view=editor] #results, [data-view=results] #source { display: none; }
   .toolbar { padding: 0 6px 0 12px; }
-  .picker { margin-left: 4px; }
   #editor { font-size: 16px; }
   #editor .CodeMirror-linenumber { padding: 0 8px 0 0; }
   .CodeMirror-lines { padding: 10px 0; }
@@ -193,7 +210,6 @@ footer, .package-note { color: var(--dim); padding: 10px 18px; border-top: 1px s
   #run { font-size: 12px; }
 }
 
-#source { container-type: inline-size; }
 #files, #file-tabs, .file-actions { display: flex; align-items: center; }
 #files { background: #1a1c20; border-bottom: 1px solid var(--line); padding: 0 6px; font-size: 13px; }
 #files button { color: var(--dim); flex: none; }
@@ -218,7 +234,12 @@ footer, .package-note { color: var(--dim); padding: 10px 18px; border-top: 1px s
 #package-list .entry a { display: block; min-height: 0; white-space: normal; font-size: 12px; color: #87c6ee; padding: 2px 0; }
 #package-list .entry a:hover { text-decoration: underline; }
 #package-list .entry button { flex-shrink: 0; }
-@container (max-width: 300px) { #smaller, #larger { display: none; } }
+@container (max-width: 410px) {
+  #source .toolbar { padding-inline: 4px; }
+  #source .toolbar button, .picker { padding-inline: 4px; gap: 4px; }
+  #packages span { white-space: normal; font-size: 12px; line-height: 1.2; }
+}
+@container (max-width: 310px) { #smaller, #larger { display: none; } }
 @media (max-width: 760px) {
   .package-info { padding: 8px 12px; }
   #package-search, #file-name { font-size: 16px; }

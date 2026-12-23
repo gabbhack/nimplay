@@ -1,3 +1,5 @@
+import { parseFlags } from './flags.js';
+
 // A digest in each cache key keeps rebuilds separate. Inventory reports
 // completeness; only loading and checking the bytes verifies an installation.
 export const mb = bytes => (bytes / 1e6).toFixed(1) + ' MB';
@@ -344,7 +346,7 @@ class Compiler {
 
   // No source means install only. A new worker for each execution also resets
   // compiler globals, WASM memory, and the filesystem between programs.
-  async start(source, format = 'run', project = {}) {
+  async start(source, format = 'run', flags = '', project = {}) {
     if (this.stage) return;
     const request = this.request = new AbortController();
     const { signal } = request;
@@ -352,6 +354,7 @@ class Compiler {
     this.removalError = '';
     let worker, timer, reserved = false;
     try {
+      const options = parseFlags(flags);
       if (format !== 'run' && !this.formats.includes(format)) {
         throw Error(`Unsupported output format for ${this.name}`);
       }
@@ -375,7 +378,7 @@ class Compiler {
       this.update();
       // v1 ignored format and always ran the source. Also nest the payload so
       // a stale worker served at the new URL cannot read the source or files.
-      worker = new Worker(new URL('./worker.js?v=5', import.meta.url));
+      worker = new Worker(new URL('./worker.js?v=6', import.meta.url));
       const files = Object.fromEntries(this.files.map((file, i) => [file.name, data[i]]));
       return await new Promise((resolve, reject) => {
         signal.onabort = () => resolve();
@@ -389,7 +392,7 @@ class Compiler {
           this.stage = data.stage;
           this.update();
         };
-        const job = { engine: this.engine, files, source, format };
+        const job = { engine: this.engine, files, source, format, options };
         if (this.engine === 'Nim') job.project = project;
         worker.postMessage({ job }, this.memory ? [] : transfer);
       });
