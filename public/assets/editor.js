@@ -1,5 +1,5 @@
 import { createProject, readProject } from './project.js';
-import { examples } from './examples.js?v=6';
+import { examples } from './examples.js?v=7';
 import { normalizeFlags } from './flags.js';
 
 const $ = selector => document.querySelector(selector);
@@ -60,13 +60,20 @@ export function readLink() {
     const modules = params.has('files') ? JSON.parse(decode(params.get('files'))) : [];
     const files = readProject(source, modules);
     const formats = (params.get('f') || '').split(',');
-    const selected = (params.get('v') || '').split(',').map((id, i) => ({ id, format: formats[i] }));
+    const options = params.has('o') ? JSON.parse(decode(params.get('o'))) : [];
+    if (!Array.isArray(options) || options.length > 6) throw Error();
+    const selected = (params.get('v') || '').split(',').slice(0, 6).map((id, i) => {
+      const { flags = '', inherit = true } = options[i] ?? {};
+      if (typeof flags !== 'string' || typeof inherit !== 'boolean') throw Error();
+      return { id, format: formats[i] || 'run', flags: normalizeFlags(flags), inherit };
+    });
     const packages = readPackages(params);
     let flags;
     try { flags = normalizeFlags(params.get('flags') || ''); } catch (error) {
       notice(error.message);
       return null;
     }
+    for (const pane of selected) if (pane.inherit && flags && pane.flags) normalizeFlags(flags + ' ' + pane.flags);
     return { files, selected, packages, flags };
   } catch {
     notice('Invalid share link');
@@ -74,11 +81,15 @@ export function readLink() {
   }
 }
 
-export function share(ids, formats, flags, packages) {
+export function share(selected, flags, packages) {
+  const ids = selected.map(p => p.id), formats = selected.map(p => p.format);
   const { source, modules } = project.snapshot();
   const url = new URL(location.href);
   url.hash = 'b=' + encode(source) + '&v=' + ids.join(',');
   if (formats.some(f => f !== 'run')) url.hash += '&f=' + formats.join(',');
+  if (selected.some(p => p.flags || !p.inherit)) {
+    url.hash += '&o=' + encode(JSON.stringify(selected.map(({ flags, inherit }) => ({ flags, inherit }))));
+  }
   if (flags) url.hash += '&flags=' + encodeURIComponent(flags);
   if (modules.length) url.hash += '&files=' + encode(JSON.stringify(modules));
   if (packages.length) url.hash += '&p=' + packages.join(',');

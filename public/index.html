@@ -7,10 +7,10 @@
   <title>Nim Playground</title>
   <link rel="icon" href="assets/logo_bw.png">
   <link rel="stylesheet" href="codemirror/lib/codemirror.css">
-  <link rel="stylesheet" href="assets/styles.css?v=6">
+  <link rel="stylesheet" href="assets/styles.css?v=7">
   <script src="codemirror/lib/codemirror.js"></script>
   <script src="codemirror/mode/nim/nim.js"></script>
-  <script type="module" src="assets/app.js?v=7"></script>
+  <script type="module" src="assets/app.js?v=8"></script>
 </head>
 <body data-view="editor">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -20,6 +20,7 @@
     <symbol id="plus" viewBox="0 0 16 16"><path d="M8 2v12M2 8h12"/></symbol>
     <symbol id="link" viewBox="0 0 16 16"><path d="m6 10 4-4M7.5 4l1.4-1.4a3.3 3.3 0 0 1 4.6 4.7L12 8.6M4 7.5 2.5 9a3.3 3.3 0 0 0 4.6 4.6L8.7 12"/></symbol>
     <symbol id="copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="9" rx="1"/><path d="M3 11H2V1.5h8V3"/></symbol>
+    <symbol id="duplicate" viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5"/><path d="M5.5 12v1a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5V7A1.5 1.5 0 0 0 13 5.5h-1M4 6h4M6 4v4"/></symbol>
     <symbol id="close" viewBox="0 0 16 16"><path d="m3 3 10 10M13 3 3 13"/></symbol>
     <symbol id="down" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></symbol>
   </svg>
@@ -133,6 +134,7 @@
       <div class="toolbar"><h2 id="flag-title">Compiler flags</h2></div>
       <div class="flag-options">
         <label for="compiler-flags">Apply to all panes</label>
+        <label id="inherit-label" hidden><input type="checkbox" id="inherit" checked> Inherit global flags first</label>
         <input id="compiler-flags" placeholder="-d:release -d:rule=90" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="flag-error flag-help" autofocus>
         <div id="flag-error" role="alert"></div>
         <div id="presets" role="group" aria-label="Replace with a preset">
@@ -160,10 +162,12 @@
       <div class="pane-tools">
         <select class="compiler" aria-label="Compiler"></select>
         <select class="format" aria-label="Output format" title="Run the program or generate code only"></select>
+        <button class="pane-flags" aria-haspopup="dialog" title="Pane flags">Flags</button>
         <span class="state"></span>
         <div class="spacer"></div>
         <button class="single" title="Run this compiler" aria-label="Run this compiler"><svg><use href="#play"/></svg></button>
         <button class="copy" title="Copy output" aria-label="Copy output"><svg><use href="#copy"/></svg></button>
+        <button class="duplicate" title="Duplicate pane" aria-label="Duplicate pane"><svg><use href="#duplicate"/></svg></button>
         <button class="close" title="Remove compiler" aria-label="Remove compiler"><svg><use href="#close"/></svg></button>
       </div>
       <progress hidden></progress>
