@@ -1,4 +1,4 @@
-## Compile one file in MEMFS. Only Run prepares C for the worker to link
+## Compile a project in MEMFS. Only Run prepares C for the worker to link
 ## with WASI; other formats stop at the selected backend's output.
 import std/[os, strutils]
 import "$nim"/compiler/[options, lineinfos, msgs, commands, condsyms, cgen,
@@ -77,6 +77,15 @@ proc generate(format: string) =
   conf.searchPaths.add(conf.libpath)
   for subdir in stdlibDirs:
     conf.searchPaths.add(AbsoluteDir(lib / subdir))
+  # Nested ordinary imports prefer the project root over installed packages.
+  # Put this fallback under libpath so pkg/ skips it; normal imports resolve
+  # the symlink back to /tmp for diagnostics.
+  const fallback = lib / ".project"
+  createSymlink(conf.projectPath.string, fallback)
+  conf.searchPaths.add(AbsoluteDir(fallback))
+  if dirExists("/packages"):
+    for kind, path in walkDir("/packages"):
+      if kind == pcDir: conf.searchPaths.add(AbsoluteDir(path))
   conf.nimcacheDir = AbsoluteDir("/out")
   conf.outDir = conf.projectPath
   # std/compilesettings reads the output name during semantic analysis.

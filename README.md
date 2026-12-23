@@ -1,11 +1,12 @@
 # NimPlay
 
-Run a single Nim file in a browser and compare its output or generated code
+Run a Nim project in a browser and compare its output or generated code
 across compiler versions. Forked from [PMunch's playground](https://github.com/PMunch/nim-playground-frontend/).
 The site is static: a compiler download contains no user code. The program and
-its output stay on the device. **Share** puts the source, flags, compiler
-versions and output formats in the URL fragment; anyone with the link can read them.
-Opening a shared link in the same tab asks before discarding source or flag edits.
+its output stay on the device. **Share** puts every project file, the selected
+package names, flags, compiler versions and output formats in the URL fragment.
+Anyone with the link can read them. Opening a shared link in the same tab asks
+before discarding source or flag edits, including edits in inactive files.
 
 ## Using the playground
 
@@ -23,7 +24,7 @@ Opening a shared link in the same tab asks before discarding source or flag edit
   empty lines and reports when either output exceeds 4,096 lines. **Copy output**
   copies the original output without diff annotations. Editing the source or
   applying different compiler flags marks old results as outdated.
-- Nothing is downloaded until you use or install a compiler. **Compilers**
+- Compiler binaries are downloaded on use or install. **Compilers**
   lists the installed packages, actual download progress, and removal controls.
   Sizes and progress count package bytes before HTTP compression, not network
   traffic. All Nim versions share one ~25 MB C toolchain, downloaded once and
@@ -46,8 +47,8 @@ Opening a shared link in the same tab asks before discarding source or flag edit
   a newer deployment. Without these storage and locking APIs, packages only
   last for the current page. Source and results are never saved in this cache.
 - On small screens switch between **Code** and **Output**. Select a linked
-  diagnostic to return to its location in `main.nim`. For runtime errors in the
-  standard library, NimPlay uses the innermost valid `main.nim` stack frame if
+  diagnostic to open the corresponding file at its location. For runtime errors in the
+  standard library, NimPlay uses the innermost valid project stack frame if
   there is no direct location. Native stack frames usually identify a line,
   not a column. Errors without a user location remain plain text.
   Tab accepts a completion, Enter inserts a newline and Ctrl+Space requests
@@ -56,6 +57,79 @@ Opening a shared link in the same tab asks before discarding source or flag edit
   collected on run, not on each edit. Use **Examples → Fix a typo** to try a
   compiler-suggested replacement.
 
+## Working with Nim projects
+
+`main.nim` is always the entry point, regardless of which tab is open. Use
+**+** next to it to add a module. The lowercase `.nim` suffix is added if omitted.
+Module names can include directories, e.g. `lib/message.nim`. Each tab has
+its own cursor and undo history. Rename or delete an extra file from its tab;
+update any imports yourself. Examples replace only `main.nim`.
+
+For example, add these two files and call `echo greeting()` after
+`import lib/message` in `main.nim`:
+
+```nim
+# words.nim
+const who* = "Nim"
+```
+
+```nim
+# lib/message.nim
+import words
+proc greeting*(): string = "Hello, " & who
+```
+
+- **Run** and **Generate** use one snapshot of all files and packages, even
+  for queued panes. Changing any module marks earlier results outdated.
+  The editor supports up to 64 `.nim` files with simple relative module paths.
+  Project files are not saved on reload. Copy a share link to keep them.
+- Share links keep the original `#b=` payload for `main.nim`, adding `files`
+  for extra sources, `p` for direct dependencies and `flags` for compiler
+  options. The limit is 1.9 million URL characters; some messaging clients
+  accept less. Old single-file links still work. No compiler, registry or
+  package request contains user code.
+- Multi-file projects and third-party packages are for **Nim**, not the
+  experimental Nimony backend. Nimony sees only `main.nim` and bundled modules.
+
+### Third-party packages
+
+Open **Packages**, search [nim-lang/packages](https://github.com/nim-lang/packages)
+by name, tag or description, then click **Download**. Try `bigints` with
+**Examples → Big integers (Nim package)**, or import it from any project file:
+
+```nim
+import pkg/bigints
+echo initBigInt(2).pow(100)
+```
+
+- Ordinary imports prefer project files over installed packages, even from
+  nested modules. Use `import pkg/name` to select the package explicitly.
+  A missing package is an import error, not a local fallback.
+- Opening **Packages** fetches the registry. Search stays local. Neither
+  running an `import` nor opening a share link downloads third-party code.
+  On another device, open **Packages** and download the missing names listed
+  first. The link carries names, not package source or a version lockfile.
+- Install only packages you trust. NimPlay downloads `.nim` files from the
+  default branches of registered GitHub repositories. The Git Trees API pins
+  each download to one tree. If GitHub rate-limits the API, HTTPS and localhost
+  can use jsDelivr instead, checking files against SHA-256 in its listing.
+- Literal top-level `srcDir` and `requires` declarations are read from the
+  `.nimble` file. Computed values in these declarations stop the download
+  rather than guessing a directory or a dependency name. Named dependencies
+  are fetched recursively; Nimble scripts, tasks and build hooks are **not**
+  run. This isn't a version solver: version constraints, conditional requirements,
+  non-GitHub hosts, direct URL dependencies, external assets and native build
+  steps aren't supported.
+- **Cancel** discards unfinished downloads. Complete installations are cached
+  in IndexedDB if available, or kept in memory for this tab. **Remove** also
+  removes dependencies unless the project explicitly selects them or another
+  package still needs them. Installs that depend on tab-only sources stay in the
+  same tab. Each write uses the latest cache shared across tabs. If removal
+  fails, use **Retry removal**; the package stays installed until the change is
+  saved. To update a package, remove and download it again. The combined limit
+  is 32 packages, 512 source files and 8 MiB. Compilation uses the same WASI
+  restrictions as other Nim code.
+
 ## Examples and compiler flags
 
 Try **Examples → Cellular automaton**, then set `-d:rule=90` in **Flags** and
@@ -63,7 +137,7 @@ run again to see a different pattern. Other shared examples include an ASCII
 Mandelbrot set, edit distance and a program that prints the compiler settings.
 The **Nimony only** examples demonstrate sum types and pattern matching,
 `ErrorCode`, overflow detection and nullable references. **Nim only** includes
-JSON and a call to WASI libc's `qsort` with a Nim callback. Engine-specific
+JSON, big integers and a call to WASI libc's `qsort` with a Nim callback. Engine-specific
 examples temporarily select compatible panes. The WASI example switches JS
 panes to **Run** because JavaScript cannot call WASI libc. Pick a shared example
 to restore your previous comparison, unless you changed the panes yourself.
@@ -134,6 +208,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory public
 ```
 
 Open <http://127.0.0.1:8000/>. Either compiler can be built independently.
+Rebuild old Nim compiler packages for project and package import paths.
 Switch the `nim` on PATH and repeat the Nim build to add a version. Each
 build writes `public/compilers/<id>/package.json` and updates the catalog. To
 regenerate the catalog after merging or removing packages, run
@@ -163,8 +238,9 @@ are ignored. The compiler download is not part of the initial page load.
   example, `echo hostCPU, " ", defined(c)` prints `wasm32 true`. Pointers,
   exceptions, destructors and `importc` calls into the bundled C library work.
   This is **not** a Linux host: APIs missing from WASI, native libraries,
-  subprocesses, arbitrary compiler/linker flags and multi-file projects are
-  unsupported. C and linker errors are shown in the output pane.
+  subprocesses and arbitrary compiler/linker flags are unsupported. Project
+  files and package sources exist only in the compiler's virtual filesystem,
+  not in the runtime. C and linker errors are shown in the output pane.
 
   Compiler downloads use [clang-wasm](https://www.npmjs.com/package/@live-codes/clang-wasm)
   and [browser_wasi_shim](https://www.npmjs.com/package/@bjorn3/browser_wasi_shim).

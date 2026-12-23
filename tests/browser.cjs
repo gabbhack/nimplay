@@ -70,7 +70,8 @@ test('all compilers: imports, UTF-8 output, version, diagnostics', async t => {
       const compiler = (await catalog(() => {})).find(item => item.id === id);
       const valid = await compiler.start(`import std/strutils
 when declared(NimVersion):
-  import std/[json, sequtils, tables]
+  import std/[json, sequtils, tables], lib/bridge
+  doAssert bridge.answer(40) == 42
   {.warning: "demo".}
   echo NimVersion
   echo hostCPU, " ", defined(wasm32)
@@ -91,7 +92,16 @@ when declared(NimVersion):
 else:
   import std/syncio
   echo "Nimony"
-echo "héllo".toUpperAscii()`);
+echo "héllo".toUpperAscii()`, 'run', '', {
+        modules: [['lib/bridge.nim', 'import helper, pkg/extra\nproc answer*(x: int): int = x + value + extraValue'],
+          ['helper.nim', 'const value* = 1'], ['extra.nim', 'const extraValue* = 100']],
+        // An ordinary nested import must pick the project helper, while
+        // pkg/extra must ignore the project's extra.nim.
+        packages: [{ name: 'extra', files: [
+          { path: 'extra.nim', data: new Blob(['const extraValue* = 1']) },
+          { path: 'helper.nim', data: new Blob(['const value* = 100']) },
+        ] }],
+      });
       const invalid = await compiler.start('when not declared(echo): import std/syncio\nlet total = 123\necho totl');
       await compiler.remove();
       return { valid, invalid, error: compiler.error };
@@ -136,12 +146,15 @@ test('generate the main module with every advertised backend without running it'
         results[format] = await compiler.start(`when not declared(echo): import std/syncio
 when declared(NimVersion):
   {.warning: "demo".}
-  import std/compilesettings
+  import std/compilesettings, projectmodule
+  static: doAssert moduleValue == 42
   const target = querySetting(SingleValueSetting.backend)
   const filename = querySetting(SingleValueSetting.outFile)
   static: echo "built ", target, " ", filename
 proc artifactValue(n: int): int = n + 1
-echo artifactValue(41)`, format);
+echo artifactValue(41)`, format, '-d:withProject', {
+          modules: [['projectmodule.nim', 'when defined(withProject):\n  const moduleValue* = 42']],
+        });
         if (compiler.error) throw Error(compiler.error);
       }
       const invalid = await compiler.start('let x = unknownName', 'c');
@@ -1069,16 +1082,19 @@ test('Nim runtime errors keep their stack trace after a warning', { skip: !nim }
 
 test('runtime navigation preserves an unterminated stderr prefix', { skip: !nim }, async t => {
   const page = await open(t, '#v=' + nim.id);
-  await setSource(page, 'stderr.write "some error: "\nraise newException(ValueError, "demo")');
-  await run(page, 1);
-  const trace = await page.textContent('.stderr');
-  assert.match(trace, /^some error: \/tmp\/main\.nim\(2\) +main\nError: unhandled exception: demo \[ValueError\]/);
-  assert.deepEqual(await page.locator('.stderr button.issue').allTextContents(), ['/tmp/main.nim(2)']);
-  assert.match(await page.textContent('#diagnostic span'), /2:1 Error: unhandled exception: demo/);
-  await page.click('.stderr button.issue');
-  const cursor = await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getCursor());
-  assert.deepEqual([cursor.line, cursor.ch], [1, 0]);
-  assert.equal(await page.textContent('.stderr'), trace);
+  for (const prefix of ['some error: ', 'out/data']) {
+    await setSource(page, `stderr.write "${prefix}"\nraise newException(ValueError, "demo")`);
+    await run(page, 1);
+    const trace = await page.textContent('.stderr');
+    assert.ok(trace.startsWith(prefix));
+    assert.match(trace.slice(prefix.length), /^\/tmp\/main\.nim\(2\) +main\nError: unhandled exception: demo \[ValueError\]/);
+    assert.deepEqual(await page.locator('.stderr button.issue').allTextContents(), ['/tmp/main.nim(2)']);
+    assert.match(await page.textContent('#diagnostic span'), /2:1 Error: unhandled exception: demo/);
+    await page.click('.stderr button.issue');
+    const cursor = await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getCursor());
+    assert.deepEqual([cursor.line, cursor.ch], [1, 0]);
+    assert.equal(await page.textContent('.stderr'), trace);
+  }
 });
 
 test('runtime links prefer structured locations, then the innermost user frame', { skip: !nim }, async t => {
@@ -1344,7 +1360,7 @@ async function cachedFiles(page) {
 // with stale tab-local state, not just BroadcastChannel's fast path.
 async function ignoreCacheUpdates(...pages) {
   await Promise.all(pages.map(page => page.evaluate(async () => {
-    const { cacheChanges } = await import('./assets/compilers.js?v=4');
+    const { cacheChanges } = await import('./assets/compilers.js?v=6');
     if (cacheChanges) cacheChanges.onmessage = null;
   })));
 }
@@ -1714,4 +1730,654 @@ test('Run repairs only the evicted component without a manager refresh or a retr
   assert.deepEqual(await cachedFiles(page), installed);
   assert.equal(await source(page), code);
   assert.equal(await page.textContent('.output'), '123\n');
+});
+
+// Only the third-party network is stubbed. Real Nim workers must find the
+// downloaded modules (including a relative import and a transitive package).
+const registryURL = 'https://raw.githubusercontent.com/nim-lang/packages/master/packages.json';
+const treeURL = repo => `https://api.github.com/repos/example/${repo}/git/trees/HEAD?recursive=1`;
+const treeId = 'c'.repeat(40);
+const rawURL = (repo, path) => `https://raw.githubusercontent.com/example/${repo}/${treeId}/${path}`;
+const cors = { 'access-control-allow-origin': '*' };
+async function mockPackages(page, otherManifest = 'requires("common")') {
+  const requests = [];
+  const index = [
+    { name: 'greeting', method: 'git', url: 'https://github.com/example/demo.git?subdir=lib', tags: ['english'] },
+    { name: 'common', method: 'git', url: 'https://github.com/example/common/' },
+    { name: 'oldName', alias: 'common' },
+    { name: 'other', method: 'git', url: 'https://github.com/example/other' },
+    { name: 'sample', method: 'git', url: 'https://github.com/example/sample' },
+    { name: 'unsupported', method: 'git', url: 'https://example.org/repo' },
+  ];
+  const repos = {
+    demo: {
+      'lib/greeting.nimble': `#[
+srcDir = "wrong"
+#[ nested ]#
+requires "unsupported"
+]#
+description = """
+requires "alsoUnused"
+srcDir = "tests"
+"""
+srcDir = "code"
+##[ A literal ]# does not close this documentation comment.
+srcDir = "tests"
+]##
+let example = r"""
+requires "notARequirement"
+"""
+requires "nim >= 1.6", # minimum compiler version
+         "old_name >= 1.0"
+task test, "not an install dependency":
+  requires "unsupported"`,
+      'lib/code/greeting.nim': 'import greeting/message\nexport message',
+      'lib/code/greeting/message.nim': 'import ./suffix, pkg/common\nproc hello*(): string = word & suffixText',
+      'lib/code/greeting/suffix.nim': 'const suffixText* = " 🌍"',
+      'lib/code/greeting/main.nim': 'echo missingName',
+      'lib/code/config.nims': 'quit 1',
+      'lib/code/../../main.nim': 'quit 1',
+      'lib/tests/test.nim': 'quit 1',
+      'code/greeting.nim': 'quit 1',
+    },
+    sample: {
+      'src/sample.nim': 'const who* = "package"',
+      'src/tmp/other.nim': 'proc doBad*() =\n  raise newException(ValueError, "bad")',
+    },
+    common: { 'common.nim': 'const word* = "Hello"' },
+    other: {
+      'other.nimble': otherManifest,
+      'src/other.nim': 'import common\nexport common',
+      'lib/other.nim': 'import common, sample\nexport common, sample',
+    },
+  };
+  const files = new Map([[registryURL, JSON.stringify(index)]]);
+  for (const [repo, modules] of Object.entries(repos)) {
+    const tree = Object.entries(modules).map(([path, body]) => {
+      files.set(rawURL(repo, path), body);
+      return { type: 'blob', path, size: Buffer.byteLength(body) };
+    });
+    files.set(treeURL(repo), JSON.stringify({ sha: treeId, tree, truncated: false }));
+  }
+  await page.route(/^https:\/\/(?:api\.github\.com|raw\.githubusercontent\.com)\//, route => {
+    const url = route.request().url();
+    requests.push(url);
+    return route.fulfill({ status: files.has(url) ? 200 : 404, headers: cors, body: files.get(url) || '' });
+  });
+  return requests;
+}
+
+const pkgRow = (page, name) => page.locator('#package-list .entry').filter({ has: page.getByText(name, { exact: true }) });
+
+test('Packages: explicit download, imports across Nim panes, cache and shared dependency removal',
+  { skip: !nim }, async t => {
+    const ids = [...new Set([nim.id, packages.findLast(p => p.engine === 'Nim').id])];
+    const page = await open(t, '#v=' + ids.join(','));
+    const requests = await mockPackages(page);
+    const source = 'import greeting\necho hello()';
+    await setSource(page, source);
+    await run(page, 1);
+    assert.deepEqual(requests, []); // imports and share links never trigger external requests
+    await page.click('#packages');
+    await page.fill('#package-search', 'ENGLISH');
+    const greeting = pkgRow(page, 'greeting');
+    await greeting.getByText('Download').click();
+    await greeting.getByText('Remove').waitFor();
+    assert.equal(await page.textContent('#packages span'), '2');
+    assert.deepEqual(requests.sort(), [registryURL, treeURL('demo'), treeURL('common'),
+      rawURL('demo', 'lib/greeting.nimble'), rawURL('demo', 'lib/code/greeting.nim'),
+      rawURL('demo', 'lib/code/greeting/main.nim'), rawURL('demo', 'lib/code/greeting/message.nim'),
+      rawURL('demo', 'lib/code/greeting/suffix.nim'),
+      rawURL('common', 'common.nim')].sort());
+    await page.click('#close-packages');
+    assert.equal(await page.locator('.state').first().textContent(), 'Outdated');
+    await run(page);
+    assert.deepEqual(await page.locator('.output').allTextContents(), ids.map(() => 'Hello 🌍\n'));
+    requests.length = 0;
+    await page.reload();
+    await page.waitForSelector('#run:enabled');
+    await setSource(page, source);
+    await run(page);
+    assert.deepEqual(requests, []);
+    await setSource(page, 'import greeting/main');
+    await run(page, 1);
+    assert.match(await page.locator('.output').first().textContent(), /packages\/greeting\/greeting\/main\.nim:1:/);
+    assert.ok(await page.isHidden('#diagnostic')); // not the editor's main.nim
+    await setSource(page, source);
+    await page.click('#packages');
+    const other = pkgRow(page, 'other');
+    await other.getByText('Download').click();
+    await other.getByText('Remove').waitFor();
+    await greeting.getByText('Remove').click();
+    await greeting.getByText('Download').waitFor();
+    assert.equal(await page.textContent('#packages span'), '2');
+    assert.ok(await pkgRow(page, 'common').getByRole('button', { name: 'Required' }).isDisabled());
+    assert.ok(!requests.includes(treeURL('common')));
+    await other.getByText('Remove').click();
+    await other.getByText('Download').waitFor();
+    assert.ok(await page.isHidden('#packages span'));
+    await page.click('#close-packages');
+    await run(page, 1);
+    assert.match(await page.locator('.output').first().textContent(), /cannot open file: greeting/);
+  });
+
+test('Packages: semicolons separate top-level Nimble declarations but not nested statements', async t => {
+  const page = await open(t);
+  const requests = await mockPackages(page, `let helper = proc() =
+  echo "only if called"; requires "greeting"
+let callback: proc() = helper; requires "common"; requires "sample"
+let version = "0.1"; srcDir = "lib"
+var inlineHelper = proc() = discard; srcDir = "tests"
+when false: discard; requires "unsupported"
+proc named() = discard; requires "unsupported"
+task test, "not an install dependency":
+  echo "test"; requires "unsupported"; srcDir = "tests"`);
+  await page.click('#packages');
+  await pkgRow(page, 'other').getByText('Download').click();
+  await page.locator('#package-transfer').waitFor({ state: 'hidden' });
+  assert.equal(await page.textContent('#packages span'), '3', await page.textContent('#package-status'));
+  assert.ok(requests.includes(treeURL('common')));
+  assert.ok(requests.includes(treeURL('sample')));
+  assert.ok(!requests.includes(treeURL('demo'))); // greeting is only referenced inside helper
+  assert.ok(requests.includes(rawURL('other', 'lib/other.nim')));
+  assert.ok(!requests.includes(rawURL('other', 'src/other.nim')));
+});
+
+test('Packages: reject computed Nimble values before downloading any sources or dependencies', async t => {
+  for (const [field, manifest] of [
+    ['requires', 'const suffix = "Lib"\nrequires "common" & suffix'],
+    ['requires', 'requires "sample"; requires "common" & suffix'],
+    ['requires', 'requires("sample", "common" &\n  "Lib")'],
+    ['requires', 'requires "common", # not all arguments are literals\n         dependencyName'],
+    ['srcDir', 'srcDir = "src" & "/nested"'],
+    ['srcDir', 'srcDir = getSrcDir()'],
+  ]) {
+    const page = await open(t);
+    const requests = await mockPackages(page, manifest);
+    await page.click('#packages');
+    await pkgRow(page, 'other').getByText('Download').click();
+    await page.locator('#package-transfer').waitFor({ state: 'hidden' });
+    assert.deepEqual(requests, [registryURL, treeURL('other'), rawURL('other', 'other.nimble')], manifest);
+    assert.match(await page.textContent('#package-status'), new RegExp(`Unsupported Nimble ${field}`));
+    assert.ok(await page.isHidden('#packages span'));
+  }
+});
+
+test('Packages: retry registry, cancel or fail a transitive download without a partial install', async t => {
+  const page = await open(t);
+  await mockPackages(page);
+  await page.route(registryURL, route => route.fulfill({ status: 503, headers: cors }), { times: 1 });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.click('#packages');
+  await page.getByText('Retry', { exact: true }).click();
+  assert.ok(await pkgRow(page, 'unsupported').getByRole('button').isDisabled());
+  await page.fill('#package-search', 'greeting');
+  const download = pkgRow(page, 'greeting').getByText('Download');
+  const file = rawURL('common', 'common.nim');
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route(file, async route => { await gate; await route.abort(); }, { times: 1 });
+  try {
+    const fetching = page.waitForRequest(file);
+    await download.click();
+    await fetching;
+    await page.click('#package-transfer button');
+    await page.locator('#package-transfer').waitFor({ state: 'hidden' });
+    assert.ok(await page.isHidden('#packages span'));
+  } finally { release(); }
+  await page.route(file, route => route.fulfill({ status: 404, headers: cors }), { times: 1 });
+  await download.click();
+  await page.locator('#package-status').filter({ hasText: 'common: HTTP 404' }).waitFor();
+  assert.ok(await page.isHidden('#packages span'));
+  await page.reload();
+  await page.waitForSelector('#run:enabled');
+  assert.ok(await page.isHidden('#packages span'));
+  await page.click('#packages');
+  await download.click();
+  await pkgRow(page, 'greeting').getByText('Remove').waitFor();
+  assert.equal(await page.textContent('#packages span'), '2');
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
+});
+
+test('Packages: rate-limited GitHub falls back to verified CDN files, even without IndexedDB', async t => {
+  const page = await open(t);
+  await page.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }));
+  await page.reload();
+  await mockPackages(page);
+  const body = 'const word* = "Hello"';
+  const hash = createHash('sha256').update(body).digest('base64');
+  await page.route(treeURL('common'), route => route.fulfill({ status: 403, headers: cors }));
+  await page.route('https://data.jsdelivr.com/v1/packages/gh/example/common@HEAD?structure=flat', route =>
+    route.fulfill({ headers: cors, json: { files: [{ name: '/common.nim', hash, size: body.length }] } }));
+  const file = 'https://cdn.jsdelivr.net/gh/example/common@HEAD/common.nim';
+  await page.route(file, route => route.fulfill({ headers: cors, body }));
+  await page.route(file, route => route.fulfill({ headers: cors, body: body.replace('Hello', 'wrong') }), { times: 1 });
+  await page.click('#packages');
+  await page.fill('#package-search', 'oldName');
+  const row = pkgRow(page, 'common');
+  await row.getByText('Download').click();
+  await page.locator('#package-status').filter({ hasText: 'Checksum mismatch' }).waitFor();
+  assert.ok(await page.isHidden('#packages span'));
+  await row.getByText('Download').click();
+  await row.getByText('Remove').waitFor();
+  assert.match(await row.textContent(), /This tab only .*jsDelivr/);
+});
+
+const fileTab = (page, name) => page.locator('#file-tabs').getByText(name, { exact: true });
+async function addFile(page, name, content) {
+  await page.click('#add-file');
+  await page.fill('#file-name', name);
+  await page.click('#save-file');
+  await page.waitForSelector('#file-dialog', { state: 'hidden' });
+  await setSource(page, content);
+}
+
+test('Project: create, rename and delete; imports, undo and navigation across files', { skip: !nim }, async t => {
+  const page = await open(t, '#b=&v=' + nim.id);
+  await setSource(page, 'import lib/greet\necho greeting()');
+  await addFile(page, 'lib/greet', 'import word\nproc greeting*(): string = message');
+  await addFile(page, 'text.nim', 'const message* = "Привет 🌎"');
+  await page.click('#rename-file');
+  for (const bad of ['main.nim', 'lib/greet', '../unsafe.nim', '/tmp/bad.nim', 'lib\\word.nim', 'word.js']) {
+    await page.fill('#file-name', bad);
+    await page.click('#save-file');
+    assert.ok(await page.isVisible('#file-error'));
+    assert.ok(await page.isVisible('#file-dialog'));
+  }
+  await page.fill('#file-name', 'word');
+  await page.click('#save-file');
+  await run(page);
+  assert.equal(await page.textContent('.output'), 'Привет 🌎\n');
+  await fileTab(page, 'main.nim').click();
+  assert.ok(await page.isHidden('#delete-file'));
+  assert.ok(await page.isHidden('#rename-file'));
+  assert.equal(await page.textContent('.state'), 'Exit 0');
+  await fileTab(page, 'lib/greet.nim').click();
+  await setSource(page, 'import word\nproc greeting*(): string = "😀" & missing');
+  await page.locator('.state').filter({ hasText: 'Outdated' }).waitFor();
+  await fileTab(page, 'main.nim').click();
+  await run(page, 1);
+  await fileTab(page, 'word.nim').click();
+  await page.locator('button.issue').filter({ hasText: 'lib/greet.nim:2:' }).first().click();
+  assert.equal(await page.textContent('#file-tabs [aria-pressed=true]'), 'lib/greet.nim');
+  const cursor = await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getCursor());
+  assert.deepEqual([cursor.line, cursor.ch], [1, 'proc greeting*(): string = "😀" & '.length]);
+  await page.keyboard.press('Control+z');
+  assert.equal(await source(page), 'import word\nproc greeting*(): string = message');
+  await setSource(page, 'proc greeting*(): string =\n  doAssert false\n  return ""');
+  await run(page, 1);
+  await fileTab(page, 'main.nim').click();
+  await page.locator('.stderr button.issue').click();
+  assert.equal(await page.textContent('#file-tabs [aria-pressed=true]'), 'lib/greet.nim');
+  await page.setViewportSize({ width: 320, height: 568 });
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
+  await page.waitForFunction(() => {
+    const tabs = document.querySelector('#file-tabs').getBoundingClientRect();
+    const active = document.querySelector('#file-tabs [aria-pressed=true]').getBoundingClientRect();
+    return active.left >= tabs.left - 1 && active.right <= tabs.right + 1;
+  });
+  page.once('dialog', d => d.accept());
+  await page.click('#delete-file');
+  assert.equal(await fileTab(page, 'lib/greet.nim').count(), 0);
+  assert.equal(await source(page), 'import lib/greet\necho greeting()');
+  await run(page, 1);
+  assert.match(await page.textContent('.output'), /cannot open file: lib\/greet/);
+});
+
+test('Project: Nim package examples replace only main.nim and leave missing dependencies offline',
+  { skip: !nim }, async t => {
+    const page = await open(t, '#b=&flags=-d:debug&p=bigints');
+    const requests = await mockPackages(page);
+    await addFile(page, 'lib/helper', '# keep this module');
+    await page.selectOption('#examples', 'bigints');
+    assert.equal(await page.textContent('#file-tabs [aria-pressed=true]'), 'main.nim');
+    assert.match(await source(page), /import pkg\/bigints/);
+    assert.deepEqual(await page.locator('.compiler').evaluateAll(all => all.map(el => el.value)), [nim.id]);
+    await fileTab(page, 'lib/helper.nim').click();
+    assert.equal(await source(page), '# keep this module');
+    await page.setViewportSize({ width: 320, height: 568 });
+    assert.equal(await page.textContent('#packages span'), '1 missing');
+    assert.ok(await page.locator('#source .toolbar > button').evaluateAll(buttons =>
+      buttons.every(el => el.scrollWidth <= el.clientWidth)));
+    assert.deepEqual(requests, []);
+  });
+
+test('Project: Share restores files, flags, output formats and explicit package requests in a fresh browser',
+  { skip: !nim }, async t => {
+    const first = await open(t, `#v=${nim.id}&f=js&flags=-d:sharedProject`);
+    await first.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+    await mockPackages(first);
+    await first.click('#packages');
+    const greeting = pkgRow(first, 'greeting');
+    await greeting.getByText('Download').click();
+    await greeting.getByText('Remove').waitFor();
+    await first.click('#close-packages');
+    const main = 'import lib/example\necho greet()';
+    const helper = 'import greeting\nwhen not defined(sharedProject): {.error: "missing flag".}\nproc greet*(): string = hello() & " ✓"';
+    await setSource(first, main);
+    await addFile(first, 'lib/example.nim', helper);
+    await addFile(first, 'Tools/Empty.nim', '');
+    await run(first);
+    await first.click('#share');
+    await first.getByText('Link copied', { exact: true }).waitFor();
+    const link = new URL(await first.evaluate(() => navigator.clipboard.readText()));
+    const params = new URLSearchParams(link.hash.slice(1));
+    assert.equal(params.get('p'), 'greeting');
+    assert.equal(params.get('flags'), '-d:sharedProject');
+    assert.equal(Buffer.from(params.get('b'), 'base64url').toString(), main);
+    const page = await open(t, link.hash);
+    assert.equal(await source(page), main);
+    assert.equal(await page.inputValue('.format'), 'js');
+    assert.equal(await page.inputValue('.compiler'), nim.id);
+    assert.deepEqual(await page.locator('#file-tabs button').allTextContents(), ['main.nim', 'lib/example.nim', 'Tools/Empty.nim']);
+    await fileTab(page, 'lib/example.nim').click();
+    assert.equal(await source(page), helper);
+    assert.equal(await page.textContent('#packages span'), '1 missing');
+    assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').filter(r => r.name.startsWith('https:')).length), 0);
+    await mockPackages(page);
+    await page.click('#packages');
+    const row = pkgRow(page, 'greeting');
+    await row.getByText('Download').click();
+    await row.getByText('Remove').waitFor();
+    await page.click('#close-packages');
+    await page.selectOption('.format', 'run');
+    await run(page);
+    assert.equal(await page.textContent('.output'), 'Hello 🌍 ✓\n');
+    // Editing a hidden module is still a change even if main.nim matches.
+    await setSource(page, '# draft');
+    await fileTab(page, 'main.nim').click();
+    const single = url + '#b=' + Buffer.from(main).toString('base64url');
+    page.once('dialog', d => d.dismiss());
+    await page.goto(single);
+    await page.waitForURL(link.href);
+    await fileTab(page, 'lib/example.nim').click();
+    assert.equal(await source(page), '# draft');
+    page.once('dialog', d => d.accept());
+    await page.goto(single);
+    await page.waitForFunction(() => document.querySelectorAll('#file-tabs button').length === 1);
+    assert.equal(await source(page), main);
+    assert.ok(await page.isHidden('#packages span'));
+  });
+
+test('Project: malformed links never replace a draft or trigger downloads', async t => {
+  const page = await open(t, '#b=');
+  await addFile(page, 'safe', 'echo "draft"');
+  const prompts = [];
+  page.on('dialog', dialog => { prompts.push(dialog.message()); return dialog.dismiss(); });
+  for (const files of [
+    [['../other.nim', '']], [['main.nim', '']], [['a.nim', ''], ['a.nim', '']], [['a.nim', 1]],
+    [['Unused.NIM', '']], [['Tools/Valid.nim', ''], ['Tools/Unused.Nim', '']],
+  ]) {
+    await page.goto(url + '#b=&files=' + Buffer.from(JSON.stringify(files)).toString('base64url'));
+    await page.waitForURL(url + '#b=');
+    assert.equal(await source(page), 'echo "draft"');
+  }
+  await page.goto(url + '#b=&p=https://example.com/unsafe');
+  await page.waitForURL(url + '#b=');
+  assert.equal(await source(page), 'echo "draft"');
+  assert.deepEqual(prompts, []); // invalid links must not even offer to discard the draft
+});
+
+test('Packages: pkg/ never resolves to a same-named local module', { skip: !nim }, async t => {
+  const ids = [...new Set([nim.id, packages.findLast(p => p.engine === 'Nim').id])];
+  const page = await open(t, '#v=' + ids.join(','));
+  await mockPackages(page);
+  await setSource(page, 'import pkg/sample\necho who');
+  await addFile(page, 'sample', 'const who* = "project"');
+  await run(page, 1);
+  for (const output of await page.locator('.output').allTextContents()) assert.match(output, /cannot open file: pkg\/sample/);
+  await page.click('#packages');
+  const sample = pkgRow(page, 'sample');
+  await sample.getByText('Download').click();
+  await sample.getByText('Remove').waitFor();
+  await page.click('#close-packages');
+  await run(page);
+  assert.deepEqual(await page.locator('.output').allTextContents(), ids.map(() => 'package\n'));
+  await fileTab(page, 'main.nim').click();
+  await setSource(page, 'import sample, lib/nested\necho who, ":", nestedWho()');
+  await addFile(page, 'lib/nested', 'import sample\nproc nestedWho*(): string = who');
+  await run(page);
+  assert.deepEqual(await page.locator('.output').allTextContents(), ids.map(() => 'project:project\n'));
+});
+
+test('runtime navigation skips the /tmp/ component inside an installed package path', { skip: !nim }, async t => {
+  const page = await open(t, '#v=' + nim.id);
+  await mockPackages(page);
+  await page.click('#packages');
+  const sample = pkgRow(page, 'sample');
+  await sample.getByText('Download').click();
+  await sample.getByText('Remove').waitFor();
+  await page.click('#close-packages');
+  await setSource(page, 'import lib/foo\nrun()');
+  await addFile(page, 'lib/foo', 'import pkg/tmp/other\nproc run*() =\n  doBad()');
+  await addFile(page, 'other', '# same basename\n# not in the stack');
+  await run(page, 1);
+  assert.match(await page.textContent('.stderr'), /\/packages\/sample\/tmp\/other\.nim\(2\)/);
+  assert.deepEqual(await page.locator('.stderr button.issue').allTextContents(), ['/tmp/lib/foo.nim(3)']);
+  await page.click('.stderr button.issue');
+  assert.equal(await page.textContent('#file-tabs [aria-pressed=true]'), 'lib/foo.nim');
+});
+
+// Separate pages share an origin and IndexedDB but not the manager's in-memory
+// snapshot. Have the browser open a fresh tab to verify the committed graph.
+async function packageTab(first) {
+  const page = await first.context().newPage();
+  await mockPackages(page);
+  await page.goto(url);
+  await page.click('#packages');
+  // Installed rows can appear before the registry finishes loading.
+  await pkgRow(page, 'unsupported').waitFor();
+  return page;
+}
+
+async function packageAction(page, name, action, expected) {
+  const row = pkgRow(page, name);
+  await row.getByRole('button', { name: action, exact: true }).click();
+  await row.getByRole('button', { name: expected, exact: true }).waitFor();
+}
+
+test('Packages: a shared root survives removing the package that downloaded it', { skip: !nim }, async t => {
+  const first = await open(t, '#v=' + nim.id);
+  await first.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+  await mockPackages(first);
+  await first.click('#packages');
+  await packageAction(first, 'common', 'Download', 'Remove');
+  await packageAction(first, 'other', 'Download', 'Remove'); // requires common
+  await first.click('#close-packages');
+  await setSource(first, 'import pkg/common\necho word');
+  await first.click('#share');
+  await first.getByText('Link copied', { exact: true }).waitFor();
+  const link = new URL(await first.evaluate(() => navigator.clipboard.readText()));
+  assert.equal(new URLSearchParams(link.hash.slice(1)).get('p'), 'common,other');
+
+  const page = await open(t, link.hash);
+  const requests = await mockPackages(page);
+  await page.click('#packages');
+  await packageAction(page, 'other', 'Download', 'Remove');
+  assert.equal(await page.textContent('#packages span'), '2');
+  await packageAction(page, 'other', 'Remove', 'Download');
+  assert.equal(await page.textContent('#packages span'), '1');
+  assert.ok(await pkgRow(page, 'common').getByText('Remove').isVisible());
+  assert.equal(requests.filter(url => url === treeURL('common')).length, 1);
+  await page.click('#close-packages');
+  await run(page);
+  assert.equal(await page.textContent('.output'), 'Hello\n');
+  const fresh = await packageTab(page);
+  assert.match(await pkgRow(fresh, 'common').textContent(), /Installed/);
+  assert.ok(await pkgRow(fresh, 'other').getByText('Download').isVisible());
+  await packageAction(fresh, 'sample', 'Download', 'Remove');
+  await packageAction(fresh, 'sample', 'Remove', 'Download');
+
+  // Reopen the remaining project from disk, not from either tab's snapshot.
+  await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+  await page.click('#share');
+  await page.getByText('Link copied', { exact: true }).waitFor();
+  const retained = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+  assert.equal(new URLSearchParams(retained.hash.slice(1)).get('p'), 'common');
+  const reopened = await page.context().newPage();
+  await reopened.goto(retained.href);
+  await reopened.waitForSelector('#run:enabled');
+  assert.equal(await reopened.textContent('#packages span'), '1');
+  await run(reopened);
+  assert.equal(await reopened.textContent('.output'), 'Hello\n');
+  assert.ok(await pkgRow(fresh, 'common').getByText('Remove').isVisible());
+});
+
+test('Packages: stale tabs merge installs and collect shared dependencies only after the last removal', async t => {
+  const a = await open(t);
+  await mockPackages(a);
+  await a.click('#packages');
+  const b = await packageTab(a);
+  await packageAction(a, 'greeting', 'Download', 'Remove');
+  await packageAction(b, 'other', 'Download', 'Remove');
+  const c = await packageTab(a);
+  assert.equal(await c.textContent('#packages span'), '3');
+  assert.match(await pkgRow(c, 'common').textContent(), /Required by greeting, other/);
+
+  // A doesn't know about other yet, and C still thinks greeting is installed.
+  await packageAction(a, 'greeting', 'Remove', 'Download');
+  const d = await packageTab(a);
+  assert.equal(await d.textContent('#packages span'), '2');
+  assert.match(await pkgRow(d, 'common').textContent(), /Required by other/);
+  await packageAction(c, 'other', 'Remove', 'Download');
+  const e = await packageTab(a);
+  assert.ok(await e.isHidden('#packages span'));
+  assert.match(await e.textContent('#package-status'), /^0 installed/);
+});
+
+test('Packages: an unrelated removal in a stale tab cannot restore dropped direct ownership', async t => {
+  const a = await open(t);
+  await mockPackages(a);
+  await a.click('#packages');
+  await packageAction(a, 'common', 'Download', 'Remove');
+  await packageAction(a, 'other', 'Download', 'Remove');
+  await packageAction(a, 'sample', 'Download', 'Remove');
+  const b = await packageTab(a);
+  await packageAction(a, 'common', 'Remove', 'Required'); // still needed by other
+  await packageAction(b, 'sample', 'Remove', 'Download'); // B still selects common
+  await packageAction(a, 'other', 'Remove', 'Download');
+  const fresh = await packageTab(a);
+  assert.match(await fresh.textContent('#package-status'), /^0 installed/);
+});
+
+test('Packages: another tab installing a direct dependency wins over a stale transitive download', async t => {
+  const a = await open(t);
+  await mockPackages(a);
+  await a.click('#packages');
+  const b = await packageTab(a);
+  await packageAction(a, 'common', 'Download', 'Remove');
+  await packageAction(b, 'greeting', 'Download', 'Remove');
+  await packageAction(b, 'greeting', 'Remove', 'Download');
+  const c = await packageTab(a);
+  assert.equal(await c.textContent('#packages span'), '1');
+  assert.ok(await pkgRow(c, 'common').getByText('Remove').isVisible());
+});
+
+test('Packages: retry fetches a dependency removed by a different tab during download', async t => {
+  const a = await open(t);
+  await mockPackages(a);
+  await a.click('#packages');
+  await packageAction(a, 'common', 'Download', 'Remove');
+  const b = await packageTab(a);
+  await b.route(treeURL('other'), async route => {
+    await packageAction(a, 'common', 'Remove', 'Download');
+    await route.fallback();
+  }, { times: 1 });
+  await pkgRow(b, 'other').getByText('Download').click();
+  await b.locator('#package-status.failed').filter({ hasText: 'common was removed' }).waitFor();
+  const fresh = await packageTab(a);
+  assert.ok(await fresh.isHidden('#packages span'));
+  await packageAction(b, 'other', 'Download', 'Remove');
+  const after = await packageTab(a);
+  assert.equal(await after.textContent('#packages span'), '2');
+  assert.match(await pkgRow(after, 'common').textContent(), /Required by other/);
+});
+
+test('Packages: recheck the combined storage limit before committing in a stale tab', async t => {
+  const page = await open(t);
+  await mockPackages(page);
+  await page.click('#packages');
+  const other = await packageTab(page);
+  // Fill the cache after both tabs opened without making 32 fixture downloads.
+  await other.evaluate(() => new Promise((resolve, reject) => {
+    const req = indexedDB.open('nimplay-packages');
+    req.onsuccess = () => {
+      const tx = req.result.transaction('sources', 'readwrite');
+      const graph = new Map();
+      for (let i = 0; i < 32; i++) {
+        const name = 'installed' + i;
+        graph.set(name, { name, direct: true, dependencies: [], files: [], size: 0 });
+      }
+      tx.objectStore('sources').put(graph, 'installed');
+      tx.oncomplete = () => { req.result.close(); resolve(); };
+      tx.onabort = reject;
+    };
+    req.onerror = reject;
+  }));
+  await pkgRow(page, 'sample').getByText('Download').click();
+  await page.locator('#package-status.failed').filter({ hasText: 'Package limit' }).waitFor();
+  assert.ok(await pkgRow(page, 'sample').getByText('Download').isVisible());
+  const fresh = await packageTab(page);
+  assert.equal(await fresh.textContent('#packages span'), '32');
+  assert.ok(await pkgRow(fresh, 'sample').getByText('Download').isVisible());
+});
+
+async function abortNextPackageWrite(page) {
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      const result = put.apply(this, args);
+      if (this.name === 'sources') {
+        IDBObjectStore.prototype.put = put;
+        this.transaction.abort();
+      }
+      return result;
+    };
+  });
+}
+
+test('Packages: reuse tab-only dependencies without persisting an incomplete graph', async t => {
+  const page = await open(t);
+  const requests = await mockPackages(page);
+  await page.click('#packages');
+  await abortNextPackageWrite(page);
+  await packageAction(page, 'common', 'Download', 'Remove');
+  assert.match(await pkgRow(page, 'common').textContent(), /This tab only/);
+  await page.route(treeURL('common'), route => {
+    requests.push(route.request().url());
+    return route.fulfill({ status: 503, headers: cors });
+  });
+  await packageAction(page, 'other', 'Download', 'Remove');
+  assert.equal(requests.filter(url => url === treeURL('common')).length, 1);
+  assert.match(await pkgRow(page, 'other').textContent(), /This tab only/);
+  assert.match(await pkgRow(page, 'common').textContent(), /Required by other/);
+  // Recovered storage can persist an independent installation, but neither
+  // the tab-only dependency nor its dependent should leak into IndexedDB.
+  await packageAction(page, 'sample', 'Download', 'Remove');
+  const fresh = await packageTab(page);
+  assert.match(await fresh.textContent('#package-status'), /^1 installed/);
+  assert.ok(await pkgRow(fresh, 'sample').getByText('Remove').isVisible());
+  await packageAction(page, 'other', 'Remove', 'Download');
+  assert.ok(await pkgRow(page, 'common').getByText('Remove').isVisible());
+});
+
+test('Packages: failed removal keeps the persisted graph and offers retry after a tab-only install', async t => {
+  const page = await open(t);
+  await mockPackages(page);
+  await page.click('#packages');
+  await packageAction(page, 'greeting', 'Download', 'Remove');
+  await abortNextPackageWrite(page);
+  await packageAction(page, 'sample', 'Download', 'Remove');
+  assert.match(await pkgRow(page, 'sample').textContent(), /This tab only/);
+  await abortNextPackageWrite(page);
+  await packageAction(page, 'greeting', 'Remove', 'Retry removal');
+  assert.match(await page.textContent('#package-status'), /Could not remove greeting/);
+  assert.equal(await page.textContent('#packages span'), '3');
+  assert.match(await pkgRow(page, 'greeting').textContent(), /Installed/);
+  const fresh = await packageTab(page);
+  assert.equal(await fresh.textContent('#packages span'), '2');
+  await packageAction(page, 'greeting', 'Retry removal', 'Download');
+  assert.equal(await page.textContent('#packages span'), '1');
+  const after = await packageTab(page);
+  assert.ok(await after.isHidden('#packages span'));
 });
