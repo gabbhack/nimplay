@@ -61,12 +61,15 @@ proc generate(format: string) =
   conf.searchPaths.add(conf.libpath)
   for subdir in stdlibDirs:
     conf.searchPaths.add(AbsoluteDir(lib / subdir))
-  # Nested modules can import from the project root. Packages are mounted
-  # separately, after the standard library, so pkg/ imports also work.
-  conf.searchPaths.add(conf.projectPath)
   if dirExists("/packages"):
     for kind, path in walkDir("/packages"):
       if kind == pcDir: conf.searchPaths.add(AbsoluteDir(path))
+  # Nim's pkg/ lookup skips only paths under libpath. Put the project-root
+  # fallback there so a missing package cannot silently resolve to a local
+  # file. Normal imports canonicalize the link back to /tmp for diagnostics.
+  const fallback = lib / ".project"
+  createSymlink(conf.projectPath.string, fallback)
+  conf.searchPaths.add(AbsoluteDir(fallback))
   conf.nimcacheDir = AbsoluteDir("/out")
   conf.outDir = conf.projectPath
   # std/compilesettings reads the output name during semantic analysis.

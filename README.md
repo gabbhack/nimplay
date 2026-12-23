@@ -101,6 +101,8 @@ import pkg/bigints
 echo initBigInt(2).pow(100)
 ```
 
+- Use `import pkg/name` to select an installed module even when a project file
+  has the same name. A missing package is an import error, not a local fallback.
 - Opening **Packages** fetches the registry. Search stays local. Neither
   running an `import` nor opening a share link downloads third-party code.
   On another device, open **Packages** and download the missing names listed
