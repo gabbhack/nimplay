@@ -26,22 +26,30 @@ Opening a shared link in the same tab asks before replacing unsaved edits.
 - Nothing is downloaded until you use or install a compiler. **Compilers**
   lists the installed packages, actual download progress, and removal controls.
   Sizes and progress count package bytes before HTTP compression, not network
-  traffic. HTTPS or localhost enables SHA-256 verification and Cache Storage.
+  traffic. All Nim versions share one ~25 MB C toolchain, downloaded once and
+  removed with the last installed Nim version. Nimony does not need it.
+  HTTPS or localhost enables SHA-256 verification and Cache Storage.
   The cache is best-effort: the browser may evict packages under storage
   pressure. **Partial** packages count toward the cached total but are not
-  installed. **Download**, **Run** and **Generate** verify the cached files and
-  fetch only missing or damaged components. **Remove** clears the tab's copy
+  installed. **Not verified** means all files are present, but this tab has
+  not checked them together yet (for example after a reload or SDK repair).
+  **Verify** checks the package without running it. **Download**, **Verify**,
+  **Run** and **Generate** check the bytes read from storage and fetch only
+  missing or damaged components. **Remove** clears the tab's copy
   even if storage is unavailable. Files that could not be deleted stay in the
   cached total until the manager confirms they are gone. Choose **Retry removal**
   to delete the remaining files without downloading anything.
   The manager refreshes when opened and listens for changes from
   other tabs where supported. No persistent storage permission is requested.
-  Without Cache Storage, packages only last for the current page. Source code
-  and results are not saved to the compiler cache.
+  Tabs check Cache Storage before downloading and use Web Locks to coordinate
+  updates. A catalog digest in localStorage prevents older tabs from pruning
+  a newer deployment. Without these storage and locking APIs, packages only
+  last for the current page. Source and results are never saved in this cache.
 - On small screens switch between **Code** and **Output**. Select a linked
   diagnostic to return to its location in `main.nim`. For runtime errors in the
   standard library, NimPlay uses the innermost valid `main.nim` stack frame if
-  there is no direct location. Errors without a user location remain plain text.
+  there is no direct location. Native stack frames usually identify a line,
+  not a column. Errors without a user location remain plain text.
   Tab accepts a completion, Enter inserts a newline and Ctrl+Space requests
   suggestions for the current word. Suggestions use Nim keywords and words
   in the file, not a language server. Errors are
@@ -64,7 +72,8 @@ code such as Nim `static` blocks, but never runs the generated program.
 
 - **C**, **C++** and **LLVM IR** show the translation unit for `main.nim`, not
   the runtime, headers or other modules needed to link a standalone program.
-  They use the playground's 32-bit target. Nim uses its compiler passes;
+  They use the playground's 32-bit target. Nim uses the selected backend's
+  normal settings, not the WASI-specific options for **Run**;
   Nimony uses `lengc` after lowering and dead-code elimination. The playground
   displays these files as emitted, without invoking a native compiler. In
   particular, Nimony's experimental C++ output may not compile as-is.
@@ -80,44 +89,56 @@ code such as Nim `static` blocks, but never runs the generated program.
 ## Local build
 
 Use an official [Nim Linux x64 distribution](https://nim-lang.org/install_unix.html)
-with compiler sources, Python 3, and [Emscripten 4.0.22](https://emscripten.org/docs/getting_started/downloads.html)
-(`emcc` on PATH). The Nimony build also uses `curl`, `tar`, a native C compiler
-and Nim 2.4.4. No Nimble packages or frontend bundler are required.
+with compiler sources, Python 3, `curl` and [Emscripten 4.0.22](https://emscripten.org/docs/getting_started/downloads.html)
+(`emcc` on PATH). The Nim catalog build uses Node 22+ and npm for the pinned
+Clang/LLD binaries, WASI shim and bundler. Building Nimony alone needs `tar`,
+a native C compiler and Nim 2.4.4, but not npm.
 
 ```sh
+npm ci
 python3 tools/build.py nim      # or: nimble wasm
 python3 tools/build.py nimony   # or: nimble nimony
 python3 -m http.server 8000 --bind 127.0.0.1 --directory public
 ```
 
 Open <http://127.0.0.1:8000/>. Either compiler can be built independently.
-Switch the `nim` on PATH and repeat the first command to add a version. Each
+Switch the `nim` on PATH and repeat the Nim build to add a version. Each
 build writes `public/compilers/<id>/package.json` and updates the catalog. To
 regenerate the catalog after merging or removing packages, run
 `python3 tools/build.py index` (or `nimble frontend`). Deploy the entire
 `public/` directory. Serve `.js` as JavaScript and enable HTTP compression for
-`.js`, `.wasm` and `.data`. Serve `stdlib.gz` as an ordinary file **without** a
-`Content-Encoding: gzip` header. The worker decompresses it itself.
+`.js`, `.wasm` and `.data`. Serve all `.gz` files **without** the
+`Content-Encoding: gzip` header. The worker uses `DecompressionStream`.
 
 `tools/nim.sha256` pins the official releases. On Linux, `tools/build-series.sh 2.4`
 reproduces one CI job; other choices are `1.6`, `2.0`, `2.2` and `nimony`.
-CI builds the series in parallel and tests the combined catalog before deploying
+CI uses `--no-index` to build the series in parallel, assembles the shared
+files once in `tools/build.py index` and tests the combined catalog before deploying
 `master` to `gh-pages`. Generated files under `build/` and `public/compilers/`
 are ignored. The compiler download is not part of the initial page load.
 
 ## Execution model
 
-- **Nim** in Run mode uses `compiler/nimeval` in `src/nimscript.nim`. This is a
-  NimScript VM, not native C compilation. Only VM-compatible code and libraries
-  run. The compiler hook sends the file, row, byte column, severity and message
-  separately from program output. The editor converts byte offsets to UTF-16.
-  All supported Nim VMs target `wasm32` with the Linux OS profile. For example,
-  `echo hostCPU, " ", defined(wasm32)` prints `wasm32 true` on every release,
-  independent of the device running the browser. From Nim 1.6.12 onwards, ARC
-  frees temporary allocations during heavy imports (e.g. `std/json`), trading
-  larger compiler binaries for lower peak memory. Nim 1.6.0–1.6.10 keep
-  `--gc:none` because ARC breaks imports or loses output in those VM builds.
-  Their heaps are reclaimed when the worker terminates.
+- **Nim** in Run mode executes WebAssembly, not NimScript. `src/webnim.nim` uses the
+  selected compiler's C backend and standard library in a worker. Clang compiles
+  the generated C files, then `wasm-ld` links a WASI executable. `src/wasi.js`
+  instantiates it separately from the compiler, with empty stdin, separate
+  stdout and stderr, no environment variables and no filesystem access. Compile-time
+  evaluation (macros and `static`) still works; its messages and diagnostics
+  are not program stdout. The editor uses the compiler's UTF-8 byte columns.
+
+  Nim targets `wasm32` with the Linux OS profile, ARC and threads off. For
+  example, `echo hostCPU, " ", defined(c)` prints `wasm32 true`. Pointers,
+  exceptions, destructors and `importc` calls into the bundled C library work.
+  This is **not** a Linux host: APIs missing from WASI, native libraries,
+  subprocesses, arbitrary compiler/linker flags and multi-file projects are
+  unsupported. C and linker errors are shown in the output pane.
+
+  Compiler downloads use [clang-wasm](https://www.npmjs.com/package/@live-codes/clang-wasm)
+  and [browser_wasi_shim](https://www.npmjs.com/package/@bjorn3/browser_wasi_shim).
+  `tools/wasi.py` packages only the required tools, headers, libraries and
+  notices in `public/compilers/wasi/`. The version-specific compiler itself
+  uses ARC from 1.6.12 onwards and a one-shot heap on older releases.
 - **Nimony** is a separate, experimental wasm32 target, pinned in
   `tools/nimony.py`. At build time, the native driver prepares standard modules
   for the standalone target. In the browser `public/assets/worker.js` passes user
@@ -128,7 +149,7 @@ are ignored. The compiler download is not part of the initial page load.
   std/syncio` for `echo` in Nimony; the examples use a conditional import so
   they work in both engines. Only the standard modules prebuilt in `IMPORTS`
   and their dependencies are available. No package installation, native FFI,
-  external commands, or multi-file projects. Requires `DecompressionStream`.
+  external commands, or multi-file projects.
 - Each run owns a new worker, heap and virtual filesystem. **Stop** terminates
   the worker. There is a 30-second execution deadline and a 256 KiB output
   limit shared by stdout and stderr, measured in UTF-8 bytes including newlines.
@@ -137,7 +158,7 @@ are ignored. The compiler download is not part of the initial page load.
 ## Browser tests
 
 Build at least one package first. Build Nim and Nimony to include comparisons.
-Node 22+ is only needed for the test suite. Tests start their own loopback server.
+Tests use Node 22+ and start their own loopback server.
 
 ```sh
 npm ci

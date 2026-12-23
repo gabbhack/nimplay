@@ -1,6 +1,13 @@
 {
   "name": "nimplay-browser-tests",
   "private": true,
-  "scripts": { "test": "node --test tests/browser.cjs" },
-  "devDependencies": { "playwright": "1.57.0" }
+  "scripts": {
+    "test": "node --test tests/browser.cjs"
+  },
+  "devDependencies": {
+    "@bjorn3/browser_wasi_shim": "0.4.2",
+    "@live-codes/clang-wasm": "0.3.0",
+    "esbuild-wasm": "0.28.2",
+    "playwright": "1.57.0"
+  }
 }

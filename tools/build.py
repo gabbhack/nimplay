@@ -6,8 +6,8 @@ import shutil
 from pathlib import Path
 import subprocess
 
-ROOT = Path(__file__).resolve().parents[1]
-BUILD = ROOT / 'build'
+from common import BUILD, ROOT
+
 PACKAGES = ROOT / 'public/compilers'
 
 
@@ -17,14 +17,14 @@ def run(*args, cwd=ROOT, **opts):
 
 def nim_info():
     info = run('nim', 'dump', '--dump.format:json', '--hints:off',
-               'src/nimscript.nim', capture_output=True)
+               'src/webnim.nim', capture_output=True)
     conf = json.loads(info.stdout)
-    if not (Path(conf['prefixdir']) / 'compiler/nimeval.nim').exists():
+    if not (Path(conf['prefixdir']) / 'compiler/cgen.nim').exists():
         raise SystemExit('Install the official Nim distribution with compiler sources.')
     return conf['version'], conf['libpath']
 
 
-def compile_wasm(src, dest, *, vm=False, lib=None):
+def compile_wasm(src, dest, *, lib=None):
     cache = BUILD / dest.parent.name / dest.stem
     dest.parent.mkdir(parents=True, exist_ok=True)
     cache.mkdir(parents=True, exist_ok=True)
@@ -32,19 +32,15 @@ def compile_wasm(src, dest, *, vm=False, lib=None):
     run('emcc', '-Oz', '-c', ROOT / 'src/no_spawn.c', '-o', stub)
     flags = ['-Oz', '-sSTACK_SIZE=8388608', '-sINITIAL_MEMORY=33554432',
              '-sALLOW_MEMORY_GROWTH=1', '-sMAXIMUM_MEMORY=536870912',
-             '-sMODULARIZE=1', '-sEXPORT_NAME=createTool', '-sENVIRONMENT=worker,node']
-    if vm:
-        flags += ['-sEXPORTED_FUNCTIONS=_main,_runScript', '-sEXPORTED_RUNTIME_METHODS=ccall,FS',
-                  '--preload-file', f'"{lib}@/nim/lib"']
-    else:
-        flags += ['-sINVOKE_RUN=0', '-sEXIT_RUNTIME=1', '-sEXPORTED_RUNTIME_METHODS=FS,callMain']
-    # ARC lowers peak memory during imports. With Nim 1.6.0–1.6.10 it
-    # breaks std/json or silently drops VM output; keep their one-shot heaps.
-    legacy = vm and tuple(map(int, dest.parent.name.split('.'))) < (1, 6, 12)
-    # vmops.registerAdditionalOps only installs compiler callbacks (including
-    # std/compilesettings) when the embedded compiler is built with nimcore.
-    # Its osproc dependency must match Emscripten's 64-bit time_t on wasm32.
-    defines = ['-d:nimcore', '-d:nimUse64BitCTime'] if vm else []
+             '-sMODULARIZE=1', '-sEXPORT_NAME=createTool', '-sENVIRONMENT=worker,node',
+             '-sINVOKE_RUN=0', '-sEXIT_RUNTIME=1', '-sEXPORTED_RUNTIME_METHODS=FS,callMain']
+    if lib:
+        flags += ['--preload-file', f'"{lib}@/nim/lib"']
+    # Old compilers need a one-shot heap to avoid ARC bugs during imports.
+    legacy = lib and tuple(map(int, dest.parent.name.split('.'))) < (1, 6, 12)
+    # Keep all code generators and the compiler callbacks used by
+    # std/compilesettings. Emscripten uses 64-bit time_t even on wasm32.
+    defines = ['-d:nimcore', '-d:nimUse64BitCTime'] if lib else []
     run('nim', 'c', '--hints:off', '-d:release', '--opt:none', *defines,
         '--gc:none' if legacy else '--mm:arc', '--threads:off', '--os:linux',
         '--cpu:wasm32', '--cc:clang', '--clang.exe:emcc', '--clang.linkerexe:emcc',
@@ -53,18 +49,24 @@ def compile_wasm(src, dest, *, vm=False, lib=None):
         f'--out:{dest}', src, cwd=src.parent)
 
 
-def describe(folder, engine, version, files, formats):
-    entry = {'id': folder.name, 'engine': engine, 'version': version, 'formats': formats, 'files': {}}
+def metadata(folder, files):
+    result = {}
     for name in files:
         data = (folder / name).read_bytes()
-        entry['files'][name] = {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+        result[name] = {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+    return result
+
+
+def describe(folder, engine, version, files, formats):
+    entry = {'id': folder.name, 'engine': engine, 'version': version,
+             'formats': formats, 'files': metadata(folder, files)}
     (folder / 'package.json').write_text(json.dumps(entry, indent=2) + '\n')
 
 
-def nim_vm():
+def nim_compiler():
     version, lib = nim_info()
     folder = PACKAGES / version
-    compile_wasm(ROOT / 'src/nimscript.nim', folder / 'nim.js', vm=True, lib=lib)
+    compile_wasm(ROOT / 'src/webnim.nim', folder / 'nim.js', lib=lib)
     license_file = Path(lib).parent / 'copying.txt'
     if license_file.exists():
         shutil.copy(license_file, folder)
@@ -78,6 +80,17 @@ def catalog():
     entries = [json.loads(p.read_bytes()) for p in PACKAGES.glob('*/package.json')]
     if not entries:
         raise SystemExit('No compiler packages found. Build a compiler first.')
+    # All Nim versions reference a single toolchain, built once after CI
+    # merges the version-specific artifacts. Nimony remains independent.
+    nim = [e for e in entries if e['engine'] == 'Nim']
+    if nim:
+        from wasi import build
+        folder = PACKAGES / 'wasi'
+        shared = metadata(folder, build(folder))
+        for item in shared.values():
+            item['folder'] = folder.name
+        for entry in nim:
+            entry['files'].update(shared)
     entries.sort(key=lambda e: (e['engine'] == 'Nim', tuple(map(int, e['version'].split('.')))),
                  reverse=True)
     (PACKAGES / 'index.json').write_text(json.dumps(entries, indent=2) + '\n')
@@ -87,10 +100,13 @@ def catalog():
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('target', choices=['nim', 'nimony', 'index'])
-    target = cli.parse_args().target
+    cli.add_argument('--no-index', action='store_true', help='build only the version-specific CI artifact')
+    args = cli.parse_args()
+    target = args.target
     if target == 'nim':
-        nim_vm()
+        nim_compiler()
     elif target == 'nimony':
         from nimony import build
         build(compile_wasm, describe)
-    catalog()
+    if not args.no_index:
+        catalog()
