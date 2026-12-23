@@ -4,8 +4,8 @@ import { normalizeFlags } from './flags.js';
 import { initInput, renderRuntime } from './runtime.js';
 import { formatDocument } from './format.js';
 import { highlight } from './highlight.js';
-import { initPackages, selectPackages, packageNames, packageSnapshot } from './package-manager.js';
-import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js?v=7';
+import { initPackages, selectPackages, packageNames, packageSnapshot } from './package-manager.js?v=7';
+import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js?v=8';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];
@@ -602,6 +602,7 @@ function loadPanes(layout) {
   for (const item of layout) {
     addPane(compilers.find(c => c.id === item.id), item.format, item);
   }
+  if (!panes.length && packageNames().length) addPane(compilers.find(c => c.engine === 'Nim'));
   if (!panes.length) {
     addPane(compilers[0]);
     addPane(compilers.find(c => c.engine !== compilers[0].engine));
