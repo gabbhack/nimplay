@@ -95,7 +95,12 @@ else:
 echo "héllo".toUpperAscii()`, 'run', {
         modules: [['lib/bridge.nim', 'import helper, pkg/extra\nproc answer*(x: int): int = x + value + extraValue'],
           ['helper.nim', 'const value* = 1'], ['extra.nim', 'const extraValue* = 100']],
-        packages: [{ name: 'extra', files: [{ path: 'extra.nim', data: new Blob(['const extraValue* = 1']) }] }],
+        // An ordinary nested import must pick the project helper, while
+        // pkg/extra must ignore the project's extra.nim.
+        packages: [{ name: 'extra', files: [
+          { path: 'extra.nim', data: new Blob(['const extraValue* = 1']) },
+          { path: 'helper.nim', data: new Blob(['const value* = 100']) },
+        ] }],
       });
       const invalid = await compiler.start('when not declared(echo): import std/syncio\nlet total = 123\necho totl');
       await compiler.remove();
@@ -851,16 +856,19 @@ test('Nim runtime errors keep their stack trace after a warning', { skip: !nim }
 
 test('runtime navigation preserves an unterminated stderr prefix', { skip: !nim }, async t => {
   const page = await open(t, '#v=' + nim.id);
-  await setSource(page, 'stderr.write "some error: "\nraise newException(ValueError, "demo")');
-  await run(page, 1);
-  const trace = await page.textContent('.stderr');
-  assert.match(trace, /^some error: \/tmp\/main\.nim\(2\) +main\nError: unhandled exception: demo \[ValueError\]/);
-  assert.deepEqual(await page.locator('.stderr button.issue').allTextContents(), ['/tmp/main.nim(2)']);
-  assert.match(await page.textContent('#diagnostic span'), /2:1 Error: unhandled exception: demo/);
-  await page.click('.stderr button.issue');
-  const cursor = await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getCursor());
-  assert.deepEqual([cursor.line, cursor.ch], [1, 0]);
-  assert.equal(await page.textContent('.stderr'), trace);
+  for (const prefix of ['some error: ', 'out/data']) {
+    await setSource(page, `stderr.write "${prefix}"\nraise newException(ValueError, "demo")`);
+    await run(page, 1);
+    const trace = await page.textContent('.stderr');
+    assert.ok(trace.startsWith(prefix));
+    assert.match(trace.slice(prefix.length), /^\/tmp\/main\.nim\(2\) +main\nError: unhandled exception: demo \[ValueError\]/);
+    assert.deepEqual(await page.locator('.stderr button.issue').allTextContents(), ['/tmp/main.nim(2)']);
+    assert.match(await page.textContent('#diagnostic span'), /2:1 Error: unhandled exception: demo/);
+    await page.click('.stderr button.issue');
+    const cursor = await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getCursor());
+    assert.deepEqual([cursor.line, cursor.ch], [1, 0]);
+    assert.equal(await page.textContent('.stderr'), trace);
+  }
 });
 
 test('runtime links prefer structured locations, then the innermost user frame', { skip: !nim }, async t => {
@@ -1807,9 +1815,10 @@ test('Packages: pkg/ never resolves to a same-named local module', { skip: !nim 
   await run(page);
   assert.deepEqual(await page.locator('.output').allTextContents(), ids.map(() => 'package\n'));
   await fileTab(page, 'main.nim').click();
-  await setSource(page, 'import sample\necho who');
+  await setSource(page, 'import sample, lib/nested\necho who, ":", nestedWho()');
+  await addFile(page, 'lib/nested', 'import sample\nproc nestedWho*(): string = who');
   await run(page);
-  assert.deepEqual(await page.locator('.output').allTextContents(), ids.map(() => 'project\n'));
+  assert.deepEqual(await page.locator('.output').allTextContents(), ids.map(() => 'project:project\n'));
 });
 
 test('runtime navigation skips the /tmp/ component inside an installed package path', { skip: !nim }, async t => {
