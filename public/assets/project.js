@@ -3,7 +3,7 @@
 const $ = selector => document.querySelector(selector);
 const main = 'main.nim';
 const maxFiles = 64;
-const modulePath = /^(?:[a-z][a-z0-9_]*\/)*[a-z][a-z0-9_]*\.nim$/i;
+const modulePath = /^(?:[A-Za-z]\w*\/)*[A-Za-z]\w*\.nim$/;
 
 function checkName(name, docs) {
   if (typeof name !== 'string' || name.length > 200 || !modulePath.test(name)) {
