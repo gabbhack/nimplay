@@ -41,7 +41,7 @@ divider.onkeydown = e => {
 
 const flagDialog = $('#flag-settings');
 const flagInput = $('#compiler-flags');
-let flags = '';
+let flags = '', cleanFlags = '';
 function setFlags(text) {
   flags = text;
   $('#flags').classList.toggle('active', !!flags);
@@ -506,10 +506,13 @@ function loadPanes(layout) {
 // Only narrow the comparison for engine-specific examples. Restore the
 // original versions and formats unless the user has since changed the panes.
 $('#examples').onchange = ({ target }) => {
-  const engine = target.selectedOptions[0].parentElement.dataset.engine;
+  const option = target.selectedOptions[0];
+  const engine = option.parentElement.dataset.engine;
   if (engine) {
     savedLayout ??= panes.map(({ compiler, format }) => ({ id: compiler.id, engine: compiler.engine, format }));
-    const matching = savedLayout.filter(item => item.engine === engine);
+    const formats = option.dataset.formats?.split(' ');
+    const matching = savedLayout.filter(item => item.engine === engine).map(item =>
+      !formats || formats.includes(item.format) ? item : { ...item, format: 'run' });
     loadPanes(matching.length ? matching : [compilers.find(c => c.engine === engine)]);
   } else if (savedLayout) {
     loadPanes(savedLayout);
@@ -526,8 +529,11 @@ function navigate() {
   if (location.href === currentUrl) return;
   const next = history.state?.nimplayPosition ?? (currentUrl ? position + 1 : 0);
   const link = readLink();
-  if (!link || (!editor.isClean() && editor.getValue() !== link.source &&
-      !confirm('Discard unsaved changes and open the shared code?'))) {
+  const wouldDiscard = link && (
+    (!editor.isClean() && editor.getValue() !== link.source) ||
+    (flags !== cleanFlags && flags !== link.flags)
+  );
+  if (!link || (wouldDiscard && !confirm('Discard unsaved changes and open the shared code?'))) {
     if (currentUrl && position !== next) {
       history.go(position - next);
     } else {
@@ -542,7 +548,8 @@ function navigate() {
   history.replaceState({ ...history.state, nimplayPosition: position }, '');
   stop();
   flagDialog.close();
-  setFlags(link.flags);
+  cleanFlags = link.flags;
+  setFlags(cleanFlags);
   savedLayout = null;
   editor.setValue(link.source);
   editor.clearHistory();

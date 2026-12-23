@@ -5,7 +5,7 @@ across compiler versions. Forked from [PMunch's playground](https://github.com/P
 The site is static: a compiler download contains no user code. The program and
 its output stay on the device. **Share** puts the source, flags, compiler
 versions and output formats in the URL fragment; anyone with the link can read them.
-Opening a shared link in the same tab asks before replacing unsaved edits.
+Opening a shared link in the same tab asks before discarding source or flag edits.
 
 ## Using the playground
 
@@ -64,8 +64,9 @@ Mandelbrot set, edit distance and a program that prints the compiler settings.
 The **Nimony only** examples demonstrate sum types and pattern matching,
 `ErrorCode`, overflow detection and nullable references. **Nim only** includes
 JSON and a call to WASI libc's `qsort` with a Nim callback. Engine-specific
-examples temporarily select compatible panes. Pick a shared example to restore
-your previous comparison, unless you changed the panes yourself.
+examples temporarily select compatible panes. The WASI example switches JS
+panes to **Run** because JavaScript cannot call WASI libc. Pick a shared example
+to restore your previous comparison, unless you changed the panes yourself.
 
 **Flags** applies to all panes, for both **Run** and **Generate**. Choose a
 preset or enter space-separated options (up to 512 characters). **Default**
@@ -77,7 +78,7 @@ keeps the `release` symbol but optimizes for size.
 | `-d:name`, `-d:name=value` (also `--define:`) | Set a conditional symbol or override a compile-time value, e.g. `-d:pilot=Ada`. Values can contain letters, digits, `_`, `+`, `-` and `.`. |
 | `--opt:none`, `--opt:speed`, `--opt:size` | In Nim **Run**, select Clang `-O0` (default), `-O3` or `-Os`. Nimony uses the same `shoggoth opt` pass for speed and size after dead-code elimination. |
 | `-d:release` | Define `release` and select speed optimization. |
-| `-d:danger` | Define `danger`, select speed optimization and disable runtime checks. |
+| `-d:danger` | Define `danger`, select speed optimization and disable runtime checks. Nim also defines `release`; Nimony does not. |
 | `--checks:on/off`, `--boundChecks:on/off` | Toggle runtime checks or just bounds checking. Nimony supports bounds and range checks. |
 
 Nim passes these settings to the selected backend even when generating code

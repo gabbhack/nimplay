@@ -35,7 +35,8 @@ export async function build(clang, lld, library, sources, log, opt) {
     const base = `unit${objects.length}`;
     root.set(base + '.c', new File(data));
     await tool(clang, 'clang', '-cc1', '-triple', 'wasm32-wasi', '-emit-obj', optimization,
-      '-disable-free', '-fgnuc-version=4.2.1', '-isysroot', '/', '-resource-dir', '/lib/clang/22',
+      // Nim uses -fno-strict-aliasing: differently typed pointers can alias.
+      '-relaxed-aliasing', '-disable-free', '-fgnuc-version=4.2.1', '-isysroot', '/', '-resource-dir', '/lib/clang/22',
       '-internal-isystem', '/lib/clang/22/include', '-internal-isystem', '/include/wasm32-wasi',
       // Nim 1.6 uses these even with --threads:off. WASI libc is single-threaded.
       '-Dflockfile(f)=((void)0)', '-Dfunlockfile(f)=((void)0)',
