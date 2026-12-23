@@ -88,6 +88,28 @@ function manifestTokens(text) {
   return tokens;
 }
 
+// A literal prefix is not a value: e.g. "bump" & suffix may name a
+// different repository. Require a complete assignment or argument list.
+function literalValues(tokens, i, field) {
+  const list = field === 'requires';
+  const parens = list && tokens[i]?.word === '(';
+  if (parens) i++;
+  const values = [];
+  const unsupported = () => Error(`Unsupported Nimble ${field} expression. Use string literals only.`);
+  while (true) {
+    const value = tokens[i++]?.literal;
+    if (value === undefined) throw unsupported();
+    values.push(value);
+    if (!list || tokens[i]?.word !== ',') break;
+    i++;
+    if (parens && tokens[i]?.word === ')') break; // trailing comma
+  }
+  if (parens && tokens[i++]?.word !== ')') throw unsupported();
+  const next = tokens[i];
+  if (next && !next.top && next.word !== ';') throw unsupported();
+  return values;
+}
+
 // Read only literal, top-level declarations. A .nimble file is executable
 // NimScript: never run it, its tasks, or URLs supplied as dependencies.
 function manifest(text) {
@@ -97,18 +119,16 @@ function manifest(text) {
   for (let i = 0; i < tokens.length; i++) {
     const { word, top } = tokens[i];
     if (!top) continue;
-    if (/^src_?dir$/i.test(word) && tokens[i + 1]?.word === '=') dir = tokens[i + 2]?.literal;
+    if (/^src_?dir$/i.test(word) && tokens[i + 1]?.word === '=') {
+      [dir] = literalValues(tokens, i + 2, 'srcDir');
+    }
     if (!/^requires$/i.test(word)) continue;
-    let j = i + 1;
-    if (tokens[j]?.word === '(') j++;
-    while (tokens[j]?.literal !== undefined) {
-      for (const spec of tokens[j].literal.split(',')) {
+    for (const value of literalValues(tokens, i + 1, 'requires')) {
+      for (const spec of value.split(',')) {
         const name = spec.trim().match(/^(\w[\w.-]*)(?=\s|[<>=#@~^!]|$)/)?.[1];
         if (!name) throw Error(`Unsupported Nimble requirement: ${spec}`);
         if (key(name) !== 'nim') requires.add(name);
       }
-      if (tokens[j + 1]?.word !== ',') break;
-      j += 2;
     }
   }
   return { dir, requires };

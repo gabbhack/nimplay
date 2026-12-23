@@ -101,8 +101,9 @@ import pkg/bigints
 echo initBigInt(2).pow(100)
 ```
 
-- Use `import pkg/name` to select an installed module even when a project file
-  has the same name. A missing package is an import error, not a local fallback.
+- Ordinary imports prefer project files over installed packages, even from
+  nested modules. Use `import pkg/name` to select the package explicitly.
+  A missing package is an import error, not a local fallback.
 - Opening **Packages** fetches the registry. Search stays local. Neither
   running an `import` nor opening a share link downloads third-party code.
   On another device, open **Packages** and download the missing names listed
@@ -112,10 +113,12 @@ echo initBigInt(2).pow(100)
   each download to one tree. If GitHub rate-limits the API, HTTPS and localhost
   can use jsDelivr instead, checking files against SHA-256 in its listing.
 - Literal top-level `srcDir` and `requires` declarations are read from the
-  `.nimble` file. Named dependencies are fetched recursively; Nimble scripts,
-  tasks and build hooks are **not** run. This isn't a version solver: version
-  constraints, conditional requirements, non-GitHub hosts, direct URL dependencies,
-  external assets and native build steps aren't supported.
+  `.nimble` file. Computed values in these declarations stop the download
+  rather than guessing a directory or a dependency name. Named dependencies
+  are fetched recursively; Nimble scripts, tasks and build hooks are **not**
+  run. This isn't a version solver: version constraints, conditional requirements,
+  non-GitHub hosts, direct URL dependencies, external assets and native build
+  steps aren't supported.
 - **Cancel** discards unfinished downloads. Complete installations are cached
   in IndexedDB if available, or kept in memory for this tab. **Remove** also
   removes dependencies unless the project explicitly selects them or another
