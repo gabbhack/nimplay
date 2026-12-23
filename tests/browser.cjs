@@ -1537,7 +1537,11 @@ task test, "not an install dependency":
       'src/tmp/other.nim': 'proc doBad*() =\n  raise newException(ValueError, "bad")',
     },
     common: { 'common.nim': 'const word* = "Hello"' },
-    other: { 'other.nimble': otherManifest, 'src/other.nim': 'import common\nexport common' },
+    other: {
+      'other.nimble': otherManifest,
+      'src/other.nim': 'import common\nexport common',
+      'lib/other.nim': 'import common, sample\nexport common, sample',
+    },
   };
   const files = new Map([[registryURL, JSON.stringify(index)]]);
   for (const [repo, modules] of Object.entries(repos)) {
@@ -1609,9 +1613,28 @@ test('Packages: explicit download, imports across Nim panes, cache and shared de
     assert.match(await page.locator('.output').first().textContent(), /cannot open file: greeting/);
   });
 
+test('Packages: semicolons separate top-level Nimble declarations but not task or conditional bodies', async t => {
+  const page = await open(t);
+  const requests = await mockPackages(page, `requires "common"; requires "sample"
+let version = "0.1"; srcDir = "lib"
+when false: discard; requires "unsupported"
+proc helper() = discard; requires "unsupported"
+task test, "not an install dependency":
+  echo "test"; requires "unsupported"; srcDir = "tests"`);
+  await page.click('#packages');
+  await pkgRow(page, 'other').getByText('Download').click();
+  await page.locator('#package-transfer').waitFor({ state: 'hidden' });
+  assert.equal(await page.textContent('#packages span'), '3', await page.textContent('#package-status'));
+  assert.ok(requests.includes(treeURL('common')));
+  assert.ok(requests.includes(treeURL('sample')));
+  assert.ok(requests.includes(rawURL('other', 'lib/other.nim')));
+  assert.ok(!requests.includes(rawURL('other', 'src/other.nim')));
+});
+
 test('Packages: reject computed Nimble values before downloading any sources or dependencies', async t => {
   for (const [field, manifest] of [
     ['requires', 'const suffix = "Lib"\nrequires "common" & suffix'],
+    ['requires', 'requires "sample"; requires "common" & suffix'],
     ['requires', 'requires("sample", "common" &\n  "Lib")'],
     ['requires', 'requires "common", # not all arguments are literals\n         dependencyName'],
     ['srcDir', 'srcDir = "src" & "/nested"'],
