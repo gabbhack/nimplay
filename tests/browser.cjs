@@ -588,6 +588,51 @@ test('already-open tabs reuse the SDK and complete installations without refetch
     assert.equal(await first.textContent('.output'), b + '\n');
   });
 
+test('Stop cancels a queued cache lock without reading files or occupying the run slot',
+  { skip: versions.length < 2 }, async t => {
+    const page = await open(t, '#v=' + versions.slice(0, 2).join(','), { memory: 4 });
+    await installFirst(page);
+    const holder = await page.context().newPage();
+    await holder.goto(url);
+    await holder.waitForSelector('#run:enabled');
+    const hold = () => holder.evaluate(() => new Promise(ready => {
+      window.holding = navigator.locks.request('nimplay-compilers-v1', () => new Promise(release => {
+        window.release = release;
+        ready();
+      }));
+    }));
+    const release = () => holder.evaluate(() => { release(); return holding; });
+    await page.evaluate(() => {
+      window.reads = 0;
+      const match = Cache.prototype.match;
+      Cache.prototype.match = function (...args) { reads++; return match.apply(this, args); };
+    });
+    const singles = page.locator('.single');
+    const pending = async () => (await navigator.locks.query()).pending.some(l => l.name === 'nimplay-compilers-v1');
+    async function stopWaiting(i) {
+      await singles.nth(i).click();
+      await page.waitForFunction(pending);
+      await page.click('#run');
+      await page.locator('#run').filter({ hasText: 'Download & run' }).waitFor({ timeout: 3000 });
+      assert.equal(await page.evaluate(pending), false);
+    }
+    await hold();
+    try {
+      // Cached load, then pre-download check in the same execution slot.
+      await stopWaiting(0);
+      await stopWaiting(1);
+    } finally { await release(); }
+    // Let preflight through but block the commit once downloads have begun.
+    const files = await cachedFiles(page);
+    await page.route('**/nim.wasm?*', async route => {
+      await hold();
+      await route.continue();
+    }, { times: 1 });
+    try { await stopWaiting(1); } finally { await release(); }
+    assert.deepEqual(await cachedFiles(page), files);
+    assert.equal(await page.evaluate(() => reads), 0);
+  });
+
 test('removing a Nim version preserves the shared SDK installed by another tab',
   { skip: versions.length < 2 }, async t => {
     const [a, b] = versions;
