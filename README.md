@@ -31,8 +31,11 @@ Opening a shared link in the same tab asks before replacing unsaved edits.
   HTTPS or localhost enables SHA-256 verification and Cache Storage.
   The cache is best-effort: the browser may evict packages under storage
   pressure. **Partial** packages count toward the cached total but are not
-  installed. **Download**, **Run** and **Generate** verify the cached files and
-  fetch only missing or damaged components. **Remove** clears the tab's copy
+  installed. **Not verified** means all files are present, but this tab has
+  not checked them together yet (for example after a reload or SDK repair).
+  **Verify** checks the package without running it. **Download**, **Verify**,
+  **Run** and **Generate** check the bytes read from storage and fetch only
+  missing or damaged components. **Remove** clears the tab's copy
   even if storage is unavailable. Files that could not be deleted stay in the
   cached total until the manager confirms they are gone. Choose **Retry removal**
   to delete the remaining files without downloading anything.

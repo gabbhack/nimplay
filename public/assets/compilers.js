@@ -1,5 +1,5 @@
-// A package is either complete, or not installed. Use a digest in the cache
-// key so a rebuild of the same compiler version cannot mix incompatible files.
+// A digest in each cache key keeps rebuilds separate. Inventory reports
+// completeness; only loading and checking the bytes verifies an installation.
 export const mb = bytes => (bytes / 1e6).toFixed(1) + ' MB';
 const base = new URL('../compilers/', import.meta.url);
 const cacheName = 'nimplay-compilers-v1';
@@ -109,14 +109,19 @@ class Installations {
       return false;
     }
     const keys = new Set((await this.cache.keys()).map(req => req.url));
-    const incomplete = this.items.filter(item => !item.installed);
+    const incomplete = this.items.filter(item => !item.complete);
     for (const file of this.files.values()) file.cached = keys.delete(file.url);
     // If deletion leaves only SDK files, keep them removable on the last
     // frontend's row (or one Nim row on reload), not on every Nim version.
     this.sdkRow = this.items.find(c => c.engine === 'Nim' && c.hasFrontend) ||
       this.sdkRow || this.items.find(c => c.engine === 'Nim');
-    for (const item of incomplete) if (item.installed) item.error = '';
-    for (const item of this.items) if (!item.cached) item.removalError = '';
+    for (const item of incomplete) if (item.complete) item.error = '';
+    for (const item of this.items) {
+      // Restoring the SDK can fill the last gap in another compiler. Its
+      // remaining files have not been checked by the restoring compiler.
+      if (!item.complete) item.verified = false;
+      if (!item.cached) item.removalError = '';
+    }
     if (prune) await Promise.all([...keys].map(url => this.cache.delete(url)));
     return true;
   }
@@ -210,15 +215,17 @@ class Compiler {
       return store.files.get(url);
     });
     this.update = update;
+    this.verified = false;
     this.stage = this.error = this.removalError = '';
   }
 
   get memory() { return this.files.every(f => f.memory); }
-  get installed() { return this.memory || this.files.every(f => f.cached); }
+  get complete() { return this.memory || this.files.every(f => f.cached); }
+  get installed() { return this.complete && this.verified; }
   get hasFrontend() { return this.files.some(f => !f.folder && f.cached); }
   get cached() { return this.hasFrontend || this.store.sdkRow === this ? sizeOf([this]) : 0; }
   get missing() { return sizeOf([this], true); }
-  get size() { return this.installed ? this.files.reduce((sum, f) => sum + f.size, 0) : this.missing; }
+  get size() { return this.complete ? this.files.reduce((sum, f) => sum + f.size, 0) : this.missing; }
   get bytes() { return this.downloading?.reduce((sum, f) => sum + f.bytes, 0); }
 
   get status() {
@@ -228,6 +235,7 @@ class Compiler {
     if (this.stage === 'Queued') return this.stage;
     if (this.stage) return this.stage + '…';
     if (this.installed) return this.memory ? 'This tab only' : 'Downloaded';
+    if (this.complete) return `Cached · ${mb(this.cached)} · Not verified`;
     return this.cached ? `Partial · ${mb(this.cached)} cached · ${mb(this.missing)} remaining` : 'Not downloaded';
   }
 
@@ -265,7 +273,7 @@ class Compiler {
         let persistent;
         try { persistent = await this.store.refresh(); } catch { /* Use memory if enumeration fails. */ }
         signal.throwIfAborted();
-        if (persistent && installed && !data.size && !this.installed) {
+        if (persistent && installed && !data.size && !this.complete) {
           await this.store.remove(this);
           throw Error('Cached files were evicted. Download this compiler again.');
         }
@@ -283,13 +291,18 @@ class Compiler {
             const response = await this.store.cache.match(file.url);
             if (response) {
               const buffer = await response.arrayBuffer();
-              if (this.installed || await file.verified(buffer)) {
+              // Never trust a cache key (or a previous read) for bytes that
+              // will be executed. Only pass this exact checked buffer on.
+              if (await file.verified(buffer)) {
                 transfer.push(buffer);
                 return data.set(file, buffer);
               }
             }
           } catch { /* An unreadable response needs the same repair as corrupt bytes. */ }
-          if (file.cached) repairs.add(file);
+          if (file.cached) {
+            this.verified = false;
+            repairs.add(file);
+          }
         }));
         signal.throwIfAborted();
         const needed = this.files.filter(f => !data.has(f));
@@ -297,6 +310,7 @@ class Compiler {
         if (!persistent || !await this.commit(data, repairs, signal)) {
           for (const file of this.files) file.memory = data.get(file);
         }
+        this.verified = true;
       }, signal);
       signal.throwIfAborted();
       if (!missing) return this.files.map(f => data.get(f));

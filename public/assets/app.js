@@ -73,7 +73,7 @@ function progress(el, compiler) {
 function nextCompiler() {
   const available = compilers.filter(c => !panes.some(p => p.compiler === c));
   const branch = c => c.id.slice(0, c.id.lastIndexOf('.'));
-  return available.find(c => c.engine === 'Nimony') || available.find(c => c.installed) ||
+  return available.find(c => c.engine === 'Nimony') || available.find(c => c.complete) ||
     available.find(c => panes.every(p => branch(p.compiler) !== branch(c))) || available[0];
 }
 
@@ -119,7 +119,7 @@ function update() {
       el.querySelector('.single use').setAttribute('href', c.stage ? '#stop' : '#play');
       const single = el.querySelector('.single');
       const verb = pane.format === 'run' ? 'Run' : `Generate ${formatNames[pane.format]}`;
-      single.title = c.stage ? 'Stop' : c.installed ? verb :
+      single.title = c.stage ? 'Stop' : c.complete ? verb :
         `Download & ${verb[0].toLowerCase() + verb.slice(1)} · ${mb(c.missing)}`;
       single.setAttribute('aria-label', `${single.title} (${c.name})`);
       single.disabled = !!(batch && !c.stage);
@@ -131,18 +131,18 @@ function update() {
     }
     const total = sizeOf(compilers);
     for (const [c, { row, remove }] of downloads) {
-      const partial = c.cached && !c.installed;
+      const resumable = c.cached && !c.installed;
       const removeLabel = c.removalError ? 'Retry removal' : 'Remove';
-      if (!c.stage && partial) {
+      if (!c.stage && resumable) {
         remove.textContent = removeLabel;
         if (!remove.parentNode) row.append(remove);
       } else remove.remove();
       row.querySelector('span').textContent = c.removalError || c.error ||
-        (c.stage || partial ? c.status : `${c.status} · ${mb(c.size)}`);
+        (c.stage || resumable ? c.status : `${c.status} · ${mb(c.size)}`);
       const button = row.querySelector('button');
       button.disabled = c.stage === 'Queued';
       button.textContent = button.disabled ? 'Queued' : c.stage ? 'Cancel' :
-        c.installed ? removeLabel : c.error ? 'Retry' : 'Download';
+        c.installed ? removeLabel : c.error ? 'Retry' : c.complete ? 'Verify' : 'Download';
       progress(row.querySelector('progress'), c);
     }
     $('footer').textContent = `${mb(total)} cached · Sizes before HTTP compression`;
