@@ -171,19 +171,24 @@ async function sources({ repo, prefix, name }, signal) {
   return { sha, requires, files, root, read };
 }
 
-// Build a new snapshot, including transitive dependencies. Publish nothing
-// until all files have arrived. Runs already in the queue keep the old one.
-export async function install(index, installed, item, signal, progress) {
-  const next = new Map(installed);
-  const pending = new Set([item]);
-  let count = 0, bytes = 0;
-  for (const pkg of installed.values()) {
-    count += pkg.files.length;
+export function checkLimits(graph) {
+  let files = 0, bytes = 0;
+  for (const pkg of graph.values()) {
+    files += pkg.files.length;
     bytes += pkg.size;
   }
+  if (graph.size > 32 || files > 512 || !Number.isSafeInteger(bytes) || bytes > 8 * 1024 * 1024) {
+    throw Error('Package limit: 32 packages, 512 files or 8 MiB total.');
+  }
+}
+
+// Only return the new downloads, never a stale copy of the entire cache.
+export async function download(index, installed, item, signal, progress) {
+  const additions = new Map();
+  const pending = new Set([item]);
   for (const dep of pending) {
     const { name, repo } = dep;
-    if (next.has(name)) continue;
+    if (installed.has(name)) continue;
     try {
       progress(`Reading ${name}…`);
       const { sha, requires, files, root, read } = await sources(dep, signal);
@@ -195,32 +200,44 @@ export async function install(index, installed, item, signal, progress) {
         pending.add(target);
       }
       const size = files.reduce((total, f) => total + f.size, 0);
-      count += files.length;
-      bytes += size;
-      if (next.size >= 32 || count > 512 || !Number.isSafeInteger(bytes) || bytes > 8 * 1024 * 1024) {
-        throw Error('Package limit: 32 packages, 512 files or 8 MiB total.');
-      }
       const downloaded = [];
+      additions.set(name, { name, repo, sha, size, files, dependencies });
+      checkLimits(additions);
       const queue = files.values();
       let done = 0;
       progress(`${name} · 0 / ${files.length} files`);
-      async function download() {
+      async function fetchFiles() {
         for (const file of queue) {
           const data = await read(file);
           downloaded.push({ path: file.path.slice(root.length), data });
           progress(`${name} · ${++done} / ${files.length} files`);
         }
       }
-      await Promise.all(Array.from({ length: 4 }, download));
-      next.set(name, { name, repo, sha, size, files: downloaded, dependencies, direct: dep === item });
+      await Promise.all(Array.from({ length: 4 }, fetchFiles));
+      additions.get(name).files = downloaded;
     } catch (error) {
       throw Error(`${name}: ${error.message}`);
     }
   }
+  return additions;
+}
+
+// Resolve ownership against the graph at commit time. A concurrent download
+// may have installed a different tree (and therefore different dependencies).
+export function install(installed, name, additions) {
+  const next = new Map(installed);
+  const needed = new Set([name]);
+  for (const key of needed) {
+    const existing = installed.get(key);
+    const pkg = existing || additions.get(key);
+    if (!pkg) throw Error(`${key} was removed in another tab. Retry the download.`);
+    next.set(key, { ...pkg, direct: key === name || !!existing?.direct });
+    for (const dep of pkg.dependencies) needed.add(dep);
+  }
   return next;
 }
 
-export function remove(installed, name, roots) {
+export function remove(installed, name) {
   // Keep dependencies shared by other roots, and collect orphaned cycles.
   const next = new Map();
   function keep(pkg) {
@@ -229,7 +246,7 @@ export function remove(installed, name, roots) {
     for (const child of pkg.dependencies) keep(installed.get(child));
   }
   for (const pkg of installed.values()) {
-    if (pkg.name !== name && (pkg.direct || roots.has(pkg.name))) keep(pkg);
+    if (pkg.name !== name && pkg.direct) keep(pkg);
   }
   if (next.has(name)) next.set(name, { ...next.get(name), direct: false });
   return next;

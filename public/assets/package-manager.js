@@ -1,4 +1,4 @@
-import { registry, install, remove } from './packages.js';
+import { registry, download, install, remove, checkLimits } from './packages.js';
 
 const $ = selector => document.querySelector(selector);
 const button = $('#packages');
@@ -7,7 +7,8 @@ const search = $('#package-search');
 const status = $('#package-status');
 const transfer = $('#package-transfer');
 const list = $('#package-list');
-let installed = new Map(), index, loading, request, error, db, changed;
+let stored = new Map(), temporary = new Map(), installed = new Map();
+let index, loading, request, error, db, changed, retryRemoval;
 const entries = new Map();
 let roots = new Set();
 
@@ -26,7 +27,7 @@ export async function initPackages(onChange) {
     const request = indexedDB.open('nimplay-packages', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('sources');
     db = await result(request);
-    installed = await result(db.transaction('sources').objectStore('sources').get('installed')) || new Map();
+    stored = installed = await result(db.transaction('sources').objectStore('sources').get('installed')) || new Map();
   } catch { db = null; }
   button.disabled = false;
 }
@@ -66,18 +67,63 @@ function updateCount() {
   button.title = absent.length ? `Not downloaded: ${absent.join(', ')}` : 'Manage Nim packages';
 }
 
-async function save(next) {
-  if (db) {
+function publish(graph, local) {
+  stored = graph;
+  temporary = local;
+  installed = new Map([...temporary, ...stored]);
+}
+
+// IndexedDB serializes read-write transactions on the same object store.
+// Read and mutate in one transaction, without waiting for network I/O. Only
+// storage failures return null; graph conflicts must never trigger fallback.
+function commit(mutate) {
+  if (!db) return null;
+  return new Promise((resolve, reject) => {
+    let next;
     try {
       const tx = db.transaction('sources', 'readwrite');
-      tx.objectStore('sources').put(next, 'installed');
-      await new Promise((resolve, reject) => {
-        tx.oncomplete = resolve;
-        tx.onabort = reject;
-      });
-    } catch { db = null; }
+      tx.oncomplete = () => resolve(next);
+      tx.onabort = () => resolve(null);
+      const store = tx.objectStore('sources');
+      const read = store.get('installed');
+      read.onsuccess = () => {
+        const latest = read.result || new Map();
+        try { next = mutate(latest); }
+        catch (e) {
+          // A dependency may have disappeared during the download. Retry
+          // against the actual cache instead of skipping that dependency again.
+          publish(latest, temporary);
+          changed();
+          reject(e);
+          return;
+        }
+        try { store.put(next, 'installed'); }
+        catch { tx.abort(); }
+      };
+    } catch { resolve(null); }
+  });
+}
+
+async function save(name, additions) {
+  const removing = !additions;
+  const local = removing ? remove(temporary, name) : temporary;
+  // Tab-only installs have their own graph. Do not copy them into storage
+  // on a later write or forget which removals must actually reach disk.
+  const next = removing && !stored.has(name) ? stored : await commit(latest => {
+    const graph = removing ? remove(latest, name) : install(latest, name, additions);
+    checkLimits(new Map([...local, ...graph]));
+    return graph;
+  });
+  if (next) {
+    publish(next, local);
+  } else if (removing) {
+    retryRemoval = name;
+    throw Error(`Could not remove ${name} from storage. Retry removal.`);
+  } else {
+    const fallback = install(temporary, name, new Map([...installed, ...additions]));
+    checkLimits(new Map([...fallback, ...stored]));
+    publish(stored, fallback);
   }
-  installed = next;
 }
 
 async function change(item) {
@@ -90,19 +136,20 @@ async function change(item) {
   render();
   try {
     if (roots.has(name) && cached) {
-      await save(remove(installed, name, roots));
+      await save(name);
+      retryRemoval = null;
       if (!signal.aborted) roots.delete(name);
     } else {
       if (!roots.has(name) && roots.size >= 32) throw Error('Package limit: 32 packages.');
       if (!cached) {
         transfer.hidden = false;
         transfer.querySelector('button').onclick = () => request.abort();
-        const next = await install(index, installed, item, signal, text => {
+        const additions = await download(index, db ? stored : installed, item, signal, text => {
           if (!signal.aborted) transfer.querySelector('span').textContent = text;
         });
         signal.throwIfAborted();
         transfer.hidden = true;
-        await save(next);
+        await save(name, additions);
       }
       if (!signal.aborted) roots.add(name);
     }
@@ -135,8 +182,8 @@ function row(item, active) {
   if (pkg) {
     const parents = active.filter(p => p.dependencies.includes(name)).map(p => p.name);
     const via = parents.length ? ` · Required by ${parents.join(', ')}` : '';
-    info.textContent = `${db ? 'Installed' : 'This tab only'} · ${Math.ceil(pkg.size / 1024)} KiB · ${pkg.sha?.slice(0, 7) || 'jsDelivr'}${via}`;
-    action.textContent = required ? 'Required' : used ? 'Remove' : 'Use';
+    info.textContent = `${stored.has(name) ? 'Installed' : 'This tab only'} · ${Math.ceil(pkg.size / 1024)} KiB · ${pkg.sha?.slice(0, 7) || 'jsDelivr'}${via}`;
+    action.textContent = required ? 'Required' : !used ? 'Use' : retryRemoval === name ? 'Retry removal' : 'Remove';
   } else {
     info.textContent = item.description || '';
     action.textContent = repo ? 'Download' : 'Unsupported';
