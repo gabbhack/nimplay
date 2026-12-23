@@ -92,11 +92,13 @@ strong { font-weight: 550; }
 #diagnostic span { overflow-wrap: anywhere; max-height: 60px; overflow: auto; }
 #diagnostic button, .entry button { background: #31343b; color: var(--text); }
 
+#results { container-type: inline-size; }
 #panes { flex: 1; display: grid; grid-auto-rows: minmax(158px, 1fr); grid-template-columns: minmax(0, 1fr); overflow: auto; }
 article { min-height: 0; display: flex; flex-direction: column; background: #131518; }
 article + article { border-top: 1px solid #41454b; }
 .pane-tools { padding: 4px 8px; font-size: 13px; gap: 2px; }
 .pane-tools select { padding: 0 4px; font-weight: 550; width: 132px; text-overflow: ellipsis; }
+.pane-tools .format { width: 88px; color: var(--accent); }
 option { background: var(--bar); color: var(--text); }
 option:disabled { color: #80858c; }
 .pane-tools button { padding: 0; color: #bdc3cc; }
@@ -104,6 +106,13 @@ option:disabled { color: #80858c; }
 .stderr { color: var(--dim); }
 .state.failed, .issue, .load-error { color: var(--error); }
 .output { padding: 8px 18px 18px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 0; flex: 1; overflow: auto; font: 14px/1.6 var(--mono); }
+.nif-file { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--dim); font: 13px/1.4 system-ui, sans-serif; }
+.nif-file button { flex: none; color: var(--accent); background: var(--bar); }
+.result code { display: block; font: inherit; white-space: pre; }
+.result .cm-type { color: #68d6c6; }
+.result .cm-variable { color: #e5c4a8; }
+.result code mark { color: inherit; background: #48391c; }
+.result code mark .cm-comment { color: #c1c6ce; }
 .diff-note { color: var(--dim); margin-bottom: 6px; }
 mark { color: #ffe192; background: #554621; }
 ::highlight(diff) { color: #ffe192; background-color: #554621; }
@@ -127,9 +136,15 @@ h2 { font-size: 15px; font-weight: 550; margin: 0; }
 footer { color: var(--dim); padding: 10px 18px; border-top: 1px solid var(--line); font-size: 13px; }
 #notice { position: fixed; z-index: 6; background: #363b43; padding: 8px 14px; bottom: 64px; left: 50%; transform: translateX(-50%); }
 
-@media (max-width: 1000px) {
+@container (max-width: 530px) {
   .pane-tools { flex-wrap: wrap; }
   .state { order: 1; flex-basis: 100%; margin: 0 6px 2px; }
+}
+@container (max-width: 360px) {
+  .pane-tools select { padding: 0; width: 107px; font-size: 12px; }
+  .pane-tools .format { width: 76px; }
+}
+@media (max-width: 1000px) {
   .github { display: none; }
 }
 @media (max-width: 760px), (max-height: 480px) {

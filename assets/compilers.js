@@ -85,9 +85,10 @@ async function verified(file, buffer) {
 }
 
 class Compiler {
-  constructor({ id, engine, version, files }, update) {
+  constructor({ id, engine, version, formats = [], files }, update) {
     this.id = id;
     this.engine = engine;
+    this.formats = formats;
     this.name = `${engine} ${version}`;
     this.files = Object.entries(files).map(([name, meta]) => ({
       name, ...meta, url: new URL(`${id}/${name}?v=${meta.sha256}`, base).href,
@@ -211,7 +212,7 @@ class Compiler {
 
   // No source means install only. A new worker for each execution also resets
   // compiler globals, VM memory, and the filesystem between programs.
-  async start(source) {
+  async start(source, format = 'run') {
     if (this.stage) return;
     const request = this.request = new AbortController();
     const { signal } = request;
@@ -219,6 +220,9 @@ class Compiler {
     this.removalError = '';
     let worker, timer, reserved = false;
     try {
+      if (format !== 'run' && !this.formats.includes(format)) {
+        throw Error(`Unsupported output format for ${this.name}`);
+      }
       if (source !== undefined) {
         this.stage = 'Queued';
         this.update();
@@ -233,18 +237,24 @@ class Compiler {
       if (source === undefined) return;
       this.stage = 'Starting';
       this.update();
-      worker = new Worker(new URL('./worker.js', import.meta.url));
+      // v1 ignored format and always ran the source. Also nest the payload so
+      // a stale worker served at the new URL cannot read the source or files.
+      worker = new Worker(new URL('./worker.js?v=2', import.meta.url));
       const files = Object.fromEntries(this.files.map((file, i) => [file.name, data[i]]));
       return await new Promise((resolve, reject) => {
         signal.onabort = () => resolve();
         timer = setTimeout(() => reject(Error('Execution timed out after 30 seconds.')), 30000);
         worker.onerror = event => reject(Error(event.message || 'Compiler worker stopped.'));
         worker.onmessage = ({ data }) => {
-          if (!data.stage) return resolve(data);
+          if (!data.stage) {
+            if (data.format !== format) return reject(Error('Incompatible compiler worker. Reload the page.'));
+            return resolve(data);
+          }
           this.stage = data.stage;
           this.update();
         };
-        worker.postMessage({ engine: this.engine, files, source }, this.memory ? [] : data);
+        const job = { engine: this.engine, files, source, format };
+        worker.postMessage({ job }, this.memory ? [] : data);
       });
     } catch (error) {
       if (!signal.aborted) this.error = error.message || 'Download failed.';
