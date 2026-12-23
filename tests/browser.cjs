@@ -1861,12 +1861,15 @@ test('Packages: explicit download, imports across Nim panes, cache and shared de
     assert.match(await page.locator('.output').first().textContent(), /cannot open file: greeting/);
   });
 
-test('Packages: semicolons separate top-level Nimble declarations but not task or conditional bodies', async t => {
+test('Packages: semicolons separate top-level Nimble declarations but not nested statements', async t => {
   const page = await open(t);
-  const requests = await mockPackages(page, `requires "common"; requires "sample"
+  const requests = await mockPackages(page, `let helper = proc() =
+  echo "only if called"; requires "greeting"
+let callback: proc() = helper; requires "common"; requires "sample"
 let version = "0.1"; srcDir = "lib"
+var inlineHelper = proc() = discard; srcDir = "tests"
 when false: discard; requires "unsupported"
-proc helper() = discard; requires "unsupported"
+proc named() = discard; requires "unsupported"
 task test, "not an install dependency":
   echo "test"; requires "unsupported"; srcDir = "tests"`);
   await page.click('#packages');
@@ -1875,6 +1878,7 @@ task test, "not an install dependency":
   assert.equal(await page.textContent('#packages span'), '3', await page.textContent('#package-status'));
   assert.ok(requests.includes(treeURL('common')));
   assert.ok(requests.includes(treeURL('sample')));
+  assert.ok(!requests.includes(treeURL('demo'))); // greeting is only referenced inside helper
   assert.ok(requests.includes(rawURL('other', 'lib/other.nim')));
   assert.ok(!requests.includes(rawURL('other', 'src/other.nim')));
 });
