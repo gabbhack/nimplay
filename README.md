@@ -4,9 +4,9 @@ Run a Nim project in a browser and compare its output or generated code
 across compiler versions. Forked from [PMunch's playground](https://github.com/PMunch/nim-playground-frontend/).
 The site is static: a compiler download contains no user code. The program and
 its output stay on the device. **Share** puts every project file, the selected
-package names, flags, compiler versions and output formats in the URL fragment.
-Anyone with the link can read them. Opening a shared link in the same tab asks
-before discarding source or flag edits, including edits in inactive files.
+package names and versions, flags, compiler versions and output formats in the
+URL fragment. Anyone with the link can read them. Opening a shared link in the
+same tab asks before discarding source or flag edits, including edits in inactive files.
 
 ## Using the playground
 
@@ -107,12 +107,20 @@ echo initBigInt(2).pow(100)
   A missing package is an import error, not a local fallback.
 - Opening **Packages** fetches the registry. Search stays local. Neither
   running an `import` nor opening a share link downloads third-party code.
-  On another device, open **Packages** and download the missing names listed
-  first. The link carries names, not package source or a version lockfile.
-- Install only packages you trust. NimPlay downloads `.nim` files from the
-  default branches of registered GitHub repositories. The Git Trees API pins
-  each download to one tree. If GitHub rate-limits the API, HTTPS and localhost
-  can use jsDelivr instead, checking files against SHA-256 in its listing.
+  Open **Packages** to download missing packages, then choose **Run**.
+- Nim Directory and other sites can link to `#b=<base64url UTF-8 main.nim>&p=jsony@1.1.5,bigints`.
+  Use the registry name and optionally `@` followed by the exact Git tag
+  (such as `1.1.5` or `v2.0.0-rc.1`) or a full lowercase commit SHA.
+  A selection also applies when another package requires that dependency.
+  Links with packages default to Nim unless a compiler is specified with `v`.
+- The cache holds one version per package. A different version stays out of
+  the project until you choose **Replace**. **Share** keeps requested versions
+  even before download. Unversioned names use the cached copy if available,
+  otherwise the default branch.
+- Install only packages you trust. The Git Trees API pins each download to
+  one tree of a registered GitHub repository. If GitHub rate-limits the API,
+  HTTPS and localhost can use jsDelivr for unversioned downloads, checking
+  files against SHA-256 in its listing. An unavailable version fails the download.
 - Literal top-level `srcDir` and `requires` declarations are read from the
   `.nimble` file. Computed values in these declarations stop the download
   rather than guessing a directory or a dependency name. Named dependencies
