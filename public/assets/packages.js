@@ -73,8 +73,12 @@ function manifestTokens(text) {
     // A semicolon continues at the enclosing statement's indentation. A
     // block (including an inline task or conditional) owns its own semicolons.
     const columnZero = match.index === 0 || text[match.index - 1] === '\n';
-    const top = depth === 0 && (columnZero || (head !== '' && tokens.at(-1)?.word === ';'));
-    if (top) head = word;
+    const previous = tokens.at(-1)?.word;
+    const inStatement = depth === 0 && head !== '';
+    const top = (depth === 0 && columnZero) || (inStatement && previous === ';');
+    // Track the initializer's head too: in `let f = proc() = ...` the
+    // second '=' opens a body. In `let f: proc() = other` it does not.
+    if (top || (inStatement && previous === '=')) head = word;
     if (depth === 0 && word === ':' && !/^(let|var|const)$/.test(head)) head = '';
     if (depth === 0 && word === '=' && /^(proc|func|method|iterator|converter|macro|template)$/.test(head)) {
       head = '';
