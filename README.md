@@ -12,7 +12,9 @@ before discarding source or flag edits, including edits in inactive files.
 
 - Select a compiler version and an output format in each pane. **Run** (the
   default) executes the program. Choose a [code format](#generated-code) to
-  compile without running it. **Compare** adds a pane (up to six).
+  compile without running it. **Compare** adds a pane (up to six). Use
+  **Duplicate pane** to keep the same version, format and flag settings.
+  Each pane can be stopped independently, even during a shared download.
 - Ctrl/Cmd+Enter or the main button processes the same snapshot in every pane,
   using each pane's selection. Individual and batch jobs share one queue per
   tab. Two jobs can proceed at once, or just one if the browser reports at most
@@ -28,7 +30,9 @@ before discarding source or flag edits, including edits in inactive files.
   lists the installed packages, actual download progress, and removal controls.
   Sizes and progress count package bytes before HTTP compression, not network
   traffic. All Nim versions share one ~25 MB C toolchain, downloaded once and
-  removed with the last installed Nim version. Nimony does not need it.
+  removed with the last installed Nim version. Generating C, C++, JS or NIF
+  only downloads the Nim frontend. Run or a full install adds the toolchain.
+  Nimony does not need it.
   HTTPS or localhost enables SHA-256 verification and Cache Storage.
   The cache is best-effort: the browser may evict packages under storage
   pressure. **Partial** packages count toward the cached total but are not
@@ -142,7 +146,10 @@ examples temporarily select compatible panes. The WASI example switches JS
 panes to **Run** because JavaScript cannot call WASI libc. Pick a shared example
 to restore your previous comparison, unless you changed the panes yourself.
 
-**Flags** applies to all panes, for both **Run** and **Generate**. Choose a
+The editor's **Flags** apply to every inheriting pane. Open the **Flags**
+button beside a pane's format to append options, or clear **Inherit global
+flags first** for an independent configuration. Share keeps the order,
+duplicates, local options and inheritance settings. Choose a
 preset or enter space-separated options (up to 512 characters). **Default**
 clears the field. Later options override earlier ones, so `-d:release --opt:size`
 keeps the `release` symbol but optimizes for size.

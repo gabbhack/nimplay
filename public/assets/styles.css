@@ -245,3 +245,17 @@ footer, .package-note { color: var(--dim); padding: 10px 18px; border-top: 1px s
   #package-search, #file-name { font-size: 16px; }
   #files button { padding: 0 6px; }
 }
+
+#inherit-label { display: flex; align-items: center; gap: 5px; margin-block: 6px; color: var(--dim); }
+.pane-tools { flex-wrap: wrap; }
+.pane-tools .pane-flags {
+  padding: 0 6px; max-width: 128px; display: block; overflow: hidden;
+  text-overflow: ellipsis; font: 12px var(--mono); background: var(--bar);
+}
+.pane-flags.active { color: var(--accent); }
+@container (max-width: 615px) {
+  .state { order: 2; flex: 1 1 40%; margin: 0 6px; }
+  .pane-tools .pane-flags { order: 1; }
+  .pane-tools .duplicate { order: 3; }
+  .pane-tools::after { content: ''; order: 0; flex-basis: 100%; }
+}

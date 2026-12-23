@@ -1360,7 +1360,7 @@ async function cachedFiles(page) {
 // with stale tab-local state, not just BroadcastChannel's fast path.
 async function ignoreCacheUpdates(...pages) {
   await Promise.all(pages.map(page => page.evaluate(async () => {
-    const { cacheChanges } = await import('./assets/compilers.js?v=6');
+    const { cacheChanges } = await import('./assets/compilers.js?v=7');
     if (cacheChanges) cacheChanges.onmessage = null;
   })));
 }
@@ -2380,4 +2380,67 @@ test('Packages: failed removal keeps the persisted graph and offers retry after 
   assert.equal(await page.textContent('#packages span'), '1');
   const after = await packageTab(page);
   assert.ok(await after.isHidden('#packages span'));
+});
+
+test('generation only fetches the frontend, then Run adds the shared SDK', { skip: !nim }, async t => {
+  const page = await open(t, '#v=' + nim.id + '&f=c');
+  const requested = trackPackageDownloads(page);
+  const frontend = Object.keys(nim.files).filter(name => !nim.files[name].folder);
+  const size = frontend.reduce((bytes, name) => bytes + nim.files[name].size, 0);
+  assert.match(await page.textContent('#run span'), new RegExp(mb(size)));
+  for (const format of ['c', 'cpp', 'js', 'nif'].filter(f => nim.formats.includes(f))) {
+    await page.selectOption('.format', format);
+    await run(page);
+  }
+  assert.deepEqual(requested.sort(), frontend.sort());
+  assert.deepEqual(await compilerFiles(page), frontend);
+  await page.selectOption('.format', 'run');
+  await run(page);
+  assert.deepEqual(requested.sort(), Object.keys(nim.files).sort());
+});
+
+test('duplicate panes share downloads and preserve independent and inherited flags', { skip: !nim }, async t => {
+  const page = await open(t, '#v=' + nim.id + '&flags=-d:global', { memory: 8 });
+  await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+  const requested = trackPackageDownloads(page);
+  await setSource(page, 'echo defined(global), " ", defined(local)');
+  await page.click('.duplicate');
+  await page.locator('.pane-flags').last().click();
+  await page.fill('#compiler-flags', '-d:local');
+  await page.click('#apply-flags');
+  await page.locator('.duplicate').last().click();
+  await page.locator('.pane-flags').last().click();
+  assert.equal(await page.inputValue('#compiler-flags'), '-d:local');
+  await page.uncheck('#inherit');
+  await page.click('#apply-flags');
+  await run(page);
+  const expected = ['true false\n', 'true true\n', 'false true\n'];
+  assert.deepEqual(await page.locator('.output').allTextContents(), expected);
+  assert.deepEqual(requested.sort(), Object.keys(nim.files).sort());
+  await page.click('#share');
+  await page.getByText('Link copied', { exact: true }).waitFor();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  const other = await open(t, new URL(link).hash);
+  await run(other);
+  assert.deepEqual(await other.locator('.output').allTextContents(), expected);
+  await other.click('#flags');
+  await other.fill('#compiler-flags', '');
+  await other.click('#apply-flags');
+  await other.locator('.state').first().filter({ hasText: 'Outdated' }).waitFor();
+  assert.equal(await other.locator('.state').last().textContent(), 'Exit 0');
+});
+
+test('a duplicate can finish a shared download after the first pane stops', { skip: !nim }, async t => {
+  const page = await open(t, '#v=' + nim.id + ',' + nim.id + '&f=c,c', { memory: 8 });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/nim.wasm?*', async route => { await gate; await route.continue(); });
+  await page.click('#run');
+  try {
+    await page.locator('article progress:visible').nth(1).waitFor();
+    await page.locator('.single').first().click();
+  } finally { release(); }
+  await page.locator('.state').last().filter({ hasText: 'Exit 0' }).waitFor();
+  assert.equal(await page.locator('.output').first().textContent(), '');
+  assert.match(await page.locator('.output').last().textContent(), /#define NIM_INTBITS/);
 });
