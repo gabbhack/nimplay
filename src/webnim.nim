@@ -1,6 +1,6 @@
 ## Compile one file in MEMFS. Only Run prepares C for the worker to link
 ## with WASI; other formats stop at the selected backend's output.
-import std/os
+import std/[os, strutils]
 import "$nim"/compiler/[options, lineinfos, msgs, commands, condsyms, cgen,
   extccomp, idents, modulegraphs, pathutils, platform]
 when NimMajor >= 2:
@@ -50,6 +50,22 @@ proc configureWasi(conf: ConfigRef) =
   for name in ["useMalloc", "noSignalHandler", "nimBuiltinSetjmp", "nimUse64BitCTime"]:
     defineSymbol(conf.symbols, name)
 
+proc configureOptions(conf: ConfigRef) =
+  # The worker sends individual, normalized options, never a command line.
+  # Keep the target, toolchain and output paths under the driver's control.
+  for i in 2..paramCount():
+    let pair = paramStr(i).split(':', 1)
+    if pair.len != 2: quit("Invalid compiler option")
+    case pair[0]
+    of "define", "opt", "checks", "boundchecks":
+      # passCmd1 applies Nim's built-in release/danger settings. The worker
+      # sends the resolved optimization and check switches after the defines.
+      processSwitch(pair[0], pair[1], passCmd1, unknownLineInfo, conf)
+    else: quit("Unsupported compiler option")
+  # Nim's default nim.cfg also defines release for danger. We don't load it
+  # here, and replaying the release switch would undo explicit --opt overrides.
+  if conf.isDefined("danger"): defineSymbol(conf.symbols, "release")
+
 proc generate(format: string) =
   let run = format == "run"
   let conf = newConfigRef()
@@ -70,6 +86,7 @@ proc generate(format: string) =
   conf.options.excl optHints
   defineSymbol(conf.symbols, $conf.backend)
   if run: configureWasi(conf)
+  configureOptions(conf)
 
   let graph = newModuleGraph(newIdentCache(), conf)
   when NimMajor < 2: graph.registerPass(semPass)
