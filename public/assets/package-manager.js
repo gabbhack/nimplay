@@ -105,12 +105,17 @@ function commit(mutate) {
 }
 
 async function save(name, additions) {
+  const selected = roots; // Navigation can replace the project during commit.
   const removing = !additions;
-  const local = removing ? remove(temporary, name) : temporary;
-  // Tab-only installs have their own graph. Do not copy them into storage
-  // on a later write or forget which removals must actually reach disk.
-  const next = removing && !stored.has(name) ? stored : await commit(latest => {
-    const graph = removing ? remove(latest, name) : install(latest, name, additions);
+  const local = removing ? remove(temporary, name, selected) : temporary;
+  if (removing && !stored.has(name)) return publish(stored, local);
+
+  // An install relying on tab-only sources must also stay in this tab.
+  // Never persist dangling references or silently copy temporary sources to disk.
+  const tabOnly = additions && [...additions.values()].some(pkg =>
+    pkg.dependencies.some(dep => temporary.has(dep) && !stored.has(dep)));
+  const next = !tabOnly && await commit(latest => {
+    const graph = removing ? remove(latest, name, selected) : install(latest, name, additions);
     checkLimits(new Map([...local, ...graph]));
     return graph;
   });
@@ -144,7 +149,7 @@ async function change(item) {
       if (!cached) {
         transfer.hidden = false;
         transfer.querySelector('button').onclick = () => request.abort();
-        const additions = await download(index, db ? stored : installed, item, signal, text => {
+        const additions = await download(index, installed, item, signal, text => {
           if (!signal.aborted) transfer.querySelector('span').textContent = text;
         });
         signal.throwIfAborted();

@@ -118,11 +118,13 @@ echo initBigInt(2).pow(100)
   external assets and native build steps aren't supported.
 - **Cancel** discards unfinished downloads. Complete installations are cached
   in IndexedDB if available, or kept in memory for this tab. **Remove** also
-  removes dependencies no longer needed by another package. Each change uses
-  the latest cache shared across tabs. If removal fails, use **Retry removal**;
-  the package stays installed until the change is saved. To update a package,
-  remove and download it again. The combined limit is 32 packages, 512 source
-  files and 8 MiB. Compilation uses the same WASI restrictions as other Nim code.
+  removes dependencies unless the project explicitly selects them or another
+  package still needs them. Installs that depend on tab-only sources stay in the
+  same tab. Each write uses the latest cache shared across tabs. If removal
+  fails, use **Retry removal**; the package stays installed until the change is
+  saved. To update a package, remove and download it again. The combined limit
+  is 32 packages, 512 source files and 8 MiB. Compilation uses the same WASI
+  restrictions as other Nim code.
 
 ## Generated code
 
