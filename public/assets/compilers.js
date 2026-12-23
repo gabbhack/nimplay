@@ -159,7 +159,7 @@ class Component {
     this.consumers = new Set();
   }
 
-  // Only live downloads have tab-local consumers. Persistent ownership is
+  // Only active loads have tab-local consumers. Persistent ownership is
   // determined by the inventory under the cache lock, not this set.
   prepare(item) {
     this.consumers.add(item);
@@ -255,7 +255,6 @@ class Compiler {
       this.update();
       return await Promise.race([downloads, cancelled]);
     } finally {
-      for (const file of files) file.release(this);
       signal.onabort = null;
     }
   }
@@ -364,7 +363,12 @@ class Compiler {
         signal.throwIfAborted();
       }
       const transfer = [];
-      const data = await this.load(signal, transfer);
+      // Another pane can still see a missing SDK file while we wait for the
+      // cache lock. Share the finished download until commit or memory fallback,
+      // and release our interest immediately if the load fails or is cancelled.
+      const data = await this.load(signal, transfer).finally(() => {
+        for (const file of this.files) file.release(this);
+      });
       signal.throwIfAborted();
       if (source === undefined) return;
       this.stage = 'Starting';

@@ -1281,6 +1281,37 @@ test('removing a Nim version preserves the shared SDK installed by another tab',
     assert.deepEqual(await cachedFiles(second), []);
   });
 
+test('Run all shares finished SDK downloads while the first repair is waiting to commit',
+  { skip: versions.length < 2 }, async t => {
+    const [a, b] = versions;
+    const page = await open(t, `#v=${a},${b}`, { memory: 8 });
+    await run(page);
+    const installed = await cachedFiles(page);
+    const missing = ['clang.wasm.gz', 'lld.wasm.gz'];
+    for (const file of missing) await evictFile(page, file);
+    const requested = trackPackageDownloads(page);
+    await setSource(page, 'echo NimVersion');
+
+    // Hold the second pane's cache read until the first has finished its
+    // downloads and is queued for the same lock. No network timing assumptions.
+    await page.evaluate(id => {
+      const match = Cache.prototype.match;
+      Cache.prototype.match = async function (url) {
+        if (url.includes(`/${id}/nim.wasm?`)) {
+          Cache.prototype.match = match;
+          while (!(await navigator.locks.query()).pending.some(lock => lock.name === 'nimplay-compilers-v1')) {
+            await new Promise(requestAnimationFrame);
+          }
+        }
+        return match.call(this, url);
+      };
+    }, b);
+    await run(page);
+    assert.deepEqual(await page.locator('.output').allTextContents(), [a + '\n', b + '\n']);
+    assert.deepEqual(requested.sort(), missing);
+    assert.deepEqual(await cachedFiles(page), installed);
+  });
+
 test('a failed eviction repair keeps the partial frontend and SDK until explicit removal',
   { skip: versions.length < 2 }, async t => {
     const [a, b] = versions;
