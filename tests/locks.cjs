@@ -111,7 +111,7 @@ module.exports = ({ test, assert, open, run, setSource, nim }) => {
     await select(page);
     const other = await page.context().newPage();
     await repositories(other);
-    await other.goto(page.url());
+    await other.goto(page.url() + '#p=greeting');
     await other.click('#packages');
     await page.route(tree('greeting', pins.greeting), async route => {
       await row(other, 'greeting').getByText('Remove').click();
