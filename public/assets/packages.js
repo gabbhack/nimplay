@@ -1,0 +1,186 @@
+// The index contains repository URLs, not archives. GitHub's archive endpoint
+// doesn't allow cross-origin fetches. Its Git Trees API and raw files do.
+const raw = 'https://raw.githubusercontent.com';
+const key = name => name.toLowerCase().replace(/_/g, '');
+const validPath = path => /^\w[\w.+-]*(?:\/\w[\w.+-]*)*$/.test(path);
+
+async function get(url, signal) {
+  const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+  if (!response.ok) {
+    const error = Error(`HTTP ${response.status}: ${url}`);
+    error.status = response.status;
+    throw error;
+  }
+  return response;
+}
+
+function repository({ url, method, subdir }) {
+  if (typeof url !== 'string') return;
+  const match = url.match(/^https:\/\/(?:www\.)?github\.com\/([\w-]+\/[\w.-]+)\/?(?:\?subdir=([\w./-]+))?$/i);
+  if (!match || method !== 'git') return;
+  const repo = match[1].replace(/\.git$/i, '');
+  const dir = subdir || match[2] || '';
+  if (!validPath(repo) || (dir && !validPath(dir))) return;
+  return { repo, prefix: dir ? dir + '/' : '' };
+}
+
+export async function registry(signal) {
+  const response = await get(`${raw}/nim-lang/packages/master/packages.json`, signal);
+  const list = await response.json();
+  const entries = new Map(), aliases = [];
+  for (const item of list) {
+    if (typeof item?.name !== 'string' || !/^\w[\w.-]*$/.test(item.name)) continue;
+    if (typeof item.alias === 'string') aliases.push(item);
+    else {
+      const { name, description = '', tags = [] } = item;
+      const search = [name, description, tags].join(' ').toLowerCase();
+      entries.set(key(name), { name, description, search, ...repository(item) });
+    }
+  }
+  for (const { name, alias } of aliases) {
+    const target = entries.get(key(alias));
+    if (!target) continue;
+    target.search += ' ' + name.toLowerCase();
+    entries.set(key(name), target);
+  }
+  if (!entries.size) throw Error('Empty package registry.');
+  return entries;
+}
+
+// Read only literal, top-level declarations. A .nimble file is executable
+// NimScript: never run it, its tasks, or URLs supplied as dependencies.
+function manifest(text) {
+  const dir = text.match(/^src_?dir\s*=\s*"([^"\r\n]*)"/im)?.[1];
+  const requires = new Set();
+  for (const [statement] of text.matchAll(/^requires\b\s*(?:\(\s*)?"[^"\n]*"(?:\s*,\s*"[^"\n]*")*/gim)) {
+    for (const [, value] of statement.matchAll(/"([^"\n]+)"/g)) {
+      for (const spec of value.split(',')) {
+        const name = spec.trim().match(/^(\w[\w.-]*)(?=\s|[<>=#@~^!]|$)/)?.[1];
+        if (!name) throw Error(`Unsupported Nimble requirement: ${spec}`);
+        if (key(name) !== 'nim') requires.add(name);
+      }
+    }
+  }
+  return { dir, requires };
+}
+
+async function repositoryFiles(repo, signal) {
+  let response;
+  try {
+    response = await get(`https://api.github.com/repos/${repo}/git/trees/HEAD?recursive=1`, signal);
+  } catch (error) {
+    // Anonymous GitHub API requests share a small quota per IP. The CDN's
+    // listing is not pinned, so require a SHA-256 match for every file.
+    if (error.status !== 403 && error.status !== 429) throw error;
+    if (!crypto.subtle) throw Error('GitHub request limit reached. Try again later.');
+    const cdn = await get(`https://data.jsdelivr.com/v1/packages/gh/${repo}@HEAD?structure=flat`, signal);
+    const { files } = await cdn.json();
+    return {
+      base: `https://cdn.jsdelivr.net/gh/${repo}@HEAD`,
+      entries: files.map(f => ({ path: f.name.slice(1), size: f.size, hash: f.hash })),
+    };
+  }
+  // Pin all raw requests, including the manifest, to the same Git tree.
+  const { tree, sha, truncated } = await response.json();
+  if (truncated || !Array.isArray(tree) || !/^[a-f0-9]{40}$/.test(sha)) throw Error('Incomplete Git tree.');
+  return {
+    base: `${raw}/${repo}/${sha}`, sha,
+    entries: tree.filter(f => f.type === 'blob' && f.mode !== '120000'),
+  };
+}
+
+async function sources({ repo, prefix, name }, signal) {
+  if (!repo) throw Error('Only GitHub git repositories are supported.');
+  const { entries, base, sha } = await repositoryFiles(repo, signal);
+  const paths = entries.filter(f => f.path.startsWith(prefix) && validPath(f.path));
+  async function read(file) {
+    const response = await get(`${base}/${file.path}`, signal);
+    const data = await response.blob();
+    if (data.size !== file.size) throw Error(`Incomplete download: ${file.path}`);
+    if (!sha) {
+      const digest = await crypto.subtle.digest('SHA-256', await data.arrayBuffer());
+      const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
+      if (hash !== file.hash) throw Error(`Checksum mismatch: ${file.path}`);
+    }
+    return data;
+  }
+  const manifests = paths.filter(f => f.path.endsWith('.nimble') && !f.path.slice(prefix.length).includes('/'));
+  const spec = manifests.find(f => key(f.path) === key(`${prefix}${name}.nimble`)) || manifests[0];
+  if (spec && spec.size > 128 * 1024) throw Error('Nimble file too large.');
+  const { dir, requires } = manifest(spec ? await (await read(spec)).text() : '');
+  const modules = paths.filter(f => f.path.endsWith('.nim'));
+  const hasRoot = modules.some(f => key(f.path) === key(`${prefix}${name}.nim`));
+  const useSrc = !hasRoot && modules.some(f => f.path.startsWith(prefix + 'src/'));
+  if (dir?.startsWith('/')) throw Error('Unsupported srcDir.');
+  const src = dir == null ? (useSrc ? 'src' : '') : dir.replace(/^\.(?:\/|$)/, '').replace(/\/$/, '');
+  if (src && !validPath(src)) throw Error('Unsupported srcDir.');
+  const root = prefix + (src ? src + '/' : '');
+  const files = modules.filter(f => f.path.startsWith(root) &&
+    (src || !/^(?:tests?|examples?|docs?|benchmarks?|tools)\//i.test(f.path.slice(root.length))));
+  if (!files.length) throw Error('No Nim sources found.');
+  return { sha, requires, files, root, read };
+}
+
+// Build a new snapshot, including transitive dependencies. Publish nothing
+// until all files have arrived. Runs already in the queue keep the old one.
+export async function install(index, installed, item, signal, progress) {
+  const next = new Map(installed);
+  const pending = new Set([item]);
+  let count = 0, bytes = 0;
+  for (const pkg of installed.values()) {
+    count += pkg.files.length;
+    bytes += pkg.size;
+  }
+  for (const dep of pending) {
+    const { name, repo } = dep;
+    if (next.has(name)) continue;
+    try {
+      progress(`Reading ${name}…`);
+      const { sha, requires, files, root, read } = await sources(dep, signal);
+      const dependencies = [];
+      for (const request of requires) {
+        const target = index.get(key(request));
+        if (!target) throw Error(`Dependency not found in nim-lang/packages: ${request}`);
+        dependencies.push(target.name);
+        pending.add(target);
+      }
+      const size = files.reduce((total, f) => total + f.size, 0);
+      count += files.length;
+      bytes += size;
+      if (next.size >= 32 || count > 512 || !Number.isSafeInteger(bytes) || bytes > 8 * 1024 * 1024) {
+        throw Error('Package limit: 32 packages, 512 files or 8 MiB total.');
+      }
+      const downloaded = [];
+      const queue = files.values();
+      let done = 0;
+      progress(`${name} · 0 / ${files.length} files`);
+      async function download() {
+        for (const file of queue) {
+          const data = await read(file);
+          downloaded.push({ path: file.path.slice(root.length), data });
+          progress(`${name} · ${++done} / ${files.length} files`);
+        }
+      }
+      await Promise.all(Array.from({ length: 4 }, download));
+      next.set(name, { name, repo, sha, size, files: downloaded, dependencies, direct: dep === item });
+    } catch (error) {
+      throw Error(`${name}: ${error.message}`);
+    }
+  }
+  return next;
+}
+
+export function remove(installed, name, roots) {
+  // Keep dependencies shared by other roots, and collect orphaned cycles.
+  const next = new Map();
+  function keep(pkg) {
+    if (next.has(pkg.name)) return;
+    next.set(pkg.name, pkg);
+    for (const child of pkg.dependencies) keep(installed.get(child));
+  }
+  for (const pkg of installed.values()) {
+    if (pkg.name !== name && (pkg.direct || roots.has(pkg.name))) keep(pkg);
+  }
+  if (next.has(name)) next.set(name, { ...next.get(name), direct: false });
+  return next;
+}

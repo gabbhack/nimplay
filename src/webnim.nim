@@ -1,4 +1,4 @@
-## Compile one file in MEMFS. Only Run prepares C for the worker to link
+## Compile a project in MEMFS. Only Run prepares C for the worker to link
 ## with WASI; other formats stop at the selected backend's output.
 import std/os
 import "$nim"/compiler/[options, lineinfos, msgs, commands, condsyms, cgen,
@@ -61,6 +61,12 @@ proc generate(format: string) =
   conf.searchPaths.add(conf.libpath)
   for subdir in stdlibDirs:
     conf.searchPaths.add(AbsoluteDir(lib / subdir))
+  # Nested modules can import from the project root. Packages are mounted
+  # separately, after the standard library, so pkg/ imports also work.
+  conf.searchPaths.add(conf.projectPath)
+  if dirExists("/packages"):
+    for kind, path in walkDir("/packages"):
+      if kind == pcDir: conf.searchPaths.add(AbsoluteDir(path))
   conf.nimcacheDir = AbsoluteDir("/out")
   conf.outDir = conf.projectPath
   # std/compilesettings reads the output name during semantic analysis.

@@ -1,12 +1,13 @@
-import { catalog, mb, sizeOf, cacheChanges, refreshCache } from './compilers.js?v=3';
+import { catalog, mb, sizeOf, cacheChanges, refreshCache } from './compilers.js?v=5';
 import { highlight } from './highlight.js';
-import { editor, sourceLocation, runtimeLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js?v=3';
+import { initPackages, selectPackages, packageNames, packageSnapshot } from './package-manager.js';
+import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js?v=5';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];
 const downloads = new Map();
 const run = $('#run');
-const dialog = $('dialog');
+const dialog = $('#compilers');
 const diff = $('#diff');
 const formatNames = { run: 'Run', c: 'C', cpp: 'C++', llvm: 'LLVM IR', nif: 'NIF', js: 'JS' };
 const limit = 6;
@@ -37,7 +38,7 @@ divider.onkeydown = e => {
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') split(+divider.ariaValueNow + (e.key === 'ArrowLeft' ? -2 : 2));
 };
 
-$('#share').onclick = () => share(panes.map(p => p.compiler.id), panes.map(p => p.format));
+$('#share').onclick = () => share(panes.map(p => p.compiler.id), panes.map(p => p.format), packageNames());
 function refreshDownloads() {
   // Keep the last known inventory if storage becomes unavailable.
   refreshCache(compilers).then(update).catch(() => {});
@@ -145,7 +146,7 @@ function update() {
         c.installed ? removeLabel : c.error ? 'Retry' : c.complete ? 'Verify' : 'Download';
       progress(row.querySelector('progress'), c);
     }
-    $('footer').textContent = `${mb(total)} cached · Sizes before HTTP compression`;
+    $('#compilers footer').textContent = `${mb(total)} cached · Sizes before HTTP compression`;
   });
 }
 
@@ -209,7 +210,7 @@ function addPane(compiler, format = 'run') {
   };
   el.querySelector('.single').onclick = () => {
     if (pane.compiler.stage) pane.compiler.request.abort();
-    else execute(pane, editor.getValue(), revision);
+    else execute(pane, snapshot(), revision);
   };
   el.querySelector('.copy').onclick = () => {
     // Don't copy Diff annotations into the program's output.
@@ -232,7 +233,9 @@ diff.onclick = () => {
 };
 
 function formatIssue(issue) {
-  return `${issue.file.split('/').pop()}:${issue.line}:${issue.column} ${issue.level}: ${issue.message}`;
+  const file = issue.file.startsWith('/packages/') ? issue.file.slice(1) :
+    issue.file.startsWith('/tmp/') ? issue.file.slice(5) : issue.file.split('/').pop();
+  return `${file}:${issue.line}:${issue.column} ${issue.level}: ${issue.message}`;
 }
 
 // Custom highlights paint text ranges without creating an inline box per
@@ -393,11 +396,18 @@ function revised() {
   update();
 }
 editor.on('change', revised);
-async function execute(pane, source, rev) {
+editor.on('filesChanged', revised);
+
+// Snapshot once before entering the run queue, not when each slot opens.
+function snapshot() {
+  return { ...project.snapshot(), packages: packageSnapshot() };
+}
+
+async function execute(pane, { source, modules, packages }, rev) {
   pane.result = null;
   clearProblem();
   const { compiler, format } = pane;
-  const result = await compiler.start(source, format);
+  const result = await compiler.start(source, format, { modules, packages });
   if (result) {
     if (rev === revision) {
       for (const issue of result.diagnostics) issue.location = sourceLocation(issue, result.stderr);
@@ -428,7 +438,7 @@ run.onclick = async () => {
   if (batch || panes.some(p => p.compiler.stage)) return stop();
   view('results');
   batch = new AbortController();
-  const source = editor.getValue(), rev = revision;
+  const source = snapshot(), rev = revision;
   try {
     await Promise.all(panes.map(pane => execute(pane, source, rev)));
   } finally {
@@ -438,7 +448,7 @@ run.onclick = async () => {
   }
 };
 document.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !dialog.open && !e.repeat) {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('dialog[open]') && !e.repeat) {
     e.preventDefault();
     run.click();
   }
@@ -461,7 +471,7 @@ function navigate() {
   if (location.href === currentUrl) return;
   const next = history.state?.nimplayPosition ?? (currentUrl ? position + 1 : 0);
   const link = readLink();
-  if (!link || (!editor.isClean() && editor.getValue() !== link.source &&
+  if (!link || (project.wouldDiscard(link.files) &&
       !confirm('Discard unsaved changes and open the shared code?'))) {
     if (currentUrl && position !== next) {
       history.go(position - next);
@@ -479,13 +489,13 @@ function navigate() {
   panes.forEach(clearHighlights);
   panes.length = 0;
   $('#panes').replaceChildren();
-  editor.setValue(link.source);
-  editor.clearHistory();
-  editor.markClean();
+  project.reset(link.files);
+  if (selectPackages(link.packages)) notice('Open Packages to download the dependencies of this project.');
   selected = link.selected;
   if (compilers.length) loadPanes();
   view('editor');
 }
+await initPackages(() => { clearProblem(); revised(); });
 window.addEventListener('hashchange', navigate);
 navigate();
 
