@@ -41,13 +41,14 @@ export function validateState({ source, modules, selected, flags, packages, lock
   }
   if (typeof flags !== 'string' || !Array.isArray(selected) || selected.length > 6) throw Error('Invalid configuration.');
   flags = normalizeFlags(flags);
-  selected = selected.map(({ id, format = 'run', flags: local = '', inherit = true, target = '' }) => {
+  selected = selected.map(({ id, format = 'run', flags: local = '', inherit = true, target = '', revision }) => {
     if (typeof id !== 'string' || !/^[\w.-]{1,128}$/.test(id) || typeof format !== 'string' ||
         !/^[a-z]{1,20}$/.test(format) || typeof local !== 'string' || typeof inherit !== 'boolean' ||
+        (revision !== undefined && (typeof revision !== 'string' || !/^[a-f0-9]{40}$/.test(revision))) ||
         typeof target !== 'string' || target.length > 128) throw Error('Invalid pane configuration.');
     local = normalizeFlags(local);
     if (inherit && flags && local) normalizeFlags(flags + ' ' + local);
-    return { id, format, flags: local, inherit, target };
+    return { id, format, flags: local, inherit, target, revision };
   });
   return { files, selected, packages, flags, locks, inputs: validateInputs(inputs) };
 }
@@ -118,8 +119,8 @@ export async function shareURL({ source, modules, selected, flags, packages, loc
   const formats = selected.map(p => p.format);
   if (selected.length) payload += '&v=' + selected.map(p => p.id).join(',');
   if (formats.some(f => f !== 'run')) payload += '&f=' + formats.join(',');
-  if (selected.some(p => p.flags || p.inherit === false || p.target)) {
-    payload += '&o=' + encodeJSON(selected.map(({ flags, inherit, target }) => ({ flags, inherit, target })));
+  if (selected.some(p => p.flags || p.inherit === false || p.target || p.revision)) {
+    payload += '&o=' + encodeJSON(selected.map(({ flags, inherit, target, revision }) => ({ flags, inherit, target, revision })));
   }
   if (flags) payload += '&flags=' + encodeURIComponent(flags);
   if (packages.length) payload += '&p=' + packages.join(',');

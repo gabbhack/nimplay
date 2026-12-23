@@ -342,7 +342,7 @@ function libraryBrowser(dialog, compilers, current, query) {
   const browser = document.createElement('div');
   browser.className = 'library-browser';
   dialog.append(controls, browser);
-  for (const c of compilers) version.append(new Option(c.name, c.id, false, c.id === current.id));
+  for (const c of compilers) version.append(new Option(c.label, c.id, false, c.id === current.id));
   function reset() {
     browser.replaceChildren();
     browser.hidden = true;

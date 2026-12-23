@@ -59,7 +59,9 @@ function effective(pane, global = flags) {
   return [pane.inherit && global, pane.flags].filter(Boolean).join(' ');
 }
 function layout() {
-  return panes.map(({ compiler, format, flags, inherit, target }) => ({ id: compiler.id, format, flags, inherit, target }));
+  return panes.map(({ compiler, format, flags, inherit, target }) => ({
+    id: compiler.id, format, flags, inherit, target, revision: compiler.revision,
+  }));
 }
 function setFlags(text) {
   flags = text;
@@ -142,7 +144,8 @@ $('#dismiss').onclick = () => dialog.close();
 
 function installRow(compiler) {
   const row = $('#download-row').content.firstElementChild.cloneNode(true);
-  row.querySelector('strong').textContent = compiler.name;
+  row.querySelector('strong').textContent = compiler.label;
+  if (compiler.revision) row.title = compiler.revision;
   row.querySelector('button').onclick = () => {
     const active = panes.find(p => p.compiler.installation === compiler && p.compiler.stage);
     if (active) return;
@@ -170,8 +173,8 @@ function nextCompiler() {
   const unused = compilers.filter(c => !panes.some(p => p.compiler.installation === c));
   const matching = unused.filter(c => c.formats.includes(format));
   const available = matching.length ? matching : unused;
-  const branch = c => c.id.slice(0, c.id.lastIndexOf('.'));
-  return available.find(c => c.engine === 'Nimony') || available.find(c => c.complete) ||
+  const branch = c => c.revision ? c.id : c.id.slice(0, c.id.lastIndexOf('.'));
+  return available.find(c => c.engine === 'Nimony' && !c.revision) || available.find(c => c.complete) ||
     available.find(c => panes.every(p => branch(p.compiler) !== branch(c))) || available[0] || compilers[0];
 }
 
@@ -270,26 +273,29 @@ function refreshChoices() {
   // Keep the active versions together at the top of a long download list.
   const inventory = $('#inventory');
   const active = panes.map(pane => pane.compiler.installation);
-  for (const item of new Set([...active, ...compilers])) inventory.append(downloads.get(item).row);
+  const choices = [...compilers].sort((a, b) => Number(!!b.revision) - Number(!!a.revision));
+  for (const item of new Set([...active, ...choices])) inventory.append(downloads.get(item).row);
   for (const { el, compiler } of panes) {
     const select = el.querySelector('.compiler');
     select.replaceChildren();
     let group;
-    for (const c of compilers) {
-      const label = c.name.slice(0, c.name.lastIndexOf('.'));
+    select.title = compiler.label;
+    for (const c of choices) {
+      const label = c.revision ? 'Development' : c.name.slice(0, c.name.lastIndexOf('.'));
       if (group?.label !== label) {
         group = document.createElement('optgroup');
         group.label = label;
         select.append(group);
       }
       const option = new Option(c.name, c.id, false, c === compiler.installation);
+      if (c.revision) option.title = c.label;
       group.append(option);
     }
   }
   update();
 }
 
-function addPane(compiler, format = 'run', { flags = '', inherit = true, target = '' } = {}) {
+function addPane(compiler, format = 'run', { flags = '', inherit = true, target = '', revision: saved } = {}) {
   if (!compiler || panes.length >= limit) return;
   const el = $('#pane').content.firstElementChild.cloneNode(true);
   const pane = { compiler: compiler.fork(), el, format, flags, inherit, target };
@@ -297,6 +303,17 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true, target 
   $('#panes').append(el);
   const picker = el.querySelector('.format');
   const name = el.querySelector('.target');
+  const build = el.querySelector('.build');
+  function showBuild(saved) {
+    const { revision, label } = pane.compiler;
+    build.hidden = !revision;
+    if (!revision) return;
+    build.textContent = label;
+    build.href = `https://github.com/nim-lang/${pane.compiler.engine}/commit/${revision}`;
+    build.title = revision;
+    if (saved && saved !== revision) build.append(` · Saved with ${saved.slice(0, 7)}`);
+  }
+  showBuild(saved);
   function showTarget() {
     const macro = pane.format === 'macro';
     name.parentElement.hidden = !macro && pane.format !== 'arc';
@@ -337,6 +354,7 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true, target 
     projects?.changed();
     savedLayout = null;
     pane.compiler = compilers.find(c => c.id === e.target.value).fork();
+    showBuild();
     refreshFormats();
     pane.result = null;
     clearProblem();
@@ -673,7 +691,9 @@ try {
     compilers, copy, notice,
     snapshot: () => ({ ...snapshot(), flags: regressionFlags() }),
     issueLink: (ids, format) => shareURL({
-      ...getState(), flags: regressionFlags(), selected: ids.map(id => ({ id, format })),
+      ...getState(), flags: regressionFlags(), selected: ids.map(id => ({
+        id, format, revision: compilers.find(c => c.id === id).revision,
+      })),
     }),
   });
 } catch (error) {

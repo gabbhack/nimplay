@@ -65,6 +65,18 @@ including edits in inactive files.
   collected on run, not on each edit. Use **Examples → Fix a typo** to try a
   compiler-suggested replacement.
 
+## Development compilers
+
+The **Development** group offers **Nim devel** and **Nimony HEAD** alongside
+the stable releases. The version and short commit in each development pane
+link to the exact upstream source. Nim devel follows the newest stable release
+in **Find regression**. Stable compilers remain the defaults.
+
+Share links and project files record the commit used by each development
+pane. If that moving target has advanced, the pane shows the saved and current
+revisions. Running uses the build in the current catalog. Historical snapshots
+are not automatically fetched. Use the saved commit to rebuild one locally.
+
 ## Workspace tools
 
 Open **Commands** with Ctrl/Cmd+K. Type part of a command name, move with
@@ -343,17 +355,36 @@ Switch the `nim` on PATH and repeat the Nim build to add a version. Each
 build writes `public/compilers/<id>/package.json` and updates the catalog. To
 regenerate the catalog and the offline worker after editing the frontend or
 changing packages, run `python3 tools/build.py index` (or `nimble frontend`).
-Deploy the entire
-`public/` directory. Serve `.js` as JavaScript and enable HTTP compression for
+Deploy the entire `public/` directory. Serve `.js` as JavaScript and enable HTTP compression for
 `.js`, `.wasm` and `.data`. Serve all `.gz` files **without** the
 `Content-Encoding: gzip` header. The worker uses `DecompressionStream`.
 
 `tools/nim.sha256` pins the official releases. On Linux, `tools/build-series.sh 2.4`
-reproduces one CI job; other choices are `1.6`, `2.0`, `2.2` and `nimony`.
+reproduces one CI job. Other choices include `1.6`, `2.0`, `2.2` and `nimony`.
 CI uses `--no-index` to build the series in parallel, assembles the shared
 files once in `tools/build.py index` and tests the combined catalog before deploying
 `master` to `gh-pages`. Generated files under `build/` and `public/compilers/`
 and the offline worker `public/sw.js` are ignored. The compiler download is not part of the initial page load.
+
+### Building the development compilers
+
+On Linux x64, with the same build tools and an authenticated GitHub CLI,
+resolve the two revisions before building. Substitute a full commit ID for
+either lookup to reproduce an older build.
+
+```sh
+export NIM_DEVEL_REVISION=$(gh api repos/nim-lang/Nim/commits/devel --jq .sha)
+nimony_revision=$(gh api repos/nim-lang/nimony/commits/HEAD --jq .sha)
+tools/build-series.sh devel --no-index
+tools/build-series.sh nimony --no-index --revision "$nimony_revision"
+python3 tools/build.py index
+```
+
+GitHub Actions resolves the commits for every build, including a daily
+refresh scheduled for 04:17 UTC. Each development package has its own cache
+key containing the full revision. Only a successful build and browser test
+run on `master` can replace the deployed site. An upstream change that breaks
+a build leaves the previous deployment in place.
 
 ## Execution model
 
@@ -378,8 +409,8 @@ and the offline worker `public/sw.js` are ignored. The compiler download is not 
   `tools/wasi.py` packages only the required tools, headers, libraries and
   notices in `public/compilers/wasi/`. The version-specific compiler itself
   uses ARC from 1.6.12 onwards and a one-shot heap on older releases.
-- **Nimony** is a separate, experimental wasm32 target, pinned in
-  `tools/nimony.py`. At build time, the native driver prepares standard modules
+- **Nimony** is a separate, experimental wasm32 target. The stable version
+  is pinned in `tools/nimony.py`. At build time, the native driver prepares standard modules
   for the standalone target. In the browser `public/assets/worker.js` passes user
   input through real WASM tools: `webparse` (Nifler) → `nimsem` (type checking)
   → `shoggoth` (lowering and dead-code elimination) → `jorogumo` (WASM emission).
