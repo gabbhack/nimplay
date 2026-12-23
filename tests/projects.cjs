@@ -110,7 +110,7 @@ module.exports = ({ test, assert, open, source, setSource, addFile }) => {
     const state = JSON.parse(await download(page, '#export-json'));
     state.source = 'import lib/helper';
     state.modules = [['lib/helper.nim', 'echo "Hello 🌍"']];
-    state.packages = ['demo'];
+    state.packages = ['demo', 'common@v1.2.3-rc.1'];
     state.locks = { demo: 'a'.repeat(40), common: 'b'.repeat(40) };
     await page.setInputFiles('#project-file', {
       name: 'project.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(state)),
@@ -121,6 +121,7 @@ module.exports = ({ test, assert, open, source, setSource, addFile }) => {
     const files = unzipSync(zip);
     const read = name => Buffer.from(files[name]).toString();
     assert.match(read('nimplay.nimble'), /requires "demo"/);
+    assert.match(read('nimplay.nimble'), /requires "common#v1\.2\.3-rc\.1"/);
     assert.match(read('nimplay.nimble'), /bin = @\["main"\]/);
     assert.deepEqual(JSON.parse(read('nimplay.json')).locks, state.locks);
     assert.equal(read('lib/helper.nim'), 'echo "Hello 🌍"');
