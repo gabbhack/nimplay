@@ -258,8 +258,6 @@ export function install(installed, name, additions) {
 }
 
 export function remove(installed, name, roots) {
-  // A share link can select a dependency before its parent downloads it.
-  // Keep selected entries from this graph, never copies from a stale tab.
   const next = new Map();
   function keep(pkg) {
     if (next.has(pkg.name)) return;
@@ -267,7 +265,16 @@ export function remove(installed, name, roots) {
     for (const child of pkg.dependencies) keep(installed.get(child));
   }
   for (const pkg of installed.values()) {
-    if (pkg.name !== name && (pkg.direct || roots.has(pkg.name))) keep(pkg);
+    if (pkg.name !== name && pkg.direct) keep(pkg);
+  }
+  // A shared project may select a dependency that just lost its last owner.
+  // Persist these roots so another tab cannot collect them. Determine the full
+  // set before visiting their dependencies: selected roots can depend on each other.
+  const retained = [...roots].filter(key => key !== name && installed.has(key) && !next.has(key));
+  for (const key of retained) {
+    const pkg = installed.get(key);
+    keep(pkg);
+    next.set(key, { ...pkg, direct: true });
   }
   if (next.has(name)) next.set(name, { ...next.get(name), direct: false });
   return next;

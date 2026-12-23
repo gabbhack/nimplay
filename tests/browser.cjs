@@ -1905,6 +1905,22 @@ test('Packages: a shared root survives removing the package that downloaded it',
   const fresh = await packageTab(page);
   assert.match(await pkgRow(fresh, 'common').textContent(), /Installed/);
   assert.ok(await pkgRow(fresh, 'other').getByText('Download').isVisible());
+  await packageAction(fresh, 'sample', 'Download', 'Remove');
+  await packageAction(fresh, 'sample', 'Remove', 'Download');
+
+  // Reopen the remaining project from disk, not from either tab's snapshot.
+  await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+  await page.click('#share');
+  await page.getByText('Link copied', { exact: true }).waitFor();
+  const retained = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+  assert.equal(new URLSearchParams(retained.hash.slice(1)).get('p'), 'common');
+  const reopened = await page.context().newPage();
+  await reopened.goto(retained.href);
+  await reopened.waitForSelector('#run:enabled');
+  assert.equal(await reopened.textContent('#packages span'), '1');
+  await run(reopened);
+  assert.equal(await reopened.textContent('.output'), 'Hello\n');
+  assert.ok(await pkgRow(fresh, 'common').getByText('Remove').isVisible());
 });
 
 test('Packages: stale tabs merge installs and collect shared dependencies only after the last removal', async t => {
@@ -1927,6 +1943,21 @@ test('Packages: stale tabs merge installs and collect shared dependencies only a
   const e = await packageTab(a);
   assert.ok(await e.isHidden('#packages span'));
   assert.match(await e.textContent('#package-status'), /^0 installed/);
+});
+
+test('Packages: an unrelated removal in a stale tab cannot restore dropped direct ownership', async t => {
+  const a = await open(t);
+  await mockPackages(a);
+  await a.click('#packages');
+  await packageAction(a, 'common', 'Download', 'Remove');
+  await packageAction(a, 'other', 'Download', 'Remove');
+  await packageAction(a, 'sample', 'Download', 'Remove');
+  const b = await packageTab(a);
+  await packageAction(a, 'common', 'Remove', 'Required'); // still needed by other
+  await packageAction(b, 'sample', 'Remove', 'Download'); // B still selects common
+  await packageAction(a, 'other', 'Remove', 'Download');
+  const fresh = await packageTab(a);
+  assert.match(await fresh.textContent('#package-status'), /^0 installed/);
 });
 
 test('Packages: another tab installing a direct dependency wins over a stale transitive download', async t => {
