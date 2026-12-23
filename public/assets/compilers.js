@@ -3,6 +3,12 @@
 export const mb = bytes => (bytes / 1e6).toFixed(1) + ' MB';
 const base = new URL('../compilers/', import.meta.url);
 const cacheName = 'nimplay-compilers-v1';
+const revisionKey = cacheName + ':catalog';
+
+async function sha256(bytes) {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
+}
 
 // Reserve a slot before loading the package: queued runs should not hold a
 // second copy of the compiler in memory. All panes share this FIFO, including
@@ -37,14 +43,25 @@ function releaseSlot() {
 }
 
 export async function catalog(update) {
+  // Snapshot before fetching: a slow response must not supersede a catalog
+  // another tab activated while this request was in flight.
+  let previous;
+  try { previous = localStorage.getItem(revisionKey); } catch { /* storage disabled */ }
   const res = await fetch(new URL('index.json', base), { cache: 'no-cache' });
   if (!res.ok) throw Error('Compiler catalog unavailable. Build a compiler before serving NimPlay.');
-  const store = new Installations(await res.json(), update);
+  const entries = await res.json();
+  const store = new Installations(entries, update);
   try {
     // Without cross-tab locking, keep downloads private to this tab.
-    if (navigator.locks) {
+    if (navigator.locks && previous !== undefined) {
+      store.revision = await sha256(new TextEncoder().encode(JSON.stringify(entries)));
       store.cache = await caches.open(cacheName);
-      await store.lock(() => store.reconcile());
+      await store.lock(() => {
+        if (previous !== store.revision && localStorage.getItem(revisionKey) === previous) {
+          localStorage.setItem(revisionKey, store.revision);
+        }
+        return store.reconcile();
+      });
     }
   } catch {
     // Private windows and non-HTTPS development hosts can lack Cache Storage.
@@ -67,6 +84,9 @@ class Installations {
   // Called under the origin-wide lock. A tab's view of installed compilers
   // can be stale. Retain exactly the files used by complete installations.
   async reconcile(removed) {
+    // Only the active catalog may prune or commit. Detach older tabs before
+    // listing keys: even URLs they recognize can belong to a newer install.
+    if (this.cache && localStorage.getItem(revisionKey) !== this.revision) this.cache = null;
     const keys = new Set(this.cache ? (await this.cache.keys()).map(req => req.url) : []);
     const keep = new Set(), local = new Set();
     for (const part of this.bundles.values()) part.cached = part.files.every(f => keys.has(f.url));
@@ -179,10 +199,8 @@ class Bundle {
       this.update();
     }
     if (offset !== file.size) throw Error(`Incomplete download: ${file.name}`);
-    if (crypto.subtle) {
-      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', buffer));
-      const hex = Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
-      if (hex !== file.sha256) throw Error(`Checksum mismatch: ${file.name}`);
+    if (crypto.subtle && await sha256(buffer) !== file.sha256) {
+      throw Error(`Checksum mismatch: ${file.name}`);
     }
     return buffer.buffer;
   }

@@ -5,6 +5,8 @@ const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { resolve } = require('node:path');
+const { createHash } = require('node:crypto');
+const { readFileSync } = require('node:fs');
 const packages = require('../public/compilers/index.json');
 const nim = packages.find(p => p.engine === 'Nim');
 const nimony = packages.find(p => p.engine === 'Nimony');
@@ -524,29 +526,58 @@ test('Nim versions share one WASI download across cancellation, reload and remov
 async function cachedFiles(page) {
   return page.evaluate(async () => {
     const cache = await caches.open('nimplay-compilers-v1');
-    return (await cache.keys()).map(req => new URL(req.url).pathname);
+    return (await cache.keys()).map(req => req.url).sort();
   });
 }
+
+async function installFirst(page) {
+  await page.click('#manage');
+  const row = page.locator('.entry').first();
+  await row.getByText('Download', { exact: true }).click();
+  await row.getByText('Remove').waitFor();
+  await page.click('#dismiss');
+  return row;
+}
+
+test('an old catalog cannot prune a new deployment after WASI changes', { skip: !nim }, async t => {
+  const old = await open(t, '#v=' + nim.id);
+  await installFirst(old);
+  const current = await old.context().newPage();
+  // Serve a second real SDK revision in this tab only, keeping the other
+  // seven files identical so deleting even known URLs would break it.
+  const js = readFileSync(resolve(__dirname, '../public/compilers/wasi/wasi.js'), 'utf8') + '\n// new build\n';
+  const sha256 = createHash('sha256').update(js).digest('hex');
+  const entries = structuredClone(packages);
+  for (const pkg of entries) {
+    if (pkg.engine === 'Nim') Object.assign(pkg.files['wasi.js'], { sha256, size: Buffer.byteLength(js) });
+  }
+  await current.route('**/compilers/index.json', route => route.fulfill({ json: entries }));
+  await current.route('**/compilers/wasi/wasi.js?*', route => route.fulfill({ body: js }));
+  await current.goto(url + '#v=' + nim.id);
+  await installFirst(current);
+  const installed = await cachedFiles(current);
+  assert.equal(installed.length, Object.keys(nim.files).length);
+  await old.click('#run');
+  await old.waitForFunction(() => /Failed|Exit/.test(document.querySelector('.state').textContent));
+  assert.deepEqual(await cachedFiles(current), installed);
+  await current.route('**/compilers/**', route => route.abort());
+  await setSource(current, 'echo NimVersion');
+  await run(current);
+  assert.equal(await current.textContent('.output'), nim.version + '\n');
+});
 
 test('removing a Nim version preserves the shared SDK installed by another tab',
   { skip: versions.length < 2 }, async t => {
     const [a, b] = versions;
     const first = await open(t, '#v=' + a);
-    async function manage(page) {
-      await page.click('#manage');
-      const row = page.locator('.entry').first();
-      await row.getByText('Download', { exact: true }).click();
-      await row.getByText('Remove').waitFor();
-      return row;
-    }
-    const rowA = await manage(first);
+    const rowA = await installFirst(first);
     const second = await first.context().newPage();
     second.setDefaultTimeout(15000);
     await second.goto(url + '#v=' + b);
-    const rowB = await manage(second);
+    const rowB = await installFirst(second);
+    await first.click('#manage');
     await rowA.getByText('Remove').click();
     await rowA.getByText('Download', { exact: true }).waitFor();
-    await second.click('#dismiss');
     await second.route('**/compilers/**', route => route.abort());
     await setSource(second, 'echo NimVersion');
     await run(second);
