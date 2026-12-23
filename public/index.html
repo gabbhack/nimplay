@@ -8,6 +8,7 @@
   <link rel="icon" href="assets/logo_bw.png">
   <link rel="stylesheet" href="codemirror/lib/codemirror.css">
   <link rel="stylesheet" href="assets/styles.css?v=7">
+  <link rel="stylesheet" href="assets/runtime.css">
   <script src="codemirror/lib/codemirror.js"></script>
   <script src="codemirror/mode/nim/nim.js"></script>
   <script type="module" src="assets/app.js?v=7"></script>
@@ -76,6 +77,7 @@
         <div id="file-tabs" role="group" aria-label="Project files"></div>
         <button id="add-file" aria-label="New file" title="New file" aria-haspopup="dialog"><svg><use href="#plus"/></svg></button>
         <div class="spacer"></div>
+        <button id="input" aria-expanded="false" aria-controls="program-input">Input</button>
         <button id="rename-file" hidden aria-haspopup="dialog">Rename</button>
         <button id="delete-file" hidden aria-label="Delete file" title="Delete file"><svg><use href="#close"/></svg></button>
       </div>
@@ -170,6 +172,7 @@
         <button class="duplicate" title="Duplicate pane" aria-label="Duplicate pane"><svg><use href="#duplicate"/></svg></button>
         <button class="close" title="Remove compiler" aria-label="Remove compiler"><svg><use href="#close"/></svg></button>
       </div>
+      <label class="target-field" hidden><span></span><input class="target" maxlength="128" spellcheck="false" autocomplete="off"></label>
       <progress hidden></progress>
       <div class="output" tabindex="0" aria-live="polite"><div class="load-error"></div><div class="result"></div></div>
     </article>

@@ -1,12 +1,16 @@
 ## Compile a project in MEMFS. Only Run prepares C for the worker to link
-## with WASI; other formats stop at the selected backend's output.
+## with WASI. Other formats stop at the requested compiler stage.
 import std/[os, strutils]
 import "$nim"/compiler/[options, lineinfos, msgs, commands, condsyms, cgen,
-  extccomp, idents, modulegraphs, pathutils, platform]
+  extccomp, idents, modulegraphs, pathutils, platform, ast, passes, syntaxes]
+when (NimMajor, NimMinor) >= (2, 4):
+  import "$nim"/compiler/renderer
+else:
+  import "$nim"/compiler/types
 when NimMajor >= 2:
   import "$nim"/compiler/pipelines
 else:
-  import "$nim"/compiler/[modules, passes, sem, jsgen]
+  import "$nim"/compiler/[modules, sem, jsgen]
 
 const
   lib = "/nim/lib"
@@ -31,12 +35,19 @@ proc onMessage(conf: ConfigRef; loc: TLineInfo; message: string;
                level: Severity) {.gcsafe.} =
   # `compiles(...)` can emit speculative errors while loading the standard
   # library. Never turn these into real errors or abort the outer evaluation.
-  if level == Severity.Hint or conf.m.errorOutputs == {}: return
-  let file = conf.toFullPath(loc.fileIndex)
-  reportDiagnostic(file.cstring, loc.line.cint, loc.col.cint + 1,
-                   cstring($level), message.cstring)
+  if conf.m.errorOutputs == {}: return
+  if level == Severity.Hint:
+    const prefix = "expanded macro: "
+    const suffix = " [ExpandMacro]"
+    if not message.startsWith(prefix) or not message.endsWith(suffix): return
+    echo message[prefix.len ..< message.len - suffix.len]
+  else:
+    let file = conf.toFullPath(loc.fileIndex)
+    reportDiagnostic(file.cstring, loc.line.cint, loc.col.cint + 1,
+                     cstring($level), message.cstring)
   # Suppress the formatted copy, but not other writes (e.g. static: echo).
-  conf.writelnHook = proc (text: string) {.gcsafe.} = conf.writelnHook = nil
+  let previous = conf.writelnHook
+  conf.writelnHook = proc (text: string) {.gcsafe.} = conf.writelnHook = previous
 
 proc configureWasi(conf: ConfigRef) =
   conf.setCC("clang", unknownLineInfo)
@@ -57,7 +68,7 @@ proc configureOptions(conf: ConfigRef) =
     let pair = paramStr(i).split(':', 1)
     if pair.len != 2: quit("Invalid compiler option")
     case pair[0]
-    of "define", "opt", "checks", "boundchecks":
+    of "define", "opt", "checks", "boundchecks", "expandmacro", "expandarc":
       # passCmd1 applies Nim's built-in release/danger settings. The worker
       # sends the resolved optimization and check switches after the defines.
       processSwitch(pair[0], pair[1], passCmd1, unknownLineInfo, conf)
@@ -66,8 +77,66 @@ proc configureOptions(conf: ConfigRef) =
   # here, and replaying the release switch would undo explicit --opt overrides.
   if conf.isDefined("danger"): defineSymbol(conf.symbols, "release")
 
+proc printTree(n: PNode; depth = 0) =
+  let indent = repeat("  ", depth)
+  if n == nil:
+    echo indent, "Nil"
+    return
+  var line = indent & ($n.kind)[2..^1]
+  case n.kind
+  of nkIdent: line.add " " & n.ident.s.escape
+  of nkSym: line.add " " & n.sym.name.s.escape
+  of nkCharLit..nkUInt64Lit: line.add " " & $n.intVal
+  of nkFloatLit..nkFloat128Lit: line.add " " & $n.floatVal
+  of nkStrLit..nkTripleStrLit: line.add " " & n.strVal.escape
+  else: discard
+  if n.typ != nil: line.add " : " & typeToString(n.typ)
+  echo line
+  for i in 0..<n.safeLen: printTree(n[i], depth + 1)
+
+proc openTree(graph: ModuleGraph; module: PSym; idgen: IdGenerator): PPassContext =
+  if sfMainModule in module.flags: new(result)
+
+proc showTree(ctx: PPassContext; n: PNode): PNode =
+  if ctx != nil: printTree(n)
+  result = n
+
+proc explore(graph: ModuleGraph; format: string) =
+  let conf = graph.config
+  # --expandArc writes directly to stdout. Keep VM echo on the compiler log.
+  if not stdout.reopen("/out/report.tmp", fmWrite): quit("Cannot open report")
+  conf.writelnHook = proc (text: string) {.gcsafe.} =
+    if conf.m.errorOutputs != {}: stderr.writeLine(text)
+  if format == "ast":
+    printTree(parseFile(conf.fileInfoIdx(AbsoluteFile(source)), graph.cache, conf))
+  elif format == "typed":
+    when NimMajor >= 2: graph.registerPass(passes.semPass)
+    graph.registerPass(makePass(openTree, showTree))
+    graph.compileProject()
+    if stdout.getFilePos() == 0: echo "StmtList"
+  else:
+    if format == "macro":
+      conf.options.incl optHints
+      for kind in hintMin..hintMax:
+        conf.setNoteDefaults(kind, kind == hintExpandMacro)
+    if format == "check":
+      conf.setCmd(cmdCheck)
+      defineSymbol(conf.symbols, "nimcheck")
+    when NimMajor >= 2:
+      graph.setPipelinePass(if format == "arc": CgenPass else: SemPass)
+      graph.compilePipelineProject()
+    else:
+      if format == "arc": graph.registerPass(cgenPass)
+      graph.compileProject()
+    if format == "check": echo "Check passed."
+  if conf.errorCounter > 0: quit(1)
+  # A compile-time quit(0) must not publish a partial report.
+  close(stdout)
+  moveFile("/out/report.tmp", "/out/report")
+
 proc generate(format: string) =
-  let run = format == "run"
+  let inspect = format in ["check", "ast", "typed", "macro", "arc"]
+  let run = format == "run" or inspect
   let conf = newConfigRef()
   conf.structuredErrorHook = onMessage
   initDefines(conf.symbols)
@@ -99,6 +168,9 @@ proc generate(format: string) =
 
   let graph = newModuleGraph(newIdentCache(), conf)
   when NimMajor < 2: graph.registerPass(semPass)
+  if inspect:
+    explore(graph, format)
+    return
   if conf.backend == backendJs:
     conf.exc = excCpp
     setTarget(conf.target, osJS, cpuJS)

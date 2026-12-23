@@ -1,0 +1,123 @@
+const { readFile } = require('node:fs/promises');
+
+module.exports = ({ test, assert, open, run, setSource, nim, nimony }) => {
+  test('WAT disassembles the downloadable module without starting it', async t => {
+    const engines = [nim, nimony].filter(Boolean);
+    const page = await open(t, `#v=${engines.map(c => c.id)}&f=${engines.map(() => 'wat')}`);
+    await setSource(page, 'when not declared(echo): import std/syncio\nvar items = [10, 20]\nvar i = 2\necho items[i]');
+    await run(page);
+    const wabt = await require('wabt')();
+    for (const [i, engine] of engines.entries()) {
+      const pane = page.locator('article').nth(i);
+      const wat = await pane.locator('.result code').textContent();
+      assert.match(wat, /^\(module/);
+      assert.match(wat, /\(export "_start"/);
+      const timings = await pane.locator('.wasm-bar span').textContent();
+      assert.match(timings, /Compile \d/);
+      assert.doesNotMatch(timings, /Run/);
+
+      const saved = page.waitForEvent('download');
+      await pane.locator('.download-wasm').click();
+      const bytes = await readFile(await (await saved).path());
+      const module = await WebAssembly.compile(bytes);
+      const decoded = wabt.readWasm(bytes, { readDebugNames: true });
+      decoded.applyNames();
+      assert.ok(wat === decoded.toText({ foldExprs: false, inlineExport: false }), engine.id);
+      decoded.destroy();
+      await pane.locator('.inspect-wasm').click();
+      const dialog = page.locator('.wasm-info');
+      assert.match(await dialog.textContent(), /memory[\s\S]*_start|_start[\s\S]*memory/);
+      for (const { module: ns, name } of WebAssembly.Module.imports(module)) {
+        assert.ok((await dialog.textContent()).includes(ns + '.' + name));
+      }
+      await dialog.getByRole('button', { name: 'Close' }).click();
+    }
+  });
+
+  test('Input runs each case in a fresh instance of one Nim build', { skip: !nim }, async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await setSource(page, 'stdout.write stdin.readAll()');
+    await page.click('#input');
+    const inputs = page.locator('#inputs textarea[aria-label="Input"]');
+    await inputs.first().fill('héllo\n星');
+    await run(page);
+    assert.equal(await page.textContent('.output'), 'héllo\n星');
+    assert.match(await page.textContent('.wasm-bar span'), /Compile \d.*Run \d/);
+
+    await setSource(page, `static: echo "built"
+let line = stdin.readLine()
+echo line
+if line == "stop": quit(17)`);
+    await page.check('#test-mode');
+    const rows = [['héllo', 'héllo'], ['stop', 'stop'], ['3', '4']];
+    for (const [i, [input, expected]] of rows.entries()) {
+      if (i) await page.click('#add-case');
+      await inputs.nth(i).fill(input);
+      await page.locator('#inputs textarea[aria-label="Expected output"]').nth(i).fill(expected);
+    }
+    await run(page, 17);
+    assert.equal(await page.textContent('.stderr'), 'built\n');
+    const results = page.locator('.case-results tbody tr');
+    assert.deepEqual(await results.locator('td:nth-child(3)').allTextContents(), ['héllo\n', 'stop\n', '3\n']);
+    assert.deepEqual(await results.locator('td:last-child').allTextContents(), ['Pass', 'Exit 17', 'Fail']);
+    await inputs.first().fill('changed');
+    await page.locator('.state').filter({ hasText: 'Outdated' }).waitFor();
+    await page.selectOption('.format', 'c');
+    await page.waitForSelector('.wasm-bar, .case-results', { state: 'detached' });
+  });
+
+  test('Input validation rejects invalid share data before use', async t => {
+    const page = await open(t);
+    const valid = await page.evaluate(async () => {
+      const { validateInputs } = await import('./assets/runtime.js');
+      const plain = { input: 'a' }, test = { input: 'x', expected: '' };
+      return [[], [plain], [test, test], null, [null], [plain, test], [{ input: 5 }],
+        [{ input: 'x', expected: false }], [{ input: 'x'.repeat(16385) }], Array(17).fill(test)]
+        .map(cases => {
+          try { validateInputs(cases); return true; } catch { return false; }
+        });
+    });
+    assert.deepEqual(valid, [true, true, true, false, false, false, false, false, false, false]);
+  });
+
+  test('Share restores test cases without running them', async t => {
+    const page = await open(t);
+    await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+    await page.click('#input');
+    await page.check('#test-mode');
+    await page.fill('#inputs textarea[aria-label="Input"]', 'a\nβ');
+    await page.click('#add-case');
+    await page.locator('#inputs textarea').last().fill('42');
+    await page.click('#share');
+    await page.getByText('Link copied', { exact: true }).waitFor();
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    const restored = await open(t, new URL(link).hash);
+    await restored.click('#input');
+    assert.ok(await restored.isChecked('#test-mode'));
+    assert.deepEqual(await restored.locator('#inputs textarea').evaluateAll(nodes => nodes.map(n => n.value)),
+      ['a\nβ', '', '', '42']);
+    assert.equal(await restored.locator('.wasm-bar').count(), 0);
+    await restored.locator('#inputs button').first().click();
+    assert.equal(await restored.locator('#inputs textarea').count(), 2);
+  });
+
+  test('Nimony Check stops after semantic analysis and Run flags ignored input', { skip: !nimony }, async t => {
+    const page = await open(t, '#v=' + nimony.id);
+    const results = await page.evaluate(async () => {
+      const { catalog } = await import('./assets/compilers.js');
+      const compiler = (await catalog(() => {})).find(p => p.engine === 'Nimony');
+      const stages = new Set();
+      compiler.update = () => stages.add(compiler.stage);
+      const checked = await compiler.start('import std/syncio\necho 42', 'check');
+      const bad = await compiler.start('let x = unknownName', 'check');
+      const checkStages = [...stages];
+      const ran = await compiler.start('import std/syncio\necho 42', 'run', '', { cases: [{ input: 'a' }] });
+      return { checked, bad, checkStages, ran };
+    });
+    assert.equal(results.checked.code, 0);
+    assert.equal(results.bad.code, 1);
+    assert.ok(!results.checkStages.some(stage => ['Running', 'Compiling'].includes(stage)));
+    assert.ok(results.ran.compiled && results.ran.inputIgnored);
+    assert.equal(results.ran.output, '42\n');
+  });
+};

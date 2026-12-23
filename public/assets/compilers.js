@@ -214,7 +214,7 @@ class Compiler {
     this.installation = this;
     this.id = id;
     this.engine = engine;
-    this.formats = formats;
+    this.formats = [...formats, 'wat'];
     this.name = `${engine} ${version}`;
     this.files = Object.entries(files).map(([name, meta]) => {
       const url = new URL(`${meta.folder || id}/${name}?v=${meta.sha256}`, base).href;
@@ -233,7 +233,7 @@ class Compiler {
   }
 
   filesFor(format) {
-    return !format || format === 'run' ? this.files : this.files.filter(file => !file.folder);
+    return !format || format === 'run' || format === 'wat' ? this.files : this.files.filter(file => !file.folder);
   }
 
   get memory() { return this.files.every(f => f.memory); }
@@ -397,7 +397,7 @@ class Compiler {
       this.update();
       // v1 ignored format and always ran the source. Also nest the payload so
       // a stale worker served at the new URL cannot read the source or files.
-      worker = new Worker(new URL('./worker.js?v=7', import.meta.url));
+      worker = new Worker(new URL('./worker.js?v=8', import.meta.url));
       const files = Object.fromEntries(required.map((file, i) => [file.name, data[i]]));
       return await new Promise((resolve, reject) => {
         signal.onabort = () => resolve();
@@ -411,8 +411,8 @@ class Compiler {
           this.stage = data.stage;
           this.update();
         };
-        const job = { engine: this.engine, files, source, format, options };
-        if (this.engine === 'Nim') job.project = project;
+        const job = { engine: this.engine, files, source, format, options,
+          project: this.engine === 'Nim' ? project : { cases: project.cases } };
         worker.postMessage({ job }, required.every(f => f.memory) ? [] : transfer);
       });
     } catch (error) {

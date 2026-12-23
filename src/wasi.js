@@ -1,10 +1,10 @@
 // Bundled with the verified Nim toolchain, not loaded by Nimony or the editor.
 import { WASI, OpenFile, File, PreopenDirectory, Directory, ConsoleStdout } from '@bjorn3/browser_wasi_shim';
 
-// Only the build tools get the in-memory sysroot. The program gets EOF on
-// stdin, two byte sinks and no preopened directories or environment variables.
-async function command(module, args, out, err, root) {
-  const fds = [new OpenFile(new File([])), new ConsoleStdout(out), new ConsoleStdout(err)];
+// Only the build tools get the in-memory sysroot. Each program gets fresh
+// stdin and no preopened directories or environment variables.
+async function command(module, args, out, err, root, input = []) {
+  const fds = [new OpenFile(new File(input, { readonly: true })), new ConsoleStdout(out), new ConsoleStdout(err)];
   if (root) fds.push(new PreopenDirectory('/', root));
   const wasi = new WASI(args, [], fds, { debug: false });
   const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi.wasiImport });
@@ -46,9 +46,9 @@ export async function build(clang, lld, library, sources, log, opt) {
   await tool(lld, 'wasm-ld', '--gc-sections', '-z', 'stack-size=4194304', '--max-memory=536870912',
     '-Llib/wasm32-wasi', 'lib/wasm32-wasi/crt1.o', ...objects, '-lc', '-lm',
     '-Llib/clang/22/lib/wasi', '-lclang_rt.builtins-wasm32', '-o', 'main.wasm');
-  return WebAssembly.compile(root.get('main.wasm').data);
+  return root.get('main.wasm').data;
 }
 
-export function run(program, out, err) {
-  return command(program, ['main'], out, err);
+export function run(program, out, err, input) {
+  return command(program, ['main'], out, err, null, input);
 }

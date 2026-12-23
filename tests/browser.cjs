@@ -133,16 +133,17 @@ test('generate the main module with every advertised backend without running it'
     const series = pkg.id.slice(0, pkg.id.lastIndexOf('.'));
     const formats = pkg.engine === 'Nimony' ? ['c', 'cpp', 'llvm', 'nif', 'js'] :
       series === '2.4' ? ['c', 'cpp', 'nif', 'js'] : ['c', 'cpp', 'js'];
-    assert.deepEqual(pkg.formats, formats, pkg.id);
+    const tools = pkg.engine === 'Nimony' ? ['check'] : ['check', 'macro', 'arc', 'ast', 'typed'];
+    assert.deepEqual(pkg.formats, [...formats, ...tools], pkg.id);
     if (seen.has(series)) continue;
     seen.add(series);
-    const generated = await page.evaluate(async id => {
+    const generated = await page.evaluate(async ({ id, formats }) => {
       const { catalog } = await import('./assets/compilers.js');
       const compiler = (await catalog(() => {})).find(item => item.id === id);
       const stages = new Set();
       compiler.update = () => stages.add(compiler.stage);
       const results = {};
-      for (const format of compiler.formats) {
+      for (const format of formats) {
         results[format] = await compiler.start(`when not declared(echo): import std/syncio
 when declared(NimVersion):
   {.warning: "demo".}
@@ -159,7 +160,7 @@ echo artifactValue(41)`, format, '-d:withProject', {
       }
       const invalid = await compiler.start('let x = unknownName', 'c');
       return { results, invalid, stages: [...stages] };
-    }, pkg.id);
+    }, { id: pkg.id, formats });
     const { results, invalid, stages } = generated;
     assert.ok(!stages.includes('Running'), pkg.id);
     for (const format of formats) {
@@ -241,7 +242,7 @@ echo ch, "\xFE"`);
 test('compile-time quit(0) cannot report success without a generated file', { skip: !nim }, async t => {
   const page = await open(t, '#v=' + nim.id);
   await setSource(page, 'static: quit(0)\necho 42');
-  for (const format of nim.formats) {
+  for (const format of nim.formats.filter(f => ['c', 'cpp', 'js', 'nif'].includes(f))) {
     await page.selectOption('.format', format);
     await run(page, 1);
     assert.match(await page.textContent('.output'), /exited without generating a file/);
@@ -2495,3 +2496,8 @@ test('flags: restored layouts stay shareable and outdated fixes cannot edit a mo
     assert.ok(await page.locator('.issue').first().isDisabled());
     assert.ok(await page.isHidden('#diagnostic'));
   });
+
+const helpers = { test, assert, open, run, waitForExit, source, setSource, addFile, fileTab, nim, nimony, packages };
+require('./runtime.cjs')(helpers);
+require('./explorers.cjs')(helpers);
+require('./formatter.cjs')(helpers);
