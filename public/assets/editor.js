@@ -1,7 +1,5 @@
-import { createProject, readProject } from './project.js';
+import { createProject } from './project.js';
 import { examples } from './examples.js?v=7';
-import { validateInputs } from './runtime.js';
-import { normalizeFlags } from './flags.js';
 
 const $ = selector => document.querySelector(selector);
 
@@ -21,84 +19,6 @@ export async function copy(text, message) {
   } catch {
     window.prompt('Copy to clipboard:', text);
   }
-}
-
-// Keep main.nim in the legacy URL-safe #b= field; only add a second
-// payload for extra modules. No user text or dependency code goes in a query.
-const linkLimit = 1900000; // Stay below Chromium's 2 MiB URL limit.
-function decode(value) {
-  const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
-  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(binary, c => c.charCodeAt(0)));
-}
-
-function encode(value) {
-  let binary = '';
-  for (const byte of new TextEncoder().encode(value)) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_');
-}
-
-const packageRef = /^(?:[vV]?\d+(?:\.\d+)*(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?|[a-f0-9]{40})$/;
-function readPackages(params) {
-  if (!params.has('p')) return params.has('b') ? new Map() : null;
-  const specs = params.get('p').split(',', 33);
-  if (specs.length > 32 || params.getAll('p').length !== 1) throw Error();
-  const packages = new Map();
-  for (const spec of specs) {
-    const [name, ref, extra] = spec.split('@', 3);
-    if (!/^\w[\w.-]{0,127}$/.test(name) || extra !== undefined) throw Error();
-    if (ref !== undefined && (ref.length > 128 || !packageRef.test(ref))) throw Error();
-    if (packages.has(name) && packages.get(name) !== ref) throw Error();
-    packages.set(name, ref);
-  }
-  return packages;
-}
-
-export function readLink() {
-  try {
-    if (location.hash.length > linkLimit) throw Error();
-    const params = new URLSearchParams(location.hash.slice(1));
-    const source = params.has('b') ? decode(params.get('b')) : examples.squares;
-    const modules = params.has('files') ? JSON.parse(decode(params.get('files'))) : [];
-    const files = readProject(source, modules);
-    const formats = (params.get('f') || '').split(',');
-    const options = params.has('o') ? JSON.parse(decode(params.get('o'))) : [];
-    if (!Array.isArray(options) || options.length > 6) throw Error();
-    const selected = (params.get('v') || '').split(',').slice(0, 6).map((id, i) => {
-      const { flags = '', inherit = true, target = '' } = options[i] ?? {};
-      if (typeof flags !== 'string' || typeof inherit !== 'boolean') throw Error();
-      if (typeof target !== 'string' || target.length > 128) throw Error();
-      return { id, format: formats[i] || 'run', flags: normalizeFlags(flags), inherit, target };
-    });
-    const packages = readPackages(params);
-    let flags;
-    try { flags = normalizeFlags(params.get('flags') || ''); } catch (error) {
-      notice(error.message);
-      return null;
-    }
-    for (const pane of selected) if (pane.inherit && flags && pane.flags) normalizeFlags(flags + ' ' + pane.flags);
-    const inputs = validateInputs(params.has('i') ? JSON.parse(decode(params.get('i'))) : []);
-    return { files, selected, packages, flags, inputs };
-  } catch {
-    notice('Invalid share link');
-    return null;
-  }
-}
-
-export function share(selected, flags, packages, inputs) {
-  const ids = selected.map(p => p.id), formats = selected.map(p => p.format);
-  const { source, modules } = project.snapshot();
-  const url = new URL(location.href);
-  url.hash = 'b=' + encode(source) + '&v=' + ids.join(',');
-  if (formats.some(f => f !== 'run')) url.hash += '&f=' + formats.join(',');
-  if (selected.some(p => p.flags || !p.inherit || p.target)) {
-    url.hash += '&o=' + encode(JSON.stringify(selected.map(({ flags, inherit, target }) => ({ flags, inherit, target }))));
-  }
-  if (inputs.length) url.hash += '&i=' + encode(JSON.stringify(inputs));
-  if (flags) url.hash += '&flags=' + encodeURIComponent(flags);
-  if (modules.length) url.hash += '&files=' + encode(JSON.stringify(modules));
-  if (packages.length) url.hash += '&p=' + packages.join(',');
-  if (url.href.length > linkLimit) return notice('Project is too large for a share link.');
-  copy(url.href, 'Link copied');
 }
 
 const hints = $('#hints');

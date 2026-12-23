@@ -1,11 +1,13 @@
 import { catalog, mb, sizeOf, downloadSize, cacheChanges, refreshCache } from './compilers.js?v=7';
-import { examples } from './examples.js?v=7';
+import { examples, initExamples, clearLesson } from './examples.js?v=7';
 import { normalizeFlags } from './flags.js';
 import { initInput, renderRuntime } from './runtime.js';
 import { formatDocument } from './format.js';
 import { highlight } from './highlight.js';
-import { initPackages, selectPackages, packageNames, packageSnapshot } from './package-manager.js?v=7';
-import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js?v=8';
+import { initProjects } from './projects.js';
+import { readLink, validateState, shareURL } from './share.js';
+import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js?v=8';
+import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js?v=9';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];
@@ -18,7 +20,7 @@ const formatNames = { run: 'Run', c: 'C', cpp: 'C++', llvm: 'LLVM IR', nif: 'NIF
 const limit = 6;
 const input = initInput(() => { clearProblem(); revised(); });
 let cleanInputs = '[]';
-let compilers = [], revision = 0, batch, frame;
+let compilers = [], revision = 0, batch, frame, projects, applying;
 
 function view(name) {
   document.body.dataset.view = name;
@@ -97,6 +99,7 @@ flagDialog.querySelector('form').onsubmit = event => {
   if (editing) {
     if (editing.flags !== text || editing.inherit !== inherit) {
       paneEdits = true;
+      projects?.changed();
       editing.flags = text;
       editing.inherit = inherit;
       savedLayout = null;
@@ -105,13 +108,22 @@ flagDialog.querySelector('form').onsubmit = event => {
     }
   } else if (text !== flags) {
     setFlags(text);
+    projects?.changed();
     clearProblem();
     update();
   }
   flagDialog.close();
 };
 
-$('#share').onclick = () => share(layout(), flags, packageNames(), input.snapshot());
+function getState() {
+  return { ...project.snapshot(), selected: panes.length ? layout() : selected, flags,
+    packages: packageNames(), locks: packageLocks(), inputs: input.snapshot() };
+}
+
+$('#share').onclick = async () => {
+  try { await copy(await shareURL(getState()), 'Link copied'); }
+  catch (error) { notice(error.message); }
+};
 function refreshDownloads() {
   // Keep the last known inventory if storage becomes unavailable.
   refreshCache(compilers).then(update).catch(() => {});
@@ -288,6 +300,7 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true, target 
     name.setCustomValidity('');
   }
   name.oninput = () => {
+    projects?.changed();
     savedLayout = null;
     paneEdits = true;
     pane.target = name.value.trim();
@@ -305,6 +318,7 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true, target 
   }
   refreshFormats();
   picker.onchange = () => {
+    projects?.changed();
     savedLayout = null;
     pane.format = picker.value;
     pane.compiler.error = '';
@@ -314,6 +328,7 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true, target 
     update();
   };
   el.querySelector('.compiler').onchange = e => {
+    projects?.changed();
     savedLayout = null;
     pane.compiler = compilers.find(c => c.id === e.target.value).fork();
     refreshFormats();
@@ -323,11 +338,13 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true, target 
   };
   el.querySelector('.pane-flags').onclick = () => editFlags(pane);
   el.querySelector('.duplicate').onclick = () => {
+    projects?.changed();
     savedLayout = null;
     addPane(pane.compiler, pane.format, pane);
     $('#panes').lastChild.scrollIntoView({ block: 'nearest' });
   };
   el.querySelector('.close').onclick = () => {
+    projects?.changed();
     savedLayout = null;
     pane.compiler.request?.abort();
     clearHighlights(pane);
@@ -351,6 +368,7 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true, target 
   refreshChoices();
 }
 $('#compare').onclick = () => {
+  projects?.changed();
   savedLayout = null;
   addPane(nextCompiler(), panes[0].format, panes[0]);
   $('#panes').lastChild.scrollIntoView({ block: 'nearest' });
@@ -518,6 +536,7 @@ function renderMessages(pane, result) {
 }
 
 function revised() {
+  if (!applying) projects?.changed();
   revision++;
   update();
 }
@@ -630,33 +649,19 @@ $('#examples').onchange = ({ target }) => {
   editor.focus();
 };
 
-function navigate() {
-  // A cancelled Back/Forward returns to the current entry. Do not reload it
-  // (or ask again) and, in particular, do not overwrite the destination URL.
-  if (location.href === currentUrl) return;
-  const next = history.state?.nimplayPosition ?? (currentUrl ? position + 1 : 0);
-  const link = readLink();
-  const wouldDiscard = link && (
-    project.wouldDiscard(link.files) ||
-    (JSON.stringify(input.snapshot()) !== cleanInputs && JSON.stringify(input.snapshot()) !== JSON.stringify(link.inputs)) ||
+function wouldDiscard(link) {
+  const cases = JSON.stringify(input.snapshot());
+  return project.wouldDiscard(link.files) ||
+    (cases !== cleanInputs && cases !== JSON.stringify(link.inputs)) ||
     (flags !== cleanFlags && flags !== link.flags) ||
-    (paneEdits && JSON.stringify(layout()) !== JSON.stringify(link.selected))
-  );
-  if (!link || (wouldDiscard && !confirm('Discard unsaved changes and open the shared code?'))) {
-    if (currentUrl && position !== next) {
-      history.go(position - next);
-    } else {
-      // A malformed initial URL has no previous playground entry.
-      currentUrl ??= location.href.split('#')[0];
-      history.replaceState({ ...history.state, nimplayPosition: position }, '', currentUrl);
-    }
-    return;
-  }
-  currentUrl = location.href;
-  position = next;
-  history.replaceState({ ...history.state, nimplayPosition: position }, '');
+    (paneEdits && JSON.stringify(layout()) !== JSON.stringify(link.selected));
+}
+
+function applyState(link) {
+  applying = true;
   stop();
   flagDialog.close();
+  clearLesson();
   paneEdits = false;
   input.reset(link.inputs);
   cleanInputs = JSON.stringify(link.inputs);
@@ -664,18 +669,61 @@ function navigate() {
   setFlags(cleanFlags);
   savedLayout = null;
   project.reset(link.files);
-  if (selectPackages(link.packages)) notice('Open Packages to download the dependencies of this project.');
+  if (selectPackages(link.packages, link.locks)) notice('Open Packages to review missing or mismatched dependencies.');
   selected = link.selected;
   if (compilers.length) loadPanes(selected);
+  applying = false;
   view('editor');
+}
+
+function loadState(state, restore = false) {
+  const link = validateState(state);
+  if (restore && wouldDiscard(link)) return false;
+  if (!restore) {
+    if (wouldDiscard(link) && !confirm('Discard unsaved changes and open this project?')) return false;
+    projects?.flush();
+    currentUrl = location.href.split('#')[0];
+    history.replaceState({ nimplayPosition: position }, '', currentUrl);
+    projects?.openedLink();
+  }
+  applyState(link);
+  if (!restore) projects?.changed();
+  return true;
+}
+
+async function navigate() {
+  // A cancelled Back/Forward returns to the current entry.
+  const destination = location.href;
+  if (destination === currentUrl) return;
+  const next = history.state?.nimplayPosition ?? (currentUrl ? position + 1 : 0);
+  let link;
+  try { link = await readLink(location.hash, examples.squares); }
+  catch { notice('Invalid share link'); }
+  if (location.href !== destination) return;
+  if (!link || (wouldDiscard(link) && !confirm('Discard unsaved changes and open the shared code?'))) {
+    if (currentUrl && position !== next) history.go(position - next);
+    else {
+      currentUrl ??= location.href.split('#')[0];
+      history.replaceState({ ...history.state, nimplayPosition: position }, '', currentUrl);
+    }
+    return;
+  }
+  projects?.flush();
+  currentUrl = destination;
+  position = next;
+  history.replaceState({ ...history.state, nimplayPosition: position }, '');
+  projects?.openedLink();
+  applyState(link);
 }
 await initPackages(() => { clearProblem(); revised(); });
 window.addEventListener('hashchange', navigate);
-navigate();
+await navigate();
+projects = initProjects({ getState, loadState, notice });
 
 try {
   compilers = await catalog(update);
   for (const c of compilers) installRow(c);
+  initExamples(loadState, compilers);
   for (const group of document.querySelectorAll('#examples [data-engine]')) {
     group.disabled = !compilers.some(c => c.engine === group.dataset.engine);
   }
