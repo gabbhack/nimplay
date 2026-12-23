@@ -1829,3 +1829,139 @@ test('runtime navigation skips the /tmp/ component inside an installed package p
   await page.click('.stderr button.issue');
   assert.equal(await page.textContent('#file-tabs [aria-pressed=true]'), 'lib/foo.nim');
 });
+
+// Separate pages share an origin and IndexedDB but not the manager's in-memory
+// snapshot. Have the browser open a fresh tab to verify the committed graph.
+async function packageTab(first) {
+  const page = await first.context().newPage();
+  await mockPackages(page);
+  await page.goto(url);
+  await page.click('#packages');
+  await pkgRow(page, 'sample').waitFor();
+  return page;
+}
+
+async function packageAction(page, name, action, expected) {
+  const row = pkgRow(page, name);
+  await row.getByRole('button', { name: action, exact: true }).click();
+  await row.getByRole('button', { name: expected, exact: true }).waitFor();
+}
+
+test('Packages: stale tabs merge installs and collect shared dependencies only after the last removal', async t => {
+  const a = await open(t);
+  await mockPackages(a);
+  await a.click('#packages');
+  const b = await packageTab(a);
+  await packageAction(a, 'greeting', 'Download', 'Remove');
+  await packageAction(b, 'other', 'Download', 'Remove');
+  const c = await packageTab(a);
+  assert.equal(await c.textContent('#packages span'), '3');
+  assert.match(await pkgRow(c, 'common').textContent(), /Required by greeting, other/);
+
+  // A doesn't know about other yet, and C still thinks greeting is installed.
+  await packageAction(a, 'greeting', 'Remove', 'Download');
+  const d = await packageTab(a);
+  assert.equal(await d.textContent('#packages span'), '2');
+  assert.match(await pkgRow(d, 'common').textContent(), /Required by other/);
+  await packageAction(c, 'other', 'Remove', 'Download');
+  const e = await packageTab(a);
+  assert.ok(await e.isHidden('#packages span'));
+  assert.match(await e.textContent('#package-status'), /^0 installed/);
+});
+
+test('Packages: another tab installing a direct dependency wins over a stale transitive download', async t => {
+  const a = await open(t);
+  await mockPackages(a);
+  await a.click('#packages');
+  const b = await packageTab(a);
+  await packageAction(a, 'common', 'Download', 'Remove');
+  await packageAction(b, 'greeting', 'Download', 'Remove');
+  await packageAction(b, 'greeting', 'Remove', 'Download');
+  const c = await packageTab(a);
+  assert.equal(await c.textContent('#packages span'), '1');
+  assert.ok(await pkgRow(c, 'common').getByText('Remove').isVisible());
+});
+
+test('Packages: retry fetches a dependency removed by a different tab during download', async t => {
+  const a = await open(t);
+  await mockPackages(a);
+  await a.click('#packages');
+  await packageAction(a, 'common', 'Download', 'Remove');
+  const b = await packageTab(a);
+  await b.route(treeURL('other'), async route => {
+    await packageAction(a, 'common', 'Remove', 'Download');
+    await route.fallback();
+  }, { times: 1 });
+  await pkgRow(b, 'other').getByText('Download').click();
+  await b.locator('#package-status.failed').filter({ hasText: 'common was removed' }).waitFor();
+  const fresh = await packageTab(a);
+  assert.ok(await fresh.isHidden('#packages span'));
+  await packageAction(b, 'other', 'Download', 'Remove');
+  const after = await packageTab(a);
+  assert.equal(await after.textContent('#packages span'), '2');
+  assert.match(await pkgRow(after, 'common').textContent(), /Required by other/);
+});
+
+test('Packages: recheck the combined storage limit before committing in a stale tab', async t => {
+  const page = await open(t);
+  await mockPackages(page);
+  await page.click('#packages');
+  const other = await packageTab(page);
+  // Fill the cache after both tabs opened without making 32 fixture downloads.
+  await other.evaluate(() => new Promise((resolve, reject) => {
+    const req = indexedDB.open('nimplay-packages');
+    req.onsuccess = () => {
+      const tx = req.result.transaction('sources', 'readwrite');
+      const graph = new Map();
+      for (let i = 0; i < 32; i++) {
+        const name = 'installed' + i;
+        graph.set(name, { name, direct: true, dependencies: [], files: [], size: 0 });
+      }
+      tx.objectStore('sources').put(graph, 'installed');
+      tx.oncomplete = () => { req.result.close(); resolve(); };
+      tx.onabort = reject;
+    };
+    req.onerror = reject;
+  }));
+  await pkgRow(page, 'sample').getByText('Download').click();
+  await page.locator('#package-status.failed').filter({ hasText: 'Package limit' }).waitFor();
+  assert.ok(await pkgRow(page, 'sample').getByText('Download').isVisible());
+  const fresh = await packageTab(page);
+  assert.equal(await fresh.textContent('#packages span'), '32');
+  assert.ok(await pkgRow(fresh, 'sample').getByText('Download').isVisible());
+});
+
+async function abortNextPackageWrite(page) {
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      const result = put.apply(this, args);
+      if (this.name === 'sources') {
+        IDBObjectStore.prototype.put = put;
+        this.transaction.abort();
+      }
+      return result;
+    };
+  });
+}
+
+test('Packages: failed removal keeps the persisted graph and offers retry after a tab-only install', async t => {
+  const page = await open(t);
+  await mockPackages(page);
+  await page.click('#packages');
+  await packageAction(page, 'greeting', 'Download', 'Remove');
+  await abortNextPackageWrite(page);
+  await packageAction(page, 'sample', 'Download', 'Remove');
+  assert.match(await pkgRow(page, 'sample').textContent(), /This tab only/);
+  await abortNextPackageWrite(page);
+  await packageAction(page, 'greeting', 'Remove', 'Retry removal');
+  assert.match(await page.textContent('#package-status'), /Could not remove greeting/);
+  assert.equal(await page.textContent('#packages span'), '3');
+  assert.match(await pkgRow(page, 'greeting').textContent(), /Installed/);
+  const fresh = await packageTab(page);
+  assert.equal(await fresh.textContent('#packages span'), '2');
+  await packageAction(page, 'greeting', 'Retry removal', 'Download');
+  assert.equal(await page.textContent('#packages span'), '1');
+  const after = await packageTab(page);
+  assert.ok(await after.isHidden('#packages span'));
+});
