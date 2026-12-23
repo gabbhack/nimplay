@@ -9,16 +9,16 @@
   ],
   "files": {
     "nim.js": {
-      "size": 100721,
-      "sha256": "a1c2b1d59dbdb4a6fcd054036b9313bfb8efe1f717fe6ff302b15db61e93271c"
+      "size": 99789,
+      "sha256": "366f882e5d9d64cc2ad01bc94af9ed7b338374b3d58e4a7112e2cf7ba36af90a"
     },
     "nim.data": {
       "size": 4826350,
       "sha256": "7870f53b298f7626411808002a8c4c291d23e28896fa26805b989fc442782825"
     },
     "nim.wasm": {
-      "size": 4715170,
-      "sha256": "288e29ad0ea3cf16f333081cb4454a604d71ed45d97403f5b083bc3893c5dddc"
+      "size": 4804067,
+      "sha256": "2bc960199737702ac54746fb252d3fc082229d947cb88e58f91e29bcde54480d"
     }
   }
 }
