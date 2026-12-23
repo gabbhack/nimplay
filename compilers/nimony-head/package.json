@@ -1,0 +1,60 @@
+{
+  "id": "nimony-head",
+  "engine": "Nimony",
+  "version": "0.6.5",
+  "formats": [
+    "c",
+    "cpp",
+    "llvm",
+    "nif",
+    "js",
+    "check"
+  ],
+  "files": {
+    "stdlib.gz": {
+      "size": 1912512,
+      "sha256": "1346a6376378b5b55dbd1e46af6290a155a87271ae2fc4c7b2004113d2e87576"
+    },
+    "webparse.js": {
+      "size": 66608,
+      "sha256": "0adfd07ab7f9cf9a95bf3111d373934146ebf797257b5b1afe0af2af9905651b"
+    },
+    "webparse.wasm": {
+      "size": 623598,
+      "sha256": "11585b981f419eccbf3ec8fc70ba98abcfcc9264522539975cb115bb9c637121"
+    },
+    "nimsem.js": {
+      "size": 72047,
+      "sha256": "5e6e75c3ac981916fb7e0fdd69c74fb798bbffa4fd4bfbf2548501dea328bf35"
+    },
+    "nimsem.wasm": {
+      "size": 2868876,
+      "sha256": "6c183e18344d59655913a4d399e4290ef83e4c7c77d8800ec674e841829ff1b7"
+    },
+    "shoggoth.js": {
+      "size": 71427,
+      "sha256": "4c508f2e1b6155339f2b904af1f9f734aac846bbd753cf50f479c1cb6db411a3"
+    },
+    "shoggoth.wasm": {
+      "size": 2216655,
+      "sha256": "8d123b842d0dfeacabf896f9928f9b1e5d542a6fddd76f49b03f4ab143fb9c7f"
+    },
+    "jorogumo.js": {
+      "size": 64784,
+      "sha256": "97b756be91c1325da75120ee3f1059de9d91ec53e1161363ba636b5cd33380a4"
+    },
+    "jorogumo.wasm": {
+      "size": 603693,
+      "sha256": "5dc1c5d935105ccc82c2f4a59ad6f675e4de1e19b5d990216ed595d6c75d7a5f"
+    },
+    "lengc.js": {
+      "size": 64329,
+      "sha256": "43ef7e697bc953a7f7330ccaccf78bac711cf09113f0c339071b1e0506c1d67c"
+    },
+    "lengc.wasm": {
+      "size": 701913,
+      "sha256": "20178c88121d40ab3500cbbfd9a28403e0f94da6d692b672a77dc6c62d198a25"
+    }
+  },
+  "revision": "c8d883431c3f68658d6dc07e8103551a7d679112"
+}

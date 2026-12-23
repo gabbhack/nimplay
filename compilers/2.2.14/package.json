@@ -5,20 +5,25 @@
   "formats": [
     "c",
     "cpp",
-    "js"
+    "js",
+    "check",
+    "macro",
+    "arc",
+    "ast",
+    "typed"
   ],
   "files": {
     "nim.js": {
-      "size": 100119,
-      "sha256": "f3f0c9c4fb18e2b963238936c37a4a0c3b0485bd2ac2f8633456fb0eca6a5ac5"
+      "size": 101046,
+      "sha256": "a2b13a5484dea098daf1764d5cf5e12962c7b4e02bf96984deb7c7f9c3b9a814"
     },
     "nim.data": {
       "size": 4956484,
       "sha256": "518d79562b66acb1a0c86e057c392e052b858895ba3612b566c4d5b8885ff114"
     },
     "nim.wasm": {
-      "size": 5162614,
-      "sha256": "6a5b866aaa05f1aa4f7985b8b04245c0bbeee07a99d9d61803b785e7bc56beb8"
+      "size": 5178183,
+      "sha256": "d3d34bfd2a9340a5e7eb1c9644ebc9840be2e193254c5d4a4d22a1feec5a17ba"
     }
   }
 }

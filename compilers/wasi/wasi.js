@@ -1408,8 +1408,8 @@ var nimWasi = (() => {
   };
 
   // src/wasi.js
-  async function command(module, args, out, err, root) {
-    const fds = [new OpenFile(new File([])), new ConsoleStdout(out), new ConsoleStdout(err)];
+  async function command(module, args, out, err, root, input = []) {
+    const fds = [new OpenFile(new File(input, { readonly: true })), new ConsoleStdout(out), new ConsoleStdout(err)];
     if (root) fds.push(new PreopenDirectory("/", root));
     const wasi = new WASI(args, [], fds, { debug: false });
     const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi.wasiImport });
@@ -1485,10 +1485,10 @@ var nimWasi = (() => {
       "-o",
       "main.wasm"
     );
-    return WebAssembly.compile(root.get("main.wasm").data);
+    return root.get("main.wasm").data;
   }
-  function run(program, out, err) {
-    return command(program, ["main"], out, err);
+  function run(program, out, err, input) {
+    return command(program, ["main"], out, err, null, input);
   }
   return __toCommonJS(wasi_exports);
 })();

@@ -5,12 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#1a1c20">
   <title>Nim Playground</title>
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/logo_bw.png">
   <link rel="stylesheet" href="codemirror/lib/codemirror.css">
-  <link rel="stylesheet" href="assets/styles.css?v=6">
+  <link rel="stylesheet" href="assets/styles.css?v=7">
+  <link rel="stylesheet" href="assets/runtime.css">
+  <link rel="stylesheet" href="assets/projects.css">
+  <link rel="stylesheet" href="assets/examples.css">
+  <link rel="stylesheet" href="assets/diff.css">
+  <link rel="stylesheet" href="assets/regression.css">
+  <link rel="stylesheet" href="assets/navigation.css">
+  <link rel="stylesheet" href="assets/commands.css">
   <script src="codemirror/lib/codemirror.js"></script>
   <script src="codemirror/mode/nim/nim.js"></script>
-  <script type="module" src="assets/app.js?v=7"></script>
+  <script type="module" src="assets/app.js?v=9"></script>
 </head>
 <body data-view="editor">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -20,12 +28,16 @@
     <symbol id="plus" viewBox="0 0 16 16"><path d="M8 2v12M2 8h12"/></symbol>
     <symbol id="link" viewBox="0 0 16 16"><path d="m6 10 4-4M7.5 4l1.4-1.4a3.3 3.3 0 0 1 4.6 4.7L12 8.6M4 7.5 2.5 9a3.3 3.3 0 0 0 4.6 4.6L8.7 12"/></symbol>
     <symbol id="copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="9" rx="1"/><path d="M3 11H2V1.5h8V3"/></symbol>
+    <symbol id="duplicate" viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5"/><path d="M5.5 12v1a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5V7A1.5 1.5 0 0 0 13 5.5h-1M4 6h4M6 4v4"/></symbol>
     <symbol id="close" viewBox="0 0 16 16"><path d="m3 3 10 10M13 3 3 13"/></symbol>
     <symbol id="down" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></symbol>
   </svg>
   <header>
     <a class="brand" href="./" aria-label="Nim Playground"><img src="assets/logo.svg" alt="Nim">Playground</a>
     <div class="spacer"></div>
+    <button id="commands" aria-label="Commands" title="Commands (Ctrl / Cmd + K)" aria-haspopup="dialog" disabled>
+      <svg viewBox="0 0 16 16"><path d="m2 3 5 5-5 5m6-1h6"/></svg><span>Commands</span><kbd>Ctrl K</kbd>
+    </button>
     <button id="manage"><svg><use href="#download"/></svg>Compilers</button>
     <button id="share" title="Copy a link to this code"><svg><use href="#link"/></svg>Share</button>
     <a class="github" href="https://github.com/gabbhack/nimplay" target="_blank" rel="noopener">GitHub ↗</a>
@@ -42,29 +54,9 @@
         <label class="picker">Examples<svg><use href="#down"/></svg>
           <select id="examples" aria-label="Load an example">
             <option value="" disabled selected>Examples</option>
-            <optgroup label="Nim &amp; Nimony">
-              <option value="squares">Sum of squares</option>
-              <option value="mandelbrot">ASCII Mandelbrot set</option>
-              <option value="automaton">Cellular automaton</option>
-              <option value="distance">Edit distance</option>
-              <option value="flags">Compiler flags</option>
-              <option value="version">Compiler version</option>
-              <option value="typo">Fix a typo</option>
-            </optgroup>
-            <optgroup label="Nimony only" data-engine="Nimony" disabled>
-              <option value="expressions">Sum types &amp; pattern matching</option>
-              <option value="errors">Catching ErrorCode values</option>
-              <option value="overflow">Detecting signed overflow</option>
-              <option value="itinerary">Nullable references</option>
-            </optgroup>
-            <optgroup label="Nim only" data-engine="Nim" disabled>
-              <option value="bigints">Big integers (Nim package)</option>
-              <option value="json">Planets from JSON</option>
-              <option value="wasm" data-formats="run c cpp nif">Sorting with WASI libc</option>
-            </optgroup>
-            <option value="blank">Empty file</option>
           </select>
         </label>
+        <button id="projects" aria-haspopup="dialog">Projects</button>
         <button id="flags" aria-haspopup="dialog">Flags</button>
         <button id="packages" aria-haspopup="dialog" disabled>Packages<span hidden></span></button>
         <div class="spacer"></div>
@@ -75,6 +67,7 @@
         <div id="file-tabs" role="group" aria-label="Project files"></div>
         <button id="add-file" aria-label="New file" title="New file" aria-haspopup="dialog"><svg><use href="#plus"/></svg></button>
         <div class="spacer"></div>
+        <button id="input" aria-expanded="false" aria-controls="program-input">Input</button>
         <button id="rename-file" hidden aria-haspopup="dialog">Rename</button>
         <button id="delete-file" hidden aria-label="Delete file" title="Delete file"><svg><use href="#close"/></svg></button>
       </div>
@@ -86,15 +79,29 @@
     <section id="results" aria-label="Results">
       <div class="toolbar">
         <strong>Output</strong><div class="spacer"></div>
+        <button id="regression" aria-haspopup="dialog" disabled>Find regression</button>
         <button id="diff" aria-pressed="false" hidden>Diff</button>
         <button id="compare" disabled><svg><use href="#plus"/></svg>Compare</button>
       </div>
       <div id="panes"></div>
     </section>
   </main>
+  <dialog id="command-palette" aria-label="Commands">
+    <div class="toolbar">
+      <input id="command-search" type="text" role="combobox" aria-expanded="true" aria-controls="command-list"
+        aria-label="Find a command" aria-autocomplete="list" placeholder="Find a command…" autocomplete="off" autofocus>
+      <button aria-label="Close"><svg><use href="#close"/></svg></button>
+    </div>
+    <div id="command-list" role="listbox" aria-label="Matching commands"></div>
+    <div id="no-command" role="status" hidden>No matching commands</div>
+  </dialog>
   <dialog id="compilers" aria-labelledby="downloads">
     <div class="toolbar"><h2 id="downloads">Compilers</h2><div class="spacer"></div>
       <button id="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button>
+    </div>
+    <div class="toolbar offline-tools">
+      <span id="offline-status" role="status"></span><div class="spacer"></div>
+      <button id="offline" disabled>Enable offline</button>
     </div>
     <div id="inventory"></div>
     <footer></footer>
@@ -121,7 +128,7 @@
       <div id="package-transfer" hidden><span role="status"></span><button>Cancel</button></div>
     </div>
     <div id="package-list"></div>
-    <div class="package-note"><strong>Nim only.</strong> Downloads include named dependencies. Packages without a selected version use the default branch on GitHub. Only install packages you trust.</div>
+    <div class="package-note"><strong>Nim only.</strong> Downloads include named dependencies. Without a version or pin, new downloads use the default branch. Review revisions and only install code you trust.</div>
   </dialog>
   <template id="package-row">
     <div class="entry">
@@ -133,6 +140,7 @@
       <div class="toolbar"><h2 id="flag-title">Compiler flags</h2></div>
       <div class="flag-options">
         <label for="compiler-flags">Apply to all panes</label>
+        <label id="inherit-label" hidden><input type="checkbox" id="inherit" checked> Inherit global flags first</label>
         <input id="compiler-flags" placeholder="-d:release -d:rule=90" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="flag-error flag-help" autofocus>
         <div id="flag-error" role="alert"></div>
         <div id="presets" role="group" aria-label="Replace with a preset">
@@ -160,12 +168,16 @@
       <div class="pane-tools">
         <select class="compiler" aria-label="Compiler"></select>
         <select class="format" aria-label="Output format" title="Run the program or generate code only"></select>
+        <button class="pane-flags" aria-haspopup="dialog" title="Pane flags">Flags</button>
         <span class="state"></span>
         <div class="spacer"></div>
         <button class="single" title="Run this compiler" aria-label="Run this compiler"><svg><use href="#play"/></svg></button>
         <button class="copy" title="Copy output" aria-label="Copy output"><svg><use href="#copy"/></svg></button>
+        <button class="duplicate" title="Duplicate pane" aria-label="Duplicate pane"><svg><use href="#duplicate"/></svg></button>
         <button class="close" title="Remove compiler" aria-label="Remove compiler"><svg><use href="#close"/></svg></button>
       </div>
+      <a class="build" hidden target="_blank" rel="noopener noreferrer"></a>
+      <label class="target-field" hidden><span></span><input class="target" maxlength="128" spellcheck="false" autocomplete="off"></label>
       <progress hidden></progress>
       <div class="output" tabindex="0" aria-live="polite"><div class="load-error"></div><div class="result"></div></div>
     </article>

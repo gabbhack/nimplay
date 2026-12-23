@@ -7,24 +7,29 @@
       "c",
       "cpp",
       "nif",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 101736,
-        "sha256": "20fab3983773cd01b190b41182a588fcea31f14661b5aecdd35703bf590a2cc0"
+        "size": 102091,
+        "sha256": "729176b0d9b9e03565c46aecbc28174e11026c523b7ee6c9b0952d3a2d1e0557"
       },
       "nim.data": {
         "size": 5308192,
         "sha256": "9272e4f50d2cefaff1af39d2daa3c91b9d1ab893cdc3651cc2077dd1ccb3dbe6"
       },
       "nim.wasm": {
-        "size": 6478096,
-        "sha256": "67ab4f85d65f4d808385b3888c942c85eaac3eb039640798336973c3746d58fb"
+        "size": 6492706,
+        "sha256": "14933531b977ab2b375c4009cd379dd997aa0efdadbcd85babcffc0deca7feec"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -57,24 +62,29 @@
       "c",
       "cpp",
       "nif",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 101736,
-        "sha256": "d997d8d801d1475482e6394ad69e27e3471adbb45e9ad9500ce5607a95486896"
+        "size": 102091,
+        "sha256": "668fedfedc542cbdf23992d38fcdf54dd09e3ff09f34d045da1bbb6dcbe2d8dc"
       },
       "nim.data": {
         "size": 5297356,
         "sha256": "b1d8758e4a49101032cb0e308325b8cafc4e49f9e46a980115869fc46ba33abb"
       },
       "nim.wasm": {
-        "size": 6405306,
-        "sha256": "03fef131914cf7cf134c46956296b1c67fa0338ce9e1d33862efc1884446193d"
+        "size": 6419869,
+        "sha256": "b2234aa2ce4bc79ea63670c4fe46287a9df50d6a345f160eff33464669e49f6d"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -107,24 +117,29 @@
       "c",
       "cpp",
       "nif",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 101664,
-        "sha256": "a46d1c6f3d7906835679b82d2f5a269f88b1ad445534e2f549431effdf297bb7"
+        "size": 102019,
+        "sha256": "7b4f58071963c6d2a2ccfead399c2d1f2ccef1ce5661dee2c6846aa59ee558db"
       },
       "nim.data": {
         "size": 5286599,
         "sha256": "970d840f9b233fbdaa599e784c9ac19929b0c55a956c9c200d924d17e15838bf"
       },
       "nim.wasm": {
-        "size": 6379921,
-        "sha256": "00bbb46c7e113defc9d7c72699e970b7ef67c6f78f33ee9597671ed4fa4652cf"
+        "size": 6394477,
+        "sha256": "d7d9b78e260739d7b87e806d4fadda6d862e1144ca0f9c6eafa21b2fcba99a1c"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -156,24 +171,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 100187,
-        "sha256": "7a63ff310a1d2d87fb81e82b0cb3b85d8191b3c09455209e929541e22ba44699"
+        "size": 101114,
+        "sha256": "8f9b118dbc49ac0d2deaa5b9f397c28f16c474a131325d9c8152a5af2a046e4e"
       },
       "nim.data": {
         "size": 4973032,
         "sha256": "199cd73d19038f84682a59d357d2a4686d212bbbaf97c83558be9f0589832584"
       },
       "nim.wasm": {
-        "size": 5185691,
-        "sha256": "28c058267bb9c96ead490777d038f3e1d62f808eecf9117a15a9d00eb389834f"
+        "size": 5201174,
+        "sha256": "ede49db2d6e950c8b85ebda552d22b05386cd1ead01979b98364ee9ff5ab11e2"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -205,24 +225,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 100119,
-        "sha256": "f3f0c9c4fb18e2b963238936c37a4a0c3b0485bd2ac2f8633456fb0eca6a5ac5"
+        "size": 101046,
+        "sha256": "a2b13a5484dea098daf1764d5cf5e12962c7b4e02bf96984deb7c7f9c3b9a814"
       },
       "nim.data": {
         "size": 4956484,
         "sha256": "518d79562b66acb1a0c86e057c392e052b858895ba3612b566c4d5b8885ff114"
       },
       "nim.wasm": {
-        "size": 5162614,
-        "sha256": "6a5b866aaa05f1aa4f7985b8b04245c0bbeee07a99d9d61803b785e7bc56beb8"
+        "size": 5178183,
+        "sha256": "d3d34bfd2a9340a5e7eb1c9644ebc9840be2e193254c5d4a4d22a1feec5a17ba"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -254,24 +279,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 100115,
-        "sha256": "c73efd240512f9fc6b8932f09c36ac68f1e3b393b1e8cae60b87b2680f264921"
+        "size": 101042,
+        "sha256": "74660348b3ff23494c5059d52cbf9921f58bf6b3a250d5b73f576894d931c283"
       },
       "nim.data": {
         "size": 4928250,
         "sha256": "def269caae8256825686bb319b2b9b2953defdea7669c7e076f9989ad0c7cf69"
       },
       "nim.wasm": {
-        "size": 5013392,
-        "sha256": "ff03c69dc79d425a7a6ef9b12a68a2c81990f9f47983554601a294c0916dbdd2"
+        "size": 5028785,
+        "sha256": "6f5f121b9fb97336bba3e70318da68856787b8a045e40569e074ed2816338738"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -303,24 +333,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 100119,
-        "sha256": "cbf3e74a7e2a9c7e8e032752ab34e92bc09cca01978a80a0d4ca492d49cd0866"
+        "size": 101046,
+        "sha256": "063d40156ac0ad487210bf61144ff592afde0236f303c540eab16d7c6786074f"
       },
       "nim.data": {
         "size": 4904007,
         "sha256": "60ccf4d0535172dfd89da8773cb165f4405b5353517d779c34c9dd0c441c7af8"
       },
       "nim.wasm": {
-        "size": 5034454,
-        "sha256": "b4409793f5e3e8d7414111970ded2f27610f0fe03774bf1657a671a638000b29"
+        "size": 5050125,
+        "sha256": "c07b6d94f51c916fb09f4531fe276f00bf58631d2ccc5911c54cf0a15fd42ac8"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -352,24 +387,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 100116,
-        "sha256": "65357abecdcb0a397a6f1a0c6d5691144f36b0760a5ada860b25d9df1458eae5"
+        "size": 101043,
+        "sha256": "ad57a091800fef9fcc9d6e11ffd3af1a81a0ac28e204ac10643f283d81f767dc"
       },
       "nim.data": {
         "size": 4896491,
         "sha256": "27358dffca6b623541d8ab1598856e9098424b911916a626e682786774436fb3"
       },
       "nim.wasm": {
-        "size": 5006926,
-        "sha256": "0a191a68393327ff6ab14d775e879287863a4e7805e204e5d3a4d524013675db"
+        "size": 5022602,
+        "sha256": "65f3b62fc9987be1e82b4f6687e1c562fb6af090fa99a4edfe59974fe1f40bc0"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -401,24 +441,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 100050,
-        "sha256": "9276e33d3ee6e7fa473f17c00974b9973ba1aa0e175162a24b64890cb26f726f"
+        "size": 100977,
+        "sha256": "71be3bedf884c5da5894c6f2c8fddd35e5211d66b68323b045de5188d35a726d"
       },
       "nim.data": {
         "size": 4870793,
         "sha256": "4eb4481dda2ae0304b27607c52ed904a77bb78be82ca047d554113383c490dce"
       },
       "nim.wasm": {
-        "size": 4898445,
-        "sha256": "a3522ad6c880fc970c12a1f149efc7f9eaf3a2813f1db6897cea850572032428"
+        "size": 4913864,
+        "sha256": "9c2917e2d5479003e1c7a68cbcac37f8fe99ef6bc6ac305539b06774b756d898"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -450,24 +495,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 99785,
-        "sha256": "236a7d190abe7ef1820864c32fc389b451e1dd39b486157356ec0bd865df04b2"
+        "size": 100712,
+        "sha256": "07b2dc632dffba1d9f91874405bdddc8132df25cc9dc4e0ed5610af2ae9ffe40"
       },
       "nim.data": {
         "size": 4851201,
         "sha256": "3e2ea4c7a3ac270fb89add12130814b2e9efdda52d16083e5f4a7f457e246edf"
       },
       "nim.wasm": {
-        "size": 4876939,
-        "sha256": "536625c6b61f34796be34ef6369d1cff58eed440f5ae3f0e806ec01c275edfbf"
+        "size": 4892265,
+        "sha256": "abb125a50f032955c3b0cdf794e828e9612216fbf03c472180bb307e2ac30e59"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -499,24 +549,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 99789,
-        "sha256": "1b7caf14a33da001f4a5b83f5d4a21fd27bbfa78a373fc447a3a481e3c15a2e5"
+        "size": 100716,
+        "sha256": "a0602fa2ec85710e1df79bd8602c70a682d7d21dcbb22d7a733422ed4b1a9188"
       },
       "nim.data": {
         "size": 4843039,
         "sha256": "68c495d21ef559c1b5bf6c37f740bde66cddcbb9625b570e50b49ca3b0970d0f"
       },
       "nim.wasm": {
-        "size": 4857522,
-        "sha256": "5652b03c9ceac89e44d8179b6d3cdd80c992409f8982576e164d14a943bff7f6"
+        "size": 4872777,
+        "sha256": "102db93333c3628a626f3746742a2f29d4ee2d7d8dc341d9d21c35f7ce2c1712"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -548,24 +603,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 99789,
-        "sha256": "366f882e5d9d64cc2ad01bc94af9ed7b338374b3d58e4a7112e2cf7ba36af90a"
+        "size": 100716,
+        "sha256": "a449a9cd9b7c247f7b80e36ff78a783b7a7978c48ef154bd4e86d786bef029f2"
       },
       "nim.data": {
         "size": 4826350,
         "sha256": "7870f53b298f7626411808002a8c4c291d23e28896fa26805b989fc442782825"
       },
       "nim.wasm": {
-        "size": 4809558,
-        "sha256": "d0085b785a82c970c3ee06f003ec83cd506258ca31bad0a3756df4ceb4990ed3"
+        "size": 4824788,
+        "sha256": "c5c11faa2b5e1f4a826bf828f0b58bb78164c51ac5fe9b1eaa0ab2dc1f58f635"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -597,24 +657,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 99653,
-        "sha256": "4e85cee74cbffda453fbf8f24aa5b9d68b25ffa332eca5568004883f535e77e9"
+        "size": 100580,
+        "sha256": "2caec2ff96e39ca57c3003ac3d3147fc1274a7c11aa6eecaa2af9f917a77ad6a"
       },
       "nim.data": {
         "size": 4779728,
         "sha256": "04a96c718a69c6760d3ef962f27ff6d2fa77333f1d1fb6e513fe861f64819924"
       },
       "nim.wasm": {
-        "size": 4634332,
-        "sha256": "80b72938e04188f832730a923670cb9045560701b924c82fb80fc9fc5943f76a"
+        "size": 4649263,
+        "sha256": "915537328952a3ce0abd25112924f8726a0290c9dd255e2c1c946a44aaa59315"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -646,24 +711,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 99651,
-        "sha256": "f7077337c4c3467dbd3a7941e770dac75cbcee615c2cce4239a6cb572174b1af"
+        "size": 100578,
+        "sha256": "55177e5e09e1329995bb7ccb48aaa361d56695ceacf2b2fd6bcda536d1f542a3"
       },
       "nim.data": {
         "size": 4779270,
         "sha256": "c7b51507739e6dbc7da0a9a64f540cff02937242e9ddbdb601764a5b58d198c5"
       },
       "nim.wasm": {
-        "size": 4634408,
-        "sha256": "1f8bc4b9f4a34173c575483b8961b18f9c7a30e4ee2670784abe28954597db65"
+        "size": 4649388,
+        "sha256": "247a598aa551533d6be4f9636a1218ac2640237b1fbd9fcfa4a48c068353d7c9"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -695,24 +765,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 99653,
-        "sha256": "f680fe67d6e941edebc23ac4da339b5c64b944a98244619e7802d33a65642c8f"
+        "size": 100580,
+        "sha256": "7117e54a26b595086dc2a61a5471619cf456320ae60a4e4e3dde93aafdb2bff4"
       },
       "nim.data": {
         "size": 4779178,
         "sha256": "dcb78a4b1ec1c2ea8ef674b4cf945e52f7a2d45e4581a36810a010d8f236ad9b"
       },
       "nim.wasm": {
-        "size": 4630770,
-        "sha256": "35c7f32198f8b94bd038fd4abbf3e8ac88cafad12dd9da0dd99b154dded222a3"
+        "size": 4645747,
+        "sha256": "10a2e1320f1091c4c588977eacbd8a7cb351285221cb19e0a866a0ab703567a7"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -744,24 +819,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 99653,
-        "sha256": "654b63382ebc74143134ff3a9ddebc6e5bd11d6ee2b97e6147728977e5531288"
+        "size": 100580,
+        "sha256": "3ba8dc3bab07eddacae276fb8463e0471b2cd0f12985b2bf17867172a49f8b22"
       },
       "nim.data": {
         "size": 4779162,
         "sha256": "d18ec9c0d14955e3bd2bda04a8aa9eb5fc569815eefa2e69854574e388246ad3"
       },
       "nim.wasm": {
-        "size": 4629602,
-        "sha256": "d85127ab6dd8493d76159ae183383c5cf9a9b083f3e38e946d0a1ca0d980e496"
+        "size": 4644563,
+        "sha256": "0bb849be3a7e9da273aa9044e8231b7b3e66c70fb8552efb2379cb4347a8f5c3"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -793,24 +873,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 99648,
-        "sha256": "be06bf75abc5871500c6a13b043ac1560451c30506aee67f255f5e300b4c111c"
+        "size": 100575,
+        "sha256": "a432a10e446f345c2abeb82b8e41af146ef12452325560ddf24097e38779ec22"
       },
       "nim.data": {
         "size": 4768308,
         "sha256": "9020ae196c5a3db080b0ea2a4f0145c4ec812409b7480e6fa8a5e55d72c1f2fb"
       },
       "nim.wasm": {
-        "size": 4613748,
-        "sha256": "32b1b3f2659c1f8dc8f775bf846131af6e7a6d15baf97ef7c1a146567263ab00"
+        "size": 4628899,
+        "sha256": "041c53fd47d69dc8f01d990f930ab1d25d4eab0e9129c4f979b27a4b3619827a"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -842,24 +927,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 99646,
-        "sha256": "d053a767037c6357f1d9fb661df62844700db1847a104f82af58174dbe4c8824"
+        "size": 100573,
+        "sha256": "36edb4b8a658fd4a7766fdc9422ab63638da466d6094af8064badc65bffccfa7"
       },
       "nim.data": {
         "size": 4768189,
         "sha256": "709eba7135b84feb190851ad3dffc1c03a00c5ac0473f05b4b74b2578d62bd49"
       },
       "nim.wasm": {
-        "size": 4612902,
-        "sha256": "8dfaa0ac62c5115584fedcb42f4428ff5b52767cf3275a8eec5981f5bdb31e64"
+        "size": 4628053,
+        "sha256": "a0145b033afd16af4bbb7a77bcc2bb15fe1b127c93bdd6655d7321efe223bc58"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -891,24 +981,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 99650,
-        "sha256": "829b3cf4305f04f3b58e0e269cdb1feb9e6513a9e3bd94c141647e90ad164bcb"
+        "size": 100376,
+        "sha256": "1e6383c02f5d4a00a1d021d37af0c00d47198049fd81a539a7aa18711e9ce15d"
       },
       "nim.data": {
         "size": 4789604,
         "sha256": "b815ffa294349482a225dddf74c17a99d23b6bca71f44093a70113d80db791df"
       },
       "nim.wasm": {
-        "size": 4595631,
-        "sha256": "d541ca038f3d0d1d3c5d935627a2022f5c3813e724799761fb3bbd99ee2b4991"
+        "size": 4609348,
+        "sha256": "6c5a187285b940e41ddc05ef8bb426bff9725705458ff28dd3932c0286c20e5f"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -940,24 +1035,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 99650,
-        "sha256": "1a55d0c689fef89aefb23bfc29fc672d4ef3bb31266325ff96eb5838c9a1ab66"
+        "size": 100376,
+        "sha256": "b501b7b8cc43330359aca5a85c691c45f5f161ef75be6cefdb07bacceac79bfe"
       },
       "nim.data": {
         "size": 4789566,
         "sha256": "ce8cc7fa6cdb0b275ae5033a3f6a5127b4701e57b5f8cece55472226f8a85fb1"
       },
       "nim.wasm": {
-        "size": 4576207,
-        "sha256": "109ab00296d39acbf38110a77b3c94f817efd8d1b2714d800938210fc612b14b"
+        "size": 4589959,
+        "sha256": "c92d27208d74eff0229835208a56e52aaa94ec2c7158173c01ff2789ea80d100"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -989,24 +1089,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 99650,
-        "sha256": "927dc2b54ddfb9913123094c1a5c08bee2b0fb003836d1f2e56416402c8c5b52"
+        "size": 100376,
+        "sha256": "7edb1c1ca701130b0997a9eb845a79fcdfc1596c6bb1dd4e2fb9e33c32488c5a"
       },
       "nim.data": {
         "size": 4787171,
         "sha256": "8c29b18f8457a8ab2249ba9f94d171d4208f38713ed9202ee20a2bb3f9637d64"
       },
       "nim.wasm": {
-        "size": 4574629,
-        "sha256": "0abf2b8f878f7b038e598e822e41dbe056d0946196ee0a37043c03095f47e260"
+        "size": 4588414,
+        "sha256": "78d102e7f8d108bc3cc071aa14bf1c4ea66389016bc19929ef1b3ca46f865de8"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1038,24 +1143,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 98642,
-        "sha256": "ca22d34d0e1316f3ecbd122bc59dd8c4aafa61b1ed7d0da20ff3266c00dc2dd2"
+        "size": 99368,
+        "sha256": "8e3c8dd1949b88098a4916b6da6c435d6976b98de594e749d045ac173b2a6c59"
       },
       "nim.data": {
         "size": 4955552,
         "sha256": "99712846d650c20f963c1246972313a4dcdc5bb9d3d586ce824382d5e415bdce"
       },
       "nim.wasm": {
-        "size": 3787168,
-        "sha256": "b95cb8ebd79a3686df39ec63677dd6124009bc6c240524883ceb8693d1a1fe07"
+        "size": 3795525,
+        "sha256": "5cdd241a7fbbe021ed5d1d7ef965084b0415b66e0e1dd3777ec43a79c24123d9"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1087,24 +1197,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 98642,
-        "sha256": "b35bab3c7bde01d82d91e5e597518d47fd3150ac8a5bbd29687fdf4ad1a23f55"
+        "size": 99368,
+        "sha256": "95866587be97db22ac9172ab8884ff66896d9466e4054b6897d20b50fbe45f24"
       },
       "nim.data": {
         "size": 4955552,
         "sha256": "0f83c1a54fb8e8ad174ccfe1320aabefef02d6eeba3839c892bfb5e9bc5488fc"
       },
       "nim.wasm": {
-        "size": 3773212,
-        "sha256": "ab27d4576df9b064df39e67e8cb3cb1a88025a637756c048d2255169805046dd"
+        "size": 3781568,
+        "sha256": "a427eb7a0431554a68734c573d8f8bbacafc4760847d70b359bda9d6d72661a7"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1136,24 +1251,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 98642,
-        "sha256": "bcfe816549e501a96cd0e8c2e71c1118901acf543c3cf182f4a0e039e4e24684"
+        "size": 99368,
+        "sha256": "ff77b55a9283b9bb231efb0f9fe25f8fb8afb3a95a583aa937782c54d39dea2e"
       },
       "nim.data": {
         "size": 4955794,
         "sha256": "f7c3673484df15376a09840a2f96c7db5ddc39a58d1974268bdfacb069d136ae"
       },
       "nim.wasm": {
-        "size": 3769192,
-        "sha256": "075ecd81dd96b33ab738871af200e6e1c0cf83f935a597682db4d9a7589be54f"
+        "size": 3777548,
+        "sha256": "7c35b78f3cf3eea5a3cb78b7756d5f78ecd21f72356e9204af384b676b86eea1"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1185,24 +1305,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 98642,
-        "sha256": "e24979b3c26f0a6e39255c257fd7bece7cab84aa6d17a1b54fb6990b73679e57"
+        "size": 99368,
+        "sha256": "ff24333ba5c0b6155f361ad95e849c20bf83fdeef7fbd4c67021f6d76a9c1e62"
       },
       "nim.data": {
         "size": 4952499,
         "sha256": "8eeed425013f97209e244526f4e72b27194c40afa497f925724f8b7075810238"
       },
       "nim.wasm": {
-        "size": 3753663,
-        "sha256": "b8e97b488f4eb9e2bc2cc7a6c2a5710ff966ce75f7856e84a0367660ca5ff6da"
+        "size": 3762021,
+        "sha256": "ec2ed7f94ce676902dd8a57a0e48ae6afcdfc1d532ed77ec7bf07ceca7cbe150"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1234,24 +1359,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 98642,
-        "sha256": "85dd4a660264300e243c9daaff6a258885188342b7698718806bf860929c4b31"
+        "size": 99368,
+        "sha256": "1b6ab3868838c4f42203ee396dde2afcd08e0f6e7ee4572b3ad20b01fc0ef40c"
       },
       "nim.data": {
         "size": 4948642,
         "sha256": "d631277da9fd1c2aeda77b1d7d3ed5179b9353bfd2f84f62954adb168008042f"
       },
       "nim.wasm": {
-        "size": 3718945,
-        "sha256": "4ebce81e4e4c8748daaa71fd393d0b54ac345679b95ab2dfeb409b8bd75edade"
+        "size": 3727309,
+        "sha256": "302118a40cdef5ddf7844b86eab53ee1a7d0fffe4cd838b8458b291b4b25699c"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1283,24 +1413,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 103700,
-        "sha256": "ddbb01e147e19d902894c8788baff2f33e30978db2a0f91cc0a4184a95590bcc"
+        "size": 104072,
+        "sha256": "36e9176942c4ba76c0d77e14516594de0691b1f8953a37170d41b98e49517da4"
       },
       "nim.data": {
         "size": 4941815,
         "sha256": "3b446165499cfe90a0c799f44c9a21e78f29e5fec2141abb94401483d301afb6"
       },
       "nim.wasm": {
-        "size": 2841954,
-        "sha256": "89a47a5fed53264d2342f0792cd2e4f7c1141d692ca50d8b3d40ce46319279b2"
+        "size": 2847733,
+        "sha256": "d6c4ee40a699bb556f04b56327599fc7f8d620794b2719a86ac9a4f488733836"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1332,24 +1467,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 103697,
-        "sha256": "e3ade9738dcb96625c3e9eddc925b057984a17707b4d6ad75a7d3c7cb7a2bd4d"
+        "size": 104069,
+        "sha256": "37d3f76afca3fd6e3ac52a305db3b393e0dce086c773f083d17a6e347ed5622f"
       },
       "nim.data": {
         "size": 4939445,
         "sha256": "96a6ef38c7a239f592310fe1e0cc25768e8a8b47da465866d581e509a31cb920"
       },
       "nim.wasm": {
-        "size": 2829098,
-        "sha256": "6177ff98ecab39e152f47ab4e24367fc6128966fd031a349da210be5f1f0a54d"
+        "size": 2834877,
+        "sha256": "d1795c401edfce0c1ebaa29a35b8be728145c2ebe43b20c7d6a91e27d8129f0c"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1381,24 +1521,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 103697,
-        "sha256": "34d06009c807136a7246cbca6f1b0f0f7cc66cb22683cf26a04913c9a7b506f2"
+        "size": 104069,
+        "sha256": "e63357bad77bd0c44a453410ce62226082a87c6603d47e88f95a62108d4703f6"
       },
       "nim.data": {
         "size": 4937534,
         "sha256": "66f26685827cdeeed234bba1c833f21da049100dc586bd737e7c90c1883c2b8f"
       },
       "nim.wasm": {
-        "size": 2819756,
-        "sha256": "543afd93ef1c61854e44e13db09f346c104c495fc515e92ce6e91e992f043496"
+        "size": 2825531,
+        "sha256": "dff7540d86b0ac625f6af980a3ecb9867a45762f9f63ef0fde6ba6340f767dc6"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1430,24 +1575,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 103697,
-        "sha256": "3b29e37ba99ae77a81f7543e3e28903901b376e9984289f94b1611248e58b7d9"
+        "size": 104069,
+        "sha256": "9a94639bac285bc610c4ea8f4c59409549a7a184c2c2dca0d20fead45f191cdd"
       },
       "nim.data": {
         "size": 4920504,
         "sha256": "b6ed41c8372fb9395f602b4dbb2b88c1b51a197b51113a93132838672e51e9f4"
       },
       "nim.wasm": {
-        "size": 2730400,
-        "sha256": "2512a291a02e4f0c5900124a8db2d3e249f46961d3037dcf6acf0b669044d2f8"
+        "size": 2736090,
+        "sha256": "82e950423fdad401c47bf3d5c4f5240f9e3daedac7a921d5c5efc05a7a53f896"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1479,24 +1629,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 103697,
-        "sha256": "a67fd65d1f479adc0036e05d9aee0800cfe7b4022e34f92102ada0f2858de2f1"
+        "size": 104069,
+        "sha256": "a75e2990b98af232da2ac54f62ddb0eae877dc5af89554020d5fc999b8d0825d"
       },
       "nim.data": {
         "size": 4920118,
         "sha256": "78573370ac4a9716d1a1ab9064ab02160147b1d5c30fd6bd1fe9619ee0f641ba"
       },
       "nim.wasm": {
-        "size": 2737153,
-        "sha256": "aeccf2d3462e92059a7cd0a1295f3628db3d6cb03d42a02c3d098180489a6304"
+        "size": 2742849,
+        "sha256": "f90403af05b071c90f0a1450d735668cb86bc8b7d4f67a21c372e5d9ca432bb6"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1528,24 +1683,29 @@
     "formats": [
       "c",
       "cpp",
-      "js"
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
     ],
     "files": {
       "nim.js": {
-        "size": 103695,
-        "sha256": "d49a73078e8345d15ffee5071408a48e193c3ac089cef8718cba08cce3f515bc"
+        "size": 104067,
+        "sha256": "0fc60672b37c9a2689935215dbac9dc582c2bd7d4f4c59d4b3c654096728cd3f"
       },
       "nim.data": {
         "size": 4917140,
         "sha256": "7e0a82c979ed1b14f642505c0614c7ef3d8f21eeda87e51ddbfc877259426971"
       },
       "nim.wasm": {
-        "size": 2733908,
-        "sha256": "12146a9ab7d52d7c35b11ad0501de3983a66b48c68e0007fd22425c417d31cfd"
+        "size": 2739592,
+        "sha256": "98acd2cfdbcc409a0940c9f9de68ca1d1c466261a0f1d0fe4dd15eb6c2be8109"
       },
       "wasi.js": {
-        "size": 52999,
-        "sha256": "9e8131533c150b02b4681a09371c322f411680c4f184d6225abdf501cebc6451",
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
         "folder": "wasi"
       },
       "wasi_main.c": {
@@ -1571,6 +1731,62 @@
     }
   },
   {
+    "id": "devel",
+    "engine": "Nim",
+    "version": "2.4.5",
+    "formats": [
+      "c",
+      "cpp",
+      "nif",
+      "js",
+      "check",
+      "macro",
+      "arc",
+      "ast",
+      "typed"
+    ],
+    "files": {
+      "nim.js": {
+        "size": 102155,
+        "sha256": "c7ac977b7d984ca157298aa564f381b191958e65da8c0042395a4eeaea046135"
+      },
+      "nim.data": {
+        "size": 5328440,
+        "sha256": "f98af729c8ab37be300afbfcf8183eeec75995a0a8921bdba902186a9c927554"
+      },
+      "nim.wasm": {
+        "size": 6563850,
+        "sha256": "8b695a62baf8e5d0c0007c9e370d2f53bdaea9a1dede4d6016faeabf57b08784"
+      },
+      "wasi.js": {
+        "size": 53033,
+        "sha256": "65926f9027b40562835c14148bc0e6cf0e4404a004da206e04151b4fc63832ad",
+        "folder": "wasi"
+      },
+      "wasi_main.c": {
+        "size": 507,
+        "sha256": "15d74b638e18bb4e04007b67e3291a14c44e5713780365d00d6ff9f465986664",
+        "folder": "wasi"
+      },
+      "clang.wasm.gz": {
+        "size": 15721977,
+        "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874",
+        "folder": "wasi"
+      },
+      "lld.wasm.gz": {
+        "size": 7837837,
+        "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd",
+        "folder": "wasi"
+      },
+      "sysroot.gz": {
+        "size": 1268437,
+        "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
+        "folder": "wasi"
+      }
+    },
+    "revision": "124308317e9efc0552019f3b5f2be84bff232343"
+  },
+  {
     "id": "nimony-0.6.5",
     "engine": "Nimony",
     "version": "0.6.5",
@@ -1579,7 +1795,8 @@
       "cpp",
       "llvm",
       "nif",
-      "js"
+      "js",
+      "check"
     ],
     "files": {
       "stdlib.gz": {
@@ -1591,41 +1808,101 @@
         "sha256": "0adfd07ab7f9cf9a95bf3111d373934146ebf797257b5b1afe0af2af9905651b"
       },
       "webparse.wasm": {
-        "size": 623594,
-        "sha256": "a521b5b048ff7397bf067bb720af682e42c7097b206eb41bc35ac09f66549f85"
+        "size": 623598,
+        "sha256": "3e50c3512fbf87a090e270d71b213f18260476a448af9c738238bcc548389caf"
       },
       "nimsem.js": {
         "size": 72047,
         "sha256": "5e6e75c3ac981916fb7e0fdd69c74fb798bbffa4fd4bfbf2548501dea328bf35"
       },
       "nimsem.wasm": {
-        "size": 2866682,
-        "sha256": "b5a27e989580667b86cd0b48a3d98fa2acdf54267d01a436fe70590c7e2c775b"
+        "size": 2866686,
+        "sha256": "349b781f7c0f0f235282d805c417a3fa11dde8e4fd2aa0fbc6ef7b137016b18b"
       },
       "shoggoth.js": {
         "size": 71427,
         "sha256": "4c508f2e1b6155339f2b904af1f9f734aac846bbd753cf50f479c1cb6db411a3"
       },
       "shoggoth.wasm": {
-        "size": 2201485,
-        "sha256": "769a4b4d3b62063d306e92608ec45825886a3352cfac4f58e179356701871f0b"
+        "size": 2201488,
+        "sha256": "02a4aecd53d8d0bca900585f36120b302e13b502813b959a2fac83d7a1af1533"
       },
       "jorogumo.js": {
         "size": 64784,
         "sha256": "97b756be91c1325da75120ee3f1059de9d91ec53e1161363ba636b5cd33380a4"
       },
       "jorogumo.wasm": {
-        "size": 602305,
-        "sha256": "3af080dc3ed325245878d1aa8db3947c0cdbe6a8016d03daf91664d7742b7a3c"
+        "size": 602308,
+        "sha256": "9927672686f02d1481f8272cd21433b3b830b2f7b53f882f9faf554f79341967"
       },
       "lengc.js": {
         "size": 64329,
         "sha256": "43ef7e697bc953a7f7330ccaccf78bac711cf09113f0c339071b1e0506c1d67c"
       },
       "lengc.wasm": {
-        "size": 701278,
-        "sha256": "cd95d3dfb0783ea71dddf9b5007b9a01ced3863f5d639de3e08537f8c881f3ac"
+        "size": 701281,
+        "sha256": "60d95d0a17f6896a35958ab31d76918ce62e07cf7c1ccdf883cdd8a554aa07b9"
       }
     }
+  },
+  {
+    "id": "nimony-head",
+    "engine": "Nimony",
+    "version": "0.6.5",
+    "formats": [
+      "c",
+      "cpp",
+      "llvm",
+      "nif",
+      "js",
+      "check"
+    ],
+    "files": {
+      "stdlib.gz": {
+        "size": 1912512,
+        "sha256": "1346a6376378b5b55dbd1e46af6290a155a87271ae2fc4c7b2004113d2e87576"
+      },
+      "webparse.js": {
+        "size": 66608,
+        "sha256": "0adfd07ab7f9cf9a95bf3111d373934146ebf797257b5b1afe0af2af9905651b"
+      },
+      "webparse.wasm": {
+        "size": 623598,
+        "sha256": "11585b981f419eccbf3ec8fc70ba98abcfcc9264522539975cb115bb9c637121"
+      },
+      "nimsem.js": {
+        "size": 72047,
+        "sha256": "5e6e75c3ac981916fb7e0fdd69c74fb798bbffa4fd4bfbf2548501dea328bf35"
+      },
+      "nimsem.wasm": {
+        "size": 2868876,
+        "sha256": "6c183e18344d59655913a4d399e4290ef83e4c7c77d8800ec674e841829ff1b7"
+      },
+      "shoggoth.js": {
+        "size": 71427,
+        "sha256": "4c508f2e1b6155339f2b904af1f9f734aac846bbd753cf50f479c1cb6db411a3"
+      },
+      "shoggoth.wasm": {
+        "size": 2216655,
+        "sha256": "8d123b842d0dfeacabf896f9928f9b1e5d542a6fddd76f49b03f4ab143fb9c7f"
+      },
+      "jorogumo.js": {
+        "size": 64784,
+        "sha256": "97b756be91c1325da75120ee3f1059de9d91ec53e1161363ba636b5cd33380a4"
+      },
+      "jorogumo.wasm": {
+        "size": 603693,
+        "sha256": "5dc1c5d935105ccc82c2f4a59ad6f675e4de1e19b5d990216ed595d6c75d7a5f"
+      },
+      "lengc.js": {
+        "size": 64329,
+        "sha256": "43ef7e697bc953a7f7330ccaccf78bac711cf09113f0c339071b1e0506c1d67c"
+      },
+      "lengc.wasm": {
+        "size": 701913,
+        "sha256": "20178c88121d40ab3500cbbfd9a28403e0f94da6d692b672a77dc6c62d198a25"
+      }
+    },
+    "revision": "c8d883431c3f68658d6dc07e8103551a7d679112"
   }
 ]
