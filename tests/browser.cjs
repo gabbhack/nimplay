@@ -1491,7 +1491,7 @@ const treeURL = repo => `https://api.github.com/repos/example/${repo}/git/trees/
 const treeId = 'c'.repeat(40);
 const rawURL = (repo, path) => `https://raw.githubusercontent.com/example/${repo}/${treeId}/${path}`;
 const cors = { 'access-control-allow-origin': '*' };
-async function mockPackages(page) {
+async function mockPackages(page, otherManifest = 'requires("common")') {
   const requests = [];
   const index = [
     { name: 'greeting', method: 'git', url: 'https://github.com/example/demo.git?subdir=lib', tags: ['english'] },
@@ -1537,7 +1537,7 @@ task test, "not an install dependency":
       'src/tmp/other.nim': 'proc doBad*() =\n  raise newException(ValueError, "bad")',
     },
     common: { 'common.nim': 'const word* = "Hello"' },
-    other: { 'other.nimble': 'requires("common")', 'src/other.nim': 'import common\nexport common' },
+    other: { 'other.nimble': otherManifest, 'src/other.nim': 'import common\nexport common' },
   };
   const files = new Map([[registryURL, JSON.stringify(index)]]);
   for (const [repo, modules] of Object.entries(repos)) {
@@ -1608,6 +1608,25 @@ test('Packages: explicit download, imports across Nim panes, cache and shared de
     await run(page, 1);
     assert.match(await page.locator('.output').first().textContent(), /cannot open file: greeting/);
   });
+
+test('Packages: reject computed Nimble values before downloading any sources or dependencies', async t => {
+  for (const [field, manifest] of [
+    ['requires', 'const suffix = "Lib"\nrequires "common" & suffix'],
+    ['requires', 'requires("sample", "common" &\n  "Lib")'],
+    ['requires', 'requires "common", # not all arguments are literals\n         dependencyName'],
+    ['srcDir', 'srcDir = "src" & "/nested"'],
+    ['srcDir', 'srcDir = getSrcDir()'],
+  ]) {
+    const page = await open(t);
+    const requests = await mockPackages(page, manifest);
+    await page.click('#packages');
+    await pkgRow(page, 'other').getByText('Download').click();
+    await page.locator('#package-transfer').waitFor({ state: 'hidden' });
+    assert.deepEqual(requests, [registryURL, treeURL('other'), rawURL('other', 'other.nimble')], manifest);
+    assert.match(await page.textContent('#package-status'), new RegExp(`Unsupported Nimble ${field}`));
+    assert.ok(await page.isHidden('#packages span'));
+  }
+});
 
 test('Packages: retry registry, cancel or fail a transitive download without a partial install', async t => {
   const page = await open(t);
