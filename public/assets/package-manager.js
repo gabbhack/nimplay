@@ -1,4 +1,4 @@
-import { registry, download, install, remove, checkLimits } from './packages.js';
+import { registry, download, install, remove, checkLimits, matchesRef } from './packages.js?v=7';
 
 const $ = selector => document.querySelector(selector);
 const button = $('#packages');
@@ -10,7 +10,7 @@ const list = $('#package-list');
 let stored = new Map(), temporary = new Map(), installed = new Map();
 let index, loading, request, error, db, changed, retryRemoval;
 const entries = new Map();
-let roots = new Set();
+let roots = new Map();
 
 // Store one complete graph, including binary source blobs, in one transaction.
 // A private window or a full disk must not prevent use in the current tab.
@@ -32,26 +32,31 @@ export async function initPackages(onChange) {
   button.disabled = false;
 }
 
-// A link selects packages by registry name only. Never fetch, install or
+// A link selects registry packages and optional refs. Never fetch, install or
 // delete anything just because a link was opened. Don't share the whole cache.
-export function selectPackages(names) {
+export function selectPackages(packages) {
   request?.abort();
   dialog.close();
   error = '';
   search.value = '';
-  roots = new Set(names ?? [...installed.values()].filter(pkg => pkg.direct).map(pkg => pkg.name));
+  roots = packages ?? new Map([...installed.values()].filter(pkg => pkg.direct).map(pkg => [pkg.name, pkg.ref]));
   updateCount();
   return missing().length;
 }
 
-export function packageNames() { return [...roots]; }
-function missing() { return packageNames().filter(name => !installed.has(name)); }
+const label = (name, ref) => ref ? `${name}@${ref}` : name;
+export function packageNames() { return [...roots].map(([name, ref]) => label(name, ref)); }
+function selectedPackage(name) {
+  const pkg = installed.get(name);
+  if (matchesRef(pkg, roots.get(name))) return pkg;
+}
+function missing() { return [...roots.keys()].filter(name => !selectedPackage(name)); }
 
 export function packageSnapshot() {
   const packages = [];
-  const needed = new Set(roots);
+  const needed = new Set(roots.keys());
   for (const name of needed) {
-    const pkg = installed.get(name);
+    const pkg = selectedPackage(name);
     if (!pkg) continue;
     packages.push(pkg);
     for (const child of pkg.dependencies) needed.add(child);
@@ -64,7 +69,8 @@ function updateCount() {
   const absent = missing();
   badge.hidden = !roots.size;
   badge.textContent = absent.length ? `${absent.length} missing` : packageSnapshot().length || '';
-  button.title = absent.length ? `Not downloaded: ${absent.join(', ')}` : 'Manage Nim packages';
+  button.title = absent.length ?
+    `Not downloaded: ${absent.map(name => label(name, roots.get(name))).join(', ')}` : 'Manage Nim packages';
 }
 
 function publish(graph, local) {
@@ -107,15 +113,21 @@ function commit(mutate) {
 async function save(name, additions) {
   const selected = roots; // Navigation can replace the project during commit.
   const removing = !additions;
+  const previous = installed.get(name);
   const local = removing ? remove(temporary, name, selected) : temporary;
   if (removing && !stored.has(name)) return publish(stored, local);
 
   // An install relying on tab-only sources must also stay in this tab.
   // Never persist dangling references or silently copy temporary sources to disk.
-  const tabOnly = additions && [...additions.values()].some(pkg =>
-    pkg.dependencies.some(dep => temporary.has(dep) && !stored.has(dep)));
+  const isTemporary = key => temporary.has(key) && !stored.has(key);
+  const tabOnly = additions && (isTemporary(name) || [...additions.values()].some(pkg =>
+    pkg.dependencies.some(isTemporary)));
   const next = !tabOnly && await commit(latest => {
-    const graph = removing ? remove(latest, name, selected) : install(latest, name, additions);
+    const current = latest.get(name);
+    if (removing && current && (current.ref !== previous.ref || current.sha !== previous.sha)) {
+      throw Error(`${name} changed in another tab. Review the installed version.`);
+    }
+    const graph = removing ? remove(latest, name, selected) : install(latest, name, additions, selected, previous);
     checkLimits(new Map([...local, ...graph]));
     return graph;
   });
@@ -125,7 +137,8 @@ async function save(name, additions) {
     retryRemoval = name;
     throw Error(`Could not remove ${name} from storage. Retry removal.`);
   } else {
-    const fallback = install(temporary, name, new Map([...installed, ...additions]));
+    if (stored.has(name)) throw Error(`Could not replace ${name} in storage. Retry the download.`);
+    const fallback = install(temporary, name, new Map([...installed, ...additions]), selected, previous);
     checkLimits(new Map([...fallback, ...stored]));
     publish(stored, fallback);
   }
@@ -134,7 +147,7 @@ async function save(name, additions) {
 async function change(item) {
   if (request) return;
   const { name } = item;
-  const cached = installed.get(name);
+  const cached = selectedPackage(name);
   request = new AbortController();
   const { signal } = request;
   error = '';
@@ -149,14 +162,14 @@ async function change(item) {
       if (!cached) {
         transfer.hidden = false;
         transfer.querySelector('button').onclick = () => request.abort();
-        const additions = await download(index, installed, item, signal, text => {
+        const additions = await download(index, installed, roots, item, signal, text => {
           if (!signal.aborted) transfer.querySelector('span').textContent = text;
         });
         signal.throwIfAborted();
         transfer.hidden = true;
         await save(name, additions);
       }
-      if (!signal.aborted) roots.add(name);
+      if (!signal.aborted && !roots.has(name)) roots.set(name, installed.get(name).ref);
     }
     if (!signal.aborted) changed();
   } catch (e) {
@@ -173,7 +186,8 @@ async function change(item) {
 function row(item, active) {
   const { name, repo } = item;
   const el = $('#package-row').content.firstElementChild.cloneNode(true);
-  el.querySelector('strong').textContent = name;
+  const pkg = selectedPackage(name);
+  el.querySelector('strong').textContent = label(name, roots.get(name) || pkg?.ref);
   const info = el.querySelector('span');
   const action = el.querySelector('button');
   const link = el.querySelector('a');
@@ -181,7 +195,6 @@ function row(item, active) {
     link.href = `https://github.com/${repo}`;
     link.textContent = repo + ' ↗';
   } else link.hidden = true;
-  const pkg = installed.get(name);
   const used = active.includes(pkg);
   const required = used && !roots.has(name);
   if (pkg) {
@@ -192,12 +205,17 @@ function row(item, active) {
   } else {
     info.textContent = item.description || '';
     action.textContent = repo ? 'Download' : 'Unsupported';
+    const previous = installed.get(name);
+    if (previous && repo) {
+      info.textContent = `Installed: ${previous.ref || previous.sha?.slice(0, 7) || 'default branch'}`;
+      action.textContent = 'Replace';
+    }
     if (roots.has(name)) {
       info.prepend('From shared link · ');
       const skip = document.createElement('button');
       skip.textContent = 'Omit';
       skip.disabled = !!request;
-      skip.onclick = () => { roots.delete(name); updateCount(); render(); };
+      skip.onclick = () => { roots.delete(name); changed(); updateCount(); render(); };
       el.append(skip);
     }
   }
@@ -216,7 +234,8 @@ function render() {
     const rank = ({ name }) => name.toLowerCase() === query ? 0 : name.toLowerCase().startsWith(query) ? 1 : 2;
     available.sort((a, b) => rank(a) - rank(b));
   }
-  const pinned = [...requested, ...installed.values()].filter(matches);
+  const cached = [...installed.values()].filter(pkg => selectedPackage(pkg.name));
+  const pinned = [...requested, ...cached].filter(matches);
   list.replaceChildren(...[...pinned, ...available.slice(0, 20)].map(item => row(item, active)));
   status.classList.toggle('failed', !!error);
   status.textContent = error || (loading ? 'Loading nim-lang/packages…' : !list.childElementCount ? 'No matching packages.' :

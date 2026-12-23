@@ -146,14 +146,14 @@ function manifest(text) {
   return { dir, requires };
 }
 
-async function repositoryFiles(repo, signal) {
+async function repositoryFiles(repo, ref, signal) {
   let response;
   try {
-    response = await get(`https://api.github.com/repos/${repo}/git/trees/HEAD?recursive=1`, signal);
+    response = await get(`https://api.github.com/repos/${repo}/git/trees/${ref || 'HEAD'}?recursive=1`, signal);
   } catch (error) {
     // Anonymous GitHub API requests share a small quota per IP. The CDN's
-    // listing is not pinned, so require a SHA-256 match for every file.
-    if (error.status !== 403 && error.status !== 429) throw error;
+    // HEAD listing cannot satisfy an exact ref. Check every CDN file by hash.
+    if (ref || (error.status !== 403 && error.status !== 429)) throw error;
     if (!crypto.subtle) throw Error('GitHub request limit reached. Try again later.');
     const cdn = await get(`https://data.jsdelivr.com/v1/packages/gh/${repo}@HEAD?structure=flat`, signal);
     const { files } = await cdn.json();
@@ -171,9 +171,9 @@ async function repositoryFiles(repo, signal) {
   };
 }
 
-async function sources({ repo, prefix, name }, signal) {
+async function sources({ repo, prefix, name }, ref, signal) {
   if (!repo) throw Error('Only GitHub git repositories are supported.');
-  const { entries, base, sha } = await repositoryFiles(repo, signal);
+  const { entries, base, sha } = await repositoryFiles(repo, ref, signal);
   const paths = entries.filter(f => f.path.startsWith(prefix) && validPath(f.path));
   async function read(file) {
     const response = await get(`${base}/${file.path}`, signal);
@@ -214,16 +214,24 @@ export function checkLimits(graph) {
   }
 }
 
+export function matchesRef(pkg, ref) {
+  return !ref || pkg?.ref === ref || pkg?.sha === ref;
+}
+
 // Only return the new downloads, never a stale copy of the entire cache.
-export async function download(index, installed, item, signal, progress) {
+export async function download(index, installed, roots, item, signal, progress) {
   const additions = new Map();
   const pending = new Set([item]);
   for (const dep of pending) {
     const { name, repo } = dep;
-    if (installed.has(name)) continue;
+    const ref = roots.get(name);
+    if (installed.has(name)) {
+      if (matchesRef(installed.get(name), ref)) continue;
+      if (dep !== item) throw Error(`Replace ${name} with ${ref} first.`);
+    }
     try {
       progress(`Reading ${name}…`);
-      const { sha, requires, files, root, read } = await sources(dep, signal);
+      const { sha, requires, files, root, read } = await sources(dep, ref, signal);
       const dependencies = [];
       for (const request of requires) {
         const target = index.get(key(request));
@@ -233,7 +241,7 @@ export async function download(index, installed, item, signal, progress) {
       }
       const size = files.reduce((total, f) => total + f.size, 0);
       const downloaded = [];
-      additions.set(name, { name, repo, sha, size, files, dependencies });
+      additions.set(name, { name, repo, ref, sha, size, files, dependencies });
       checkLimits(additions);
       const queue = files.values();
       let done = 0;
@@ -256,17 +264,23 @@ export async function download(index, installed, item, signal, progress) {
 
 // Resolve ownership against the graph at commit time. A concurrent download
 // may have installed a different tree (and therefore different dependencies).
-export function install(installed, name, additions) {
+export function install(installed, name, additions, roots, previous) {
   const next = new Map(installed);
+  // Only replace the version shown when the user clicked Replace.
+  const current = installed.get(name);
+  const replacing = previous && current && current.ref === previous.ref && current.sha === previous.sha;
+  if (replacing) next.delete(name);
   const needed = new Set([name]);
   for (const key of needed) {
-    const existing = installed.get(key);
+    const existing = next.get(key);
     const pkg = existing || additions.get(key);
     if (!pkg) throw Error(`${key} was removed in another tab. Retry the download.`);
+    if (!matchesRef(pkg, roots.get(key))) throw Error(`Replace ${key} with ${roots.get(key)} first.`);
     next.set(key, { ...pkg, direct: key === name || !!existing?.direct });
     for (const dep of pkg.dependencies) needed.add(dep);
   }
-  return next;
+  // Collect dependencies used only by the previous version.
+  return replacing ? remove(next, null, roots) : next;
 }
 
 export function remove(installed, name, roots) {
@@ -282,7 +296,7 @@ export function remove(installed, name, roots) {
   // A shared project may select a dependency that just lost its last owner.
   // Persist these roots so another tab cannot collect them. Determine the full
   // set before visiting their dependencies: selected roots can depend on each other.
-  const retained = [...roots].filter(key => key !== name && installed.has(key) && !next.has(key));
+  const retained = [...roots.keys()].filter(key => key !== name && installed.has(key) && !next.has(key));
   for (const key of retained) {
     const pkg = installed.get(key);
     keep(pkg);
