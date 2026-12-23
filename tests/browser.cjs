@@ -480,6 +480,38 @@ test('flags: validate edits, run a configurable example and share flags alongsid
   assert.match(await source(page), /const rule/);
 });
 
+test('flags: shared line breaks remain separators when reopening and applying flags', async t => {
+  const page = await open(t, '#flags=-d:pilot=Alice%0A-d:release%0D%0A%09--opt:size');
+  const expected = '-d:pilot=Alice -d:release --opt:size';
+  await page.click('#flags');
+  assert.equal(await page.inputValue('#compiler-flags'), expected);
+  await page.click('#apply-flags');
+  assert.ok(await page.isHidden('#flag-settings'));
+  assert.equal(await page.getAttribute('#flags', 'title'), expected);
+});
+
+test('flags: quick keeps Nim checks off unless explicitly overridden', { skip: !nim }, async t => {
+  const page = await open(t, `#v=${nim.id}&flags=-d:quick`);
+  await setSource(page, `echo compileOption("boundChecks"), " ", compileOption("overflowChecks"), " ", compileOption("assertions")`);
+  await run(page);
+  assert.equal(await page.textContent('.output'), 'false false false\n');
+  await page.click('#flags');
+  await page.fill('#compiler-flags', '-d:quick --boundChecks:on');
+  await page.click('#apply-flags');
+  await run(page);
+  assert.equal(await page.textContent('.output'), 'true false false\n');
+});
+
+test('flags: Nimony still checks bounds with quick defined', { skip: !nimony }, async t => {
+  const page = await open(t, `#v=${nimony.id}&flags=-d:quick`);
+  await setSource(page, `import std/syncio
+var items = [10, 20]
+var index = 2
+echo items[index]`);
+  await run(page, 1);
+  assert.match(await page.textContent('.output'), /index out of bounds/);
+});
+
 test('flags: Nim switches reach the compiler and Clang, including later overrides', { skip: !nim }, async t => {
   const page = await open(t, '#v=' + nim.id);
   // Check Clang's own macros, not just what Nim reports via compileOption.

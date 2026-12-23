@@ -102,7 +102,7 @@ async function compileNim(files, source, format, { defines, opt, checks, bounds 
   fs.writeFile('/tmp/main.nim', source);
   const args = [format, ...defines.map(d => 'define:' + d), 'opt:' + opt];
   if (checks !== undefined) args.push('checks:' + (checks ? 'on' : 'off'));
-  args.push('boundchecks:' + (bounds ? 'on' : 'off'));
+  if (bounds !== undefined) args.push('boundchecks:' + (bounds ? 'on' : 'off'));
   const code = nim.callMain(args);
   // Emscripten can convert a thrown write callback to EIO and keep going.
   if (bytesWritten > maxBytes) throw Error(limitMessage);
@@ -212,7 +212,7 @@ async function runNimony(files, source, format, { defines, opt, checks, bounds }
   const lowered = file => file.endsWith('.x.nif');
   const checked = file => !lowered(file);
   // Bare --flags disables both checks. A trailing colon would consume the next argument.
-  const modes = (bounds ? 'b' : '') + (checks === false ? '' : 'r');
+  const modes = (bounds === false ? '' : 'b') + (checks === false ? '' : 'r');
   const flags = modes ? '--flags:' + modes : '--flags';
   postMessage({ stage: 'Checking' });
   await stage('webparse', [], [id + '.p.nif']);

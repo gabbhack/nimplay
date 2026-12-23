@@ -1,6 +1,6 @@
 import { catalog, mb, sizeOf, cacheChanges, refreshCache } from './compilers.js?v=4';
 import { examples } from './examples.js';
-import { parseFlags } from './flags.js';
+import { normalizeFlags } from './flags.js';
 import { highlight } from './highlight.js';
 import { editor, sourceLocation, runtimeLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js?v=4';
 
@@ -63,8 +63,8 @@ for (const preset of document.querySelectorAll('#presets button')) {
 }
 flagDialog.querySelector('form').onsubmit = event => {
   event.preventDefault();
-  const text = flagInput.value.trim();
-  try { parseFlags(text); } catch (error) {
+  let text;
+  try { text = normalizeFlags(flagInput.value); } catch (error) {
     $('#flag-error').textContent = error.message;
     flagInput.focus();
     return;

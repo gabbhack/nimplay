@@ -1,5 +1,5 @@
 import { examples } from './examples.js';
-import { parseFlags } from './flags.js';
+import { normalizeFlags } from './flags.js';
 
 const $ = selector => document.querySelector(selector);
 
@@ -36,8 +36,8 @@ export function readLink() {
   }
   const formats = (params.get('f') || '').split(',');
   const selected = (params.get('v') || '').split(',').map((id, i) => ({ id, format: formats[i] }));
-  const flags = params.get('flags') || '';
-  try { parseFlags(flags); } catch (error) {
+  let flags;
+  try { flags = normalizeFlags(params.get('flags') || ''); } catch (error) {
     notice(error.message);
     return null;
   }

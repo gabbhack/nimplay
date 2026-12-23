@@ -3,7 +3,7 @@
 export function parseFlags(text) {
   if (text.length > 512) throw Error('Compiler flags must fit in 512 characters.');
   const defines = [];
-  let opt = 'none', checks, bounds = true; // Leave Nim's check defaults alone unless specified.
+  let opt = 'none', checks, bounds; // Preserve Nim's own defaults (e.g. -d:quick).
   for (const flag of text.split(/\s+/)) {
     if (!flag) continue;
     const define = flag.match(/^(?:-d|--define)[:=]([a-z]\w*(?:\.\w+)*)(?:[:=]([\w.+-]+))?$/i);
@@ -28,4 +28,11 @@ export function parseFlags(text) {
     if (check[1].toLowerCase() === 'checks') checks = bounds;
   }
   return { defines, opt, checks, bounds };
+}
+
+// Keep the dialog and shared links in the same single-line form. Validate
+// the original text first so extra whitespace still counts toward the limit.
+export function normalizeFlags(text) {
+  parseFlags(text);
+  return text.trim().replace(/\s+/g, ' ');
 }

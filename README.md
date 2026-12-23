@@ -78,6 +78,7 @@ keeps the `release` symbol but optimizes for size.
 | `-d:name`, `-d:name=value` (also `--define:`) | Set a conditional symbol or override a compile-time value, e.g. `-d:pilot=Ada`. Values can contain letters, digits, `_`, `+`, `-` and `.`. |
 | `--opt:none`, `--opt:speed`, `--opt:size` | In Nim **Run**, select Clang `-O0` (default), `-O3` or `-Os`. Nimony uses the same `shoggoth opt` pass for speed and size after dead-code elimination. |
 | `-d:release` | Define `release` and select speed optimization. |
+| `-d:quick` | Nim disables runtime checks without enabling optimization. Nimony treats `quick` as an ordinary symbol. |
 | `-d:danger` | Define `danger`, select speed optimization and disable runtime checks. Nim also defines `release`; Nimony does not. |
 | `--checks:on/off`, `--boundChecks:on/off` | Toggle runtime checks or just bounds checking. Nimony supports bounds and range checks. |
 
