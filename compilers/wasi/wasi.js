@@ -1415,7 +1415,7 @@ var nimWasi = (() => {
     const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi.wasiImport });
     return wasi.start(instance);
   }
-  async function build(clang, lld, library, sources, log) {
+  async function build(clang, lld, library, sources, log, opt) {
     const root = /* @__PURE__ */ new Map();
     for (const [path, data] of library) {
       const parts = path.split("/");
@@ -1431,6 +1431,7 @@ var nimWasi = (() => {
       const code = await command(module, args, log, log, root);
       if (code) throw Error(`${args[0]} exited with code ${code}`);
     }
+    const optimization = opt === "speed" ? "-O3" : opt === "size" ? "-Os" : "-O0";
     const objects = [];
     for (const data of sources) {
       const base = `unit${objects.length}`;
@@ -1442,6 +1443,9 @@ var nimWasi = (() => {
         "-triple",
         "wasm32-wasi",
         "-emit-obj",
+        optimization,
+        // Nim uses -fno-strict-aliasing: differently typed pointers can alias.
+        "-relaxed-aliasing",
         "-disable-free",
         "-fgnuc-version=4.2.1",
         "-isysroot",

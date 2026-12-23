@@ -1,24 +1,7 @@
-const $ = selector => document.querySelector(selector);
-const prelude = 'when not declared(echo):\n  import std/syncio\n\n';
-const examples = {
-  squares: prelude + `proc sumSquares(n: int): int =
-  result = 0
-  for i in 1..n:
-    result += i * i
+import { examples } from './examples.js';
+import { normalizeFlags } from './flags.js';
 
-for n in [3, 5, 10]:
-  echo n, " -> ", sumSquares(n)
-`,
-  version: prelude + `when declared(NimVersion):
-  echo NimVersion
-else:
-  echo "Nimony"
-`,
-  typo: prelude + `let total = 42
-echo totl
-`,
-  blank: '',
-};
+const $ = selector => document.querySelector(selector);
 
 let noticeTimer;
 export function notice(text) {
@@ -53,15 +36,21 @@ export function readLink() {
   }
   const formats = (params.get('f') || '').split(',');
   const selected = (params.get('v') || '').split(',').map((id, i) => ({ id, format: formats[i] }));
-  return { source, selected };
+  let flags;
+  try { flags = normalizeFlags(params.get('flags') || ''); } catch (error) {
+    notice(error.message);
+    return null;
+  }
+  return { source, selected, flags };
 }
 
-export function share(ids, formats) {
+export function share(ids, formats, flags) {
   let binary = '';
   for (const byte of new TextEncoder().encode(editor.getValue())) binary += String.fromCharCode(byte);
   const url = new URL(location.href);
   url.hash = 'b=' + btoa(binary).replace(/\+/g, '-').replace(/\//g, '_') + '&v=' + ids.join(',');
   if (formats.some(f => f !== 'run')) url.hash += '&f=' + formats.join(',');
+  if (flags) url.hash += '&flags=' + encodeURIComponent(flags);
   copy(url.href, 'Link copied');
 }
 
@@ -143,11 +132,6 @@ editor.on('inputRead', (_, change) => {
 });
 for (const event of ['blur', 'cursorActivity', 'scroll']) editor.on(event, () => { hints.hidden = true; });
 new ResizeObserver(() => editor.refresh()).observe($('#editor'));
-$('#examples').onchange = e => {
-  editor.setValue(examples[e.target.value]);
-  e.target.value = '';
-  editor.focus();
-};
 function resize(step) {
   const size = parseFloat(getComputedStyle($('#editor')).fontSize);
   $('#editor').style.fontSize = Math.min(32, Math.max(11, size + step)) + 'px';
