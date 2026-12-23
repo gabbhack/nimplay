@@ -11,6 +11,8 @@
   <link rel="stylesheet" href="assets/runtime.css">
   <link rel="stylesheet" href="assets/projects.css">
   <link rel="stylesheet" href="assets/examples.css">
+  <link rel="stylesheet" href="assets/diff.css">
+  <link rel="stylesheet" href="assets/regression.css">
   <script src="codemirror/lib/codemirror.js"></script>
   <script src="codemirror/mode/nim/nim.js"></script>
   <script type="module" src="assets/app.js?v=7"></script>
@@ -71,6 +73,7 @@
     <section id="results" aria-label="Results">
       <div class="toolbar">
         <strong>Output</strong><div class="spacer"></div>
+        <button id="regression" aria-haspopup="dialog" disabled>Find regression</button>
         <button id="diff" aria-pressed="false" hidden>Diff</button>
         <button id="compare" disabled><svg><use href="#plus"/></svg>Compare</button>
       </div>

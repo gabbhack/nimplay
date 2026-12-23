@@ -2507,3 +2507,5 @@ require('./formatter.cjs')(helpers);
 require('./projects.cjs')(helpers);
 require('./locks.cjs')(helpers);
 require('./examples.cjs')(helpers);
+require('./diff.cjs')(helpers);
+require('./regression.cjs')(helpers);

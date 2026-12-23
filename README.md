@@ -22,6 +22,9 @@ before discarding source or flag edits, including edits in inactive files.
   be stopped before they download.
 - **Diff** compares stdout or generated code line by line against the first
   pane. Only results for the same source revision and format are compared.
+  Myers diff aligns inserted lines and marks removals in red on the first pane
+  and additions in green on the other panes. Jump to the next change, sync
+  scrolling, hide unchanged lines, or ignore whitespace and compiler headers.
   Compiler messages and stderr are excluded. Diff labels missing and changed
   empty lines and reports when either output exceeds 4,096 lines. **Copy output**
   copies the original output without diff annotations. Editing the source or
@@ -192,6 +195,23 @@ without Clang. Nimony's definitions and check settings apply to the user module,
 not its precompiled standard library. Its NIF output precedes optimization.
 Optimizing can take longer to compile. The playground does not forward arbitrary
 options or pragmas to Clang or the linker.
+
+## Finding a regression
+
+Choose **Find regression** in Output, select an inclusive Nim version range and
+check the estimated download before starting. The scan freezes the project,
+input cases, installed dependencies and the effective flags of the first Nim
+pane. With only Nimony open it uses global flags. **Compilation** uses Nim
+Check. **Exit code** and **stdout** run the program and compare each case
+separately. A failed compilation, a WebAssembly trap and a nonzero program
+exit are distinct outcomes. Non-UTF-8 stdout is shown as escaped bytes.
+
+A **Linear scan** compares every release with the oldest and highlights the
+first change, even if a later release recovers. Use **Binary search** only
+when the change is monotone. It probes the endpoints and narrows the interval,
+so it can miss a change that was later reverted. **Copy GitHub issue** copies
+Markdown with the project, results, flags and a NimPlay link to the clipboard.
+Review it before posting. NimPlay never submits the issue.
 
 ## Inspecting a program
 
