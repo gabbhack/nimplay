@@ -404,6 +404,17 @@ function trackPackageDownloads(page) {
   return requested;
 }
 
+// Keep the cache key and size intact: only a content check can detect this.
+async function corruptFile(page, file) {
+  await page.evaluate(async name => {
+    const cache = await caches.open('nimplay-compilers-v1');
+    const key = (await cache.keys()).find(req => new URL(req.url).pathname.endsWith('/' + name));
+    const bytes = new Uint8Array(await (await cache.match(key)).arrayBuffer());
+    bytes[0] ^= 1;
+    await cache.put(key, new Response(bytes));
+  }, file);
+}
+
 test('partial compilers are counted, removable and resumed only from verified files', async t => {
   const pkg = packages[0];
   const page = await open(t, '#v=' + pkg.id);
@@ -425,13 +436,7 @@ test('partial compilers are counted, removable and resumed only from verified fi
   assert.ok((await page.textContent('dialog footer')).startsWith(mb(size - pkg.files[wasm].size)));
   // Even a same-length cached file with a valid-looking key must pass SHA-256.
   const js = names.find(name => name.endsWith('.js'));
-  await page.evaluate(async name => {
-    const cache = await caches.open('nimplay-compilers-v1');
-    const key = (await cache.keys()).find(req => new URL(req.url).pathname.endsWith('/' + name));
-    const bytes = new Uint8Array(await (await cache.match(key)).arrayBuffer());
-    bytes[0] ^= 1;
-    await cache.put(key, new Response(bytes));
-  }, js);
+  await corruptFile(page, js);
   const requested = trackPackageDownloads(page);
   await row.getByText('Download', { exact: true }).click();
   await row.getByText('Downloaded', { exact: false }).waitFor();
@@ -496,10 +501,10 @@ for (const [interruption, rejectLookup] of [['cancel', false], ['quota', false],
         Cache.prototype.put = put;
       }
       const [reopened] = await catalog(() => {});
-      return { writes, status: compiler.status, installed: reopened.installed };
+      return { writes, status: compiler.status, complete: reopened.complete };
     }, { interruption, rejectLookup });
     assert.equal(result.writes, 1);
-    assert.equal(result.installed, false);
+    assert.equal(result.complete, false);
     assert.match(result.status, interruption === 'cancel' ? /Partial/ : /This tab only/);
     await page.reload();
     await run(page);
@@ -1098,6 +1103,61 @@ async function installFirst(page) {
   await page.click('#dismiss');
   return row;
 }
+
+test('restoring the shared SDK cannot publish a damaged frontend as downloaded',
+  { skip: versions.length < 2 }, async t => {
+    const [a, b] = versions;
+    const page = await open(t, '#v=' + a);
+    const first = await installFirst(page);
+    await page.evaluate(async () => {
+      const cache = await caches.open('nimplay-compilers-v1');
+      const keys = await cache.keys();
+      await cache.delete(keys.find(req => req.url.includes('/wasi/wasi.js?')));
+    });
+    await corruptFile(page, 'nim.wasm');
+    await page.click('#manage');
+    await first.getByText(/^Partial/).waitFor();
+    const second = page.locator('.entry').filter({ hasText: 'Nim ' + b }).first();
+    await second.getByText('Download', { exact: true }).click();
+    await second.getByText(/^Downloaded/).waitFor();
+    assert.match(await first.locator('span').textContent(), /Not verified/);
+    assert.deepEqual(await first.locator('button').allTextContents(), ['Verify', 'Remove']);
+    await page.click('#dismiss');
+    const requested = trackPackageDownloads(page);
+    await setSource(page, 'echo NimVersion');
+    await run(page);
+    assert.deepEqual(requested, ['nim.wasm']);
+    assert.equal(await page.textContent('.output'), a + '\n');
+    await page.click('#manage');
+    await first.getByText(/^Downloaded/).waitFor();
+    await page.reload();
+    await page.waitForSelector('#run:enabled');
+    await setSource(page, 'echo NimVersion');
+    await run(page);
+    assert.equal(await page.textContent('.output'), a + '\n');
+    assert.deepEqual(requested, ['nim.wasm']);
+  });
+
+test('Verify checks a cached package without running it and Run checks the bytes again',
+  { skip: !nim }, async t => {
+    const page = await open(t, '#v=' + nim.id);
+    const row = await installFirst(page);
+    await page.reload();
+    await page.waitForSelector('#run:enabled');
+    await trackWorkers(page);
+    const requested = trackPackageDownloads(page);
+    await page.click('#manage');
+    await row.getByText('Verify', { exact: true }).click();
+    await row.getByText(/^Downloaded/).waitFor();
+    await page.click('#dismiss');
+    assert.deepEqual(requested, []);
+    assert.equal(await page.evaluate(() => workerStats.started), 0);
+    await corruptFile(page, 'wasi.js');
+    await setSource(page, 'echo NimVersion');
+    await run(page);
+    assert.deepEqual(requested, ['wasi.js']);
+    assert.equal(await page.textContent('.output'), nim.version + '\n');
+  });
 
 test('an old catalog cannot prune a new deployment after WASI changes', { skip: !nim }, async t => {
   const old = await open(t, '#v=' + nim.id);
