@@ -241,10 +241,12 @@ export function runtimeLocation(stderr) {
     if (location) return { location, message, text: assertion[1], index: stderr.indexOf(assertion[1], exception) };
   }
   let frame;
-  // The program may leave stderr mid-line. Match the location and the
-  // runtime's padding before the procedure name, not the preceding text.
-  for (const match of stderr.slice(0, exception).matchAll(/\/tmp\/([\w/]+\.nim)\((\d+)\)(?= +\S)/g)) {
-    const location = position(match[1], +match[2], 1);
+  // Match a whole absolute path, even after an unterminated stderr write.
+  // In particular, /packages/foo/tmp/x.nim is not the project's /tmp/x.nim.
+  const frames = /(\/[\w.+/-]+\.nim)\((\d+)\)(?= +\S)/g;
+  for (const match of stderr.slice(0, exception).matchAll(frames)) {
+    if (!match[1].startsWith('/tmp/')) continue;
+    const location = position(match[1].slice(5), +match[2], 1);
     if (location) frame = { location, message, text: match[0], index: match.index };
   }
   return frame;

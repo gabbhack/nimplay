@@ -94,7 +94,7 @@ else:
   echo "Nimony"
 echo "héllo".toUpperAscii()`, 'run', {
         modules: [['lib/bridge.nim', 'import helper, pkg/extra\nproc answer*(x: int): int = x + value + extraValue'],
-          ['helper.nim', 'const value* = 1']],
+          ['helper.nim', 'const value* = 1'], ['extra.nim', 'const extraValue* = 100']],
         packages: [{ name: 'extra', files: [{ path: 'extra.nim', data: new Blob(['const extraValue* = 1']) }] }],
       });
       const invalid = await compiler.start('when not declared(echo): import std/syncio\nlet total = 123\necho totl');
@@ -1490,6 +1490,7 @@ async function mockPackages(page) {
     { name: 'common', method: 'git', url: 'https://github.com/example/common/' },
     { name: 'oldName', alias: 'common' },
     { name: 'other', method: 'git', url: 'https://github.com/example/other' },
+    { name: 'sample', method: 'git', url: 'https://github.com/example/sample' },
     { name: 'unsupported', method: 'git', url: 'https://example.org/repo' },
   ];
   const repos = {
@@ -1522,6 +1523,10 @@ task test, "not an install dependency":
       'lib/code/../../main.nim': 'quit 1',
       'lib/tests/test.nim': 'quit 1',
       'code/greeting.nim': 'quit 1',
+    },
+    sample: {
+      'src/sample.nim': 'const who* = "package"',
+      'src/tmp/other.nim': 'proc doBad*() =\n  raise newException(ValueError, "bad")',
     },
     common: { 'common.nim': 'const word* = "Hello"' },
     other: { 'other.nimble': 'requires("common")', 'src/other.nim': 'import common\nexport common' },
@@ -1784,4 +1789,43 @@ test('Project: malformed links never replace a draft or trigger downloads', asyn
   await page.goto(url + '#b=&p=https://example.com/unsafe');
   await page.waitForURL(url + '#b=');
   assert.equal(await source(page), 'echo "draft"');
+});
+
+test('Packages: pkg/ never resolves to a same-named local module', { skip: !nim }, async t => {
+  const ids = [...new Set([nim.id, packages.findLast(p => p.engine === 'Nim').id])];
+  const page = await open(t, '#v=' + ids.join(','));
+  await mockPackages(page);
+  await setSource(page, 'import pkg/sample\necho who');
+  await addFile(page, 'sample', 'const who* = "project"');
+  await run(page, 1);
+  for (const output of await page.locator('.output').allTextContents()) assert.match(output, /cannot open file: pkg\/sample/);
+  await page.click('#packages');
+  const sample = pkgRow(page, 'sample');
+  await sample.getByText('Download').click();
+  await sample.getByText('Remove').waitFor();
+  await page.click('#close-packages');
+  await run(page);
+  assert.deepEqual(await page.locator('.output').allTextContents(), ids.map(() => 'package\n'));
+  await fileTab(page, 'main.nim').click();
+  await setSource(page, 'import sample\necho who');
+  await run(page);
+  assert.deepEqual(await page.locator('.output').allTextContents(), ids.map(() => 'project\n'));
+});
+
+test('runtime navigation skips the /tmp/ component inside an installed package path', { skip: !nim }, async t => {
+  const page = await open(t, '#v=' + nim.id);
+  await mockPackages(page);
+  await page.click('#packages');
+  const sample = pkgRow(page, 'sample');
+  await sample.getByText('Download').click();
+  await sample.getByText('Remove').waitFor();
+  await page.click('#close-packages');
+  await setSource(page, 'import lib/foo\nrun()');
+  await addFile(page, 'lib/foo', 'import pkg/tmp/other\nproc run*() =\n  doBad()');
+  await addFile(page, 'other', '# same basename\n# not in the stack');
+  await run(page, 1);
+  assert.match(await page.textContent('.stderr'), /\/packages\/sample\/tmp\/other\.nim\(2\)/);
+  assert.deepEqual(await page.locator('.stderr button.issue').allTextContents(), ['/tmp/lib/foo.nim(3)']);
+  await page.click('.stderr button.issue');
+  assert.equal(await page.textContent('#file-tabs [aria-pressed=true]'), 'lib/foo.nim');
 });
