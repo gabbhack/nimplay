@@ -265,7 +265,6 @@ class Compiler {
   async load(signal, transfer) {
     if (this.memory) return this.files.map(f => f.memory);
     const data = new Map(), repairs = new Set();
-    const installed = this.installed;
     for (;;) {
       this.stage = 'Loading';
       this.update();
@@ -273,10 +272,6 @@ class Compiler {
         let persistent;
         try { persistent = await this.store.refresh(); } catch { /* Use memory if enumeration fails. */ }
         signal.throwIfAborted();
-        if (persistent && installed && !data.size && !this.complete) {
-          await this.store.remove(this);
-          throw Error('Cached files were evicted. Download this compiler again.');
-        }
         // For a new frontend, defer reading the shared SDK until the frontend
         // is ready. A cancelled download should not allocate or copy the SDK.
         if (persistent && !this.hasFrontend && !data.size) {
