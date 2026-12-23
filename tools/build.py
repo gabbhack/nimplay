@@ -70,7 +70,7 @@ def nim_compiler():
     license_file = Path(lib).parent / 'copying.txt'
     if license_file.exists():
         shutil.copy(license_file, folder)
-    formats = ['c', 'cpp', 'js']
+    formats = ['c', 'cpp', 'js', 'check', 'macro', 'arc', 'ast', 'typed']
     if tuple(map(int, version.split('.'))) >= (2, 4, 0):
         formats.insert(2, 'nif')
     describe(folder, 'Nim', version, ['nim.js', 'nim.data', 'nim.wasm'], formats)
@@ -80,6 +80,11 @@ def catalog():
     entries = [json.loads(p.read_bytes()) for p in PACKAGES.glob('*/package.json')]
     if not entries:
         raise SystemExit('No compiler packages found. Build a compiler first.')
+    from wasi import build_wabt
+    build_wabt(PACKAGES / 'wabt')
+    fflate = ROOT / 'node_modules/fflate'
+    shutil.copy(fflate / 'esm/browser.js', PACKAGES / 'fflate.js')
+    shutil.copy(fflate / 'LICENSE', PACKAGES / 'LICENSE-fflate')
     # All Nim versions reference a single toolchain, built once after CI
     # merges the version-specific artifacts. Nimony remains independent.
     nim = [e for e in entries if e['engine'] == 'Nim']

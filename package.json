@@ -8,6 +8,8 @@
     "@bjorn3/browser_wasi_shim": "0.4.2",
     "@live-codes/clang-wasm": "0.3.0",
     "esbuild-wasm": "0.28.2",
-    "playwright": "1.57.0"
+    "fflate": "0.8.3",
+    "playwright": "1.57.0",
+    "wabt": "1.0.39"
   }
 }

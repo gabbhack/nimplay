@@ -43,7 +43,24 @@ const nif = syntax({
   variable: /(?<![\w`])[\w`]+\.\d+[\w.]*/,
   number,
 });
-const formats = { c, cpp: c, js, llvm, nif };
+const wat = syntax({
+  comment: /;;[^\n]*|\(;[\s\S]*?;\)/,
+  string,
+  variable: /\$[^\s()]+/,
+  type: /\b(?:[if](?:32|64)|v128|funcref|externref)\b(?!\.)/,
+  keyword: /\b[a-z][\w.]*/,
+  number,
+});
+const expansion = syntax({
+  comment: /#[^\n]*|--(?:expandArc:| end of expandArc)[^\n]*/,
+  string,
+  keyword: /\b(?:block|break|case|const|defer|discard|do|elif|else|except|finally|for|func|if|import|in|let|of|proc|raise|return|try|type|var|when|while|yield)\b/,
+  def: /`[^`\n]+`|\b\w+(?=\()/,
+  builtin: /\b(?:add|dec|echo|inc|len|move|reset)\b/,
+  number,
+});
+const tree = syntax({ string, type: /(?<= : )[^\n]+/, keyword: /\b[A-Z]\w*/, number });
+const formats = { c, cpp: c, js, llvm, nif, wat, macro: expansion, arc: expansion, ast: tree, typed: tree };
 
 function paint(block, { pattern, names }) {
   const text = block.textContent;
@@ -64,6 +81,7 @@ function paint(block, { pattern, names }) {
 // A JS file can contain the entire runtime. Keep plain, selectable text off
 // screen and only create token spans for the visible blocks and their neighbours.
 export function highlight(code, format, root) {
+  if (!formats[format]) return;
   // Replacing either endpoint's text node moves the browser selection to the
   // start of its block. Defer just those blocks until the endpoints move.
   const pending = new Map();

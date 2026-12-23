@@ -1,6 +1,8 @@
 import { catalog, mb, sizeOf, downloadSize, cacheChanges, refreshCache } from './compilers.js?v=7';
 import { examples } from './examples.js?v=7';
 import { normalizeFlags } from './flags.js';
+import { initInput, renderRuntime } from './runtime.js';
+import { formatDocument } from './format.js';
 import { highlight } from './highlight.js';
 import { initPackages, selectPackages, packageNames, packageSnapshot } from './package-manager.js?v=7';
 import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js?v=8';
@@ -11,8 +13,11 @@ const downloads = new Map();
 const run = $('#run');
 const dialog = $('#compilers');
 const diff = $('#diff');
-const formatNames = { run: 'Run', c: 'C', cpp: 'C++', llvm: 'LLVM IR', nif: 'NIF', js: 'JS' };
+const formatNames = { run: 'Run', c: 'C', cpp: 'C++', llvm: 'LLVM IR', nif: 'NIF', js: 'JS',
+  wat: 'WAT', check: 'Check', macro: 'Expand Macro', arc: 'Expand ARC', ast: 'AST', typed: 'Typed AST' };
 const limit = 6;
+const input = initInput(() => { clearProblem(); revised(); });
+let cleanInputs = '[]';
 let compilers = [], revision = 0, batch, frame;
 
 function view(name) {
@@ -47,7 +52,7 @@ function effective(pane, global = flags) {
   return [pane.inherit && global, pane.flags].filter(Boolean).join(' ');
 }
 function layout() {
-  return panes.map(({ compiler, format, flags, inherit }) => ({ id: compiler.id, format, flags, inherit }));
+  return panes.map(({ compiler, format, flags, inherit, target }) => ({ id: compiler.id, format, flags, inherit, target }));
 }
 function setFlags(text) {
   flags = text;
@@ -106,7 +111,7 @@ flagDialog.querySelector('form').onsubmit = event => {
   flagDialog.close();
 };
 
-$('#share').onclick = () => share(layout(), flags, packageNames());
+$('#share').onclick = () => share(layout(), flags, packageNames(), input.snapshot());
 function refreshDownloads() {
   // Keep the last known inventory if storage becomes unavailable.
   refreshCache(compilers).then(update).catch(() => {});
@@ -144,7 +149,10 @@ function progress(el, compiler) {
 }
 
 function nextCompiler() {
-  const available = compilers.filter(c => !panes.some(p => p.compiler.installation === c));
+  const format = panes[0]?.format;
+  const unused = compilers.filter(c => !panes.some(p => p.compiler.installation === c));
+  const matching = unused.filter(c => c.formats.includes(format));
+  const available = matching.length ? matching : unused;
   const branch = c => c.id.slice(0, c.id.lastIndexOf('.'));
   return available.find(c => c.engine === 'Nimony') || available.find(c => c.complete) ||
     available.find(c => panes.every(p => branch(p.compiler) !== branch(c))) || available[0] || compilers[0];
@@ -168,7 +176,7 @@ function update() {
     const missing = downloadSize(panes);
     const generating = panes.filter(p => p.format !== 'run').length;
     const mixed = generating > 0 && generating < panes.length;
-    const action = mixed ? 'Run & generate' : generating ? 'Generate' : 'Run';
+    const action = panes.every(p => p.format === 'check') ? 'Check' : mixed ? 'Run & generate' : generating ? 'Generate' : 'Run';
     run.disabled = !panes.length;
     $('#examples').disabled = !!running;
     run.title = `${running ? 'Stop' : action} (Ctrl / Cmd + Enter)`;
@@ -192,6 +200,7 @@ function update() {
       const missing = downloadSize([pane]);
       const local = el.querySelector('.pane-flags');
       local.disabled = !!c.stage;
+      el.querySelector('.target').disabled = !!(c.stage || batch);
       local.classList.toggle('active', !!pane.flags || !pane.inherit);
       local.title = 'Pane flags · ' + (effective(pane) || 'Default');
       local.textContent = pane.flags || (pane.inherit ? 'Flags' : 'Default');
@@ -205,7 +214,7 @@ function update() {
       progress(el.querySelector('progress'), c);
       el.querySelector('.single use').setAttribute('href', c.stage ? '#stop' : '#play');
       const single = el.querySelector('.single');
-      const verb = pane.format === 'run' ? 'Run' : `Generate ${formatNames[pane.format]}`;
+      const verb = pane.format === 'check' ? 'Check' : pane.format === 'run' ? 'Run' : `Generate ${formatNames[pane.format]}`;
       single.title = c.stage ? 'Stop' : !missing ? verb :
         `Download & ${verb[0].toLowerCase() + verb.slice(1)} · ${mb(missing)}`;
       single.setAttribute('aria-label', `${single.title} (${c.name})`);
@@ -262,22 +271,44 @@ function refreshChoices() {
   update();
 }
 
-function addPane(compiler, format = 'run', { flags = '', inherit = true } = {}) {
+function addPane(compiler, format = 'run', { flags = '', inherit = true, target = '' } = {}) {
   if (!compiler || panes.length >= limit) return;
   const el = $('#pane').content.firstElementChild.cloneNode(true);
-  const pane = { compiler: compiler.fork(), el, format, flags, inherit };
+  const pane = { compiler: compiler.fork(), el, format, flags, inherit, target };
   panes.push(pane);
   $('#panes').append(el);
   const picker = el.querySelector('.format');
+  const name = el.querySelector('.target');
+  function showTarget() {
+    const macro = pane.format === 'macro';
+    name.parentElement.hidden = !macro && pane.format !== 'arc';
+    name.previousElementSibling.textContent = macro ? 'Macro' : 'Procedure';
+    name.placeholder = macro ? 'e.g. twice' : 'e.g. demo';
+    name.value = pane.target;
+    name.setCustomValidity('');
+  }
+  name.oninput = () => {
+    savedLayout = null;
+    paneEdits = true;
+    pane.target = name.value.trim();
+    name.setCustomValidity('');
+    pane.result = null;
+    pane.compiler.error = '';
+    clearProblem();
+    update();
+  };
   function refreshFormats() {
     const choices = ['run', ...pane.compiler.formats];
     if (!choices.includes(pane.format)) pane.format = 'run';
+    showTarget();
     picker.replaceChildren(...choices.map(f => new Option(formatNames[f], f, false, f === pane.format)));
   }
   refreshFormats();
   picker.onchange = () => {
     savedLayout = null;
     pane.format = picker.value;
+    pane.compiler.error = '';
+    showTarget();
     pane.result = null;
     clearProblem();
     update();
@@ -321,7 +352,7 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true } = {}) 
 }
 $('#compare').onclick = () => {
   savedLayout = null;
-  addPane(nextCompiler(), panes[0].format);
+  addPane(nextCompiler(), panes[0].format, panes[0]);
   $('#panes').lastChild.scrollIntoView({ block: 'nearest' });
 };
 
@@ -441,6 +472,7 @@ function renderOutput(pane, first) {
   pane.reference = reference;
   if (pane.drawn !== result) {
     pane.drawn = result;
+    renderRuntime(el, result);
     const output = el.querySelector('.result');
     if (!result) {
       pane.stdout = null;
@@ -494,15 +526,22 @@ editor.on('filesChanged', revised);
 
 // Snapshot once before entering the run queue, not when each slot opens.
 function snapshot() {
-  return { ...project.snapshot(), flags, packages: packageSnapshot() };
+  return { ...project.snapshot(), flags, packages: packageSnapshot(), cases: input.snapshot() };
 }
 
-async function execute(pane, { source, flags, modules, packages }, rev) {
+async function execute(pane, { source, flags, modules, packages, cases }, rev) {
   pane.result = null;
   clearProblem();
   const { compiler, format } = pane;
+  if ((format === 'macro' || format === 'arc') && !/^[a-z]\w{0,127}$/i.test(pane.target)) {
+    const field = pane.el.querySelector('.target');
+    field.setCustomValidity('Enter a macro or procedure name.');
+    field.reportValidity();
+    update();
+    return;
+  }
   const options = effective(pane, flags);
-  const result = await compiler.start(source, format, options, { modules, packages });
+  const result = await compiler.start(source, format, options, { modules, packages, cases, target: pane.target });
   if (result) {
     if (rev === revision && options === effective(pane)) {
       for (const issue of result.diagnostics) issue.location = sourceLocation(issue, result.stderr);
@@ -545,6 +584,10 @@ run.onclick = async () => {
   }
 };
 document.addEventListener('keydown', e => {
+  if (e.altKey && e.shiftKey && e.code === 'KeyF' && !$('dialog[open]') && !e.repeat) {
+    e.preventDefault();
+    formatDocument(editor, notice);
+  }
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('dialog[open]') && !e.repeat) {
     e.preventDefault();
     run.click();
@@ -595,6 +638,7 @@ function navigate() {
   const link = readLink();
   const wouldDiscard = link && (
     project.wouldDiscard(link.files) ||
+    (JSON.stringify(input.snapshot()) !== cleanInputs && JSON.stringify(input.snapshot()) !== JSON.stringify(link.inputs)) ||
     (flags !== cleanFlags && flags !== link.flags) ||
     (paneEdits && JSON.stringify(layout()) !== JSON.stringify(link.selected))
   );
@@ -614,6 +658,8 @@ function navigate() {
   stop();
   flagDialog.close();
   paneEdits = false;
+  input.reset(link.inputs);
+  cleanInputs = JSON.stringify(link.inputs);
   cleanFlags = link.flags;
   setFlags(cleanFlags);
   savedLayout = null;

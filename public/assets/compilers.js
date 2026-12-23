@@ -141,7 +141,7 @@ class Installations {
   // resumable one. If the inventory is unavailable, do not guess ownership.
   async remove(item) {
     const others = this.items.filter(c => c !== item);
-    const local = new Set(others.filter(c => c.memory).flatMap(c => c.files));
+    const local = new Set(others.filter(c => c.files.some(f => !f.folder && f.memory)).flatMap(c => c.files));
     for (const file of item.files) if (!local.has(file)) file.memory = null;
     if (!this.cache) return;
     try {
@@ -214,7 +214,7 @@ class Compiler {
     this.installation = this;
     this.id = id;
     this.engine = engine;
-    this.formats = formats;
+    this.formats = [...formats, 'wat'];
     this.name = `${engine} ${version}`;
     this.files = Object.entries(files).map(([name, meta]) => {
       const url = new URL(`${meta.folder || id}/${name}?v=${meta.sha256}`, base).href;
@@ -233,11 +233,11 @@ class Compiler {
   }
 
   filesFor(format) {
-    return !format || format === 'run' ? this.files : this.files.filter(file => !file.folder);
+    return !format || format === 'run' || format === 'wat' ? this.files : this.files.filter(file => !file.folder);
   }
 
-  get memory() { return this.files.every(f => f.memory); }
-  get complete() { return this.memory || this.files.every(f => f.cached); }
+  get memory() { return this.files.some(f => f.memory); }
+  get complete() { return this.files.every(f => f.memory || f.cached); }
   get installed() { return this.complete && this.verified; }
   get hasFrontend() { return this.files.some(f => !f.folder && f.cached); }
   get cached() { return this.hasFrontend || this.store.sdkRow === this.installation ? sizeOf([this]) : 0; }
@@ -253,7 +253,7 @@ class Compiler {
     if (this.stage === 'Queued') return this.stage;
     if (this.stage) return this.stage + '…';
     if (this.installed) return this.memory ? 'This tab only' : 'Downloaded';
-    if (this.memory) return 'This tab only · Not verified';
+    if (this.complete && this.memory) return 'This tab only · Not verified';
     if (this.complete) return `Cached · ${mb(this.cached)} · Not verified`;
     if (!this.cached && this.partial) return `Partial · This tab only · ${mb(this.missing)} remaining`;
     return this.cached ? `Partial · ${mb(this.cached)} cached · ${mb(this.missing)} remaining` : 'Not downloaded';
@@ -397,7 +397,7 @@ class Compiler {
       this.update();
       // v1 ignored format and always ran the source. Also nest the payload so
       // a stale worker served at the new URL cannot read the source or files.
-      worker = new Worker(new URL('./worker.js?v=7', import.meta.url));
+      worker = new Worker(new URL('./worker.js?v=8', import.meta.url));
       const files = Object.fromEntries(required.map((file, i) => [file.name, data[i]]));
       return await new Promise((resolve, reject) => {
         signal.onabort = () => resolve();
@@ -411,8 +411,8 @@ class Compiler {
           this.stage = data.stage;
           this.update();
         };
-        const job = { engine: this.engine, files, source, format, options };
-        if (this.engine === 'Nim') job.project = project;
+        const job = { engine: this.engine, files, source, format, options,
+          project: this.engine === 'Nim' ? project : { cases: project.cases } };
         worker.postMessage({ job }, required.every(f => f.memory) ? [] : transfer);
       });
     } catch (error) {
