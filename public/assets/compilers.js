@@ -77,8 +77,8 @@ class Installations {
     this.items = entries.map(entry => new Compiler(entry, update, this));
   }
 
-  lock(action) {
-    return this.cache ? navigator.locks.request(cacheName, action) : action();
+  lock(action, signal) {
+    return this.cache ? navigator.locks.request(cacheName, { signal }, action) : action();
   }
 
   // Called under the origin-wide lock. A tab's view of installed compilers
@@ -275,7 +275,7 @@ class Compiler {
         this.update();
         const downloads = Promise.all(this.parts.map(part => part.prepare(this)));
         const data = await Promise.race([downloads, cancelled]);
-        if (await this.store.lock(() => this.store.commit(this.parts, data, signal))) return;
+        if (await this.store.lock(() => this.store.commit(this.parts, data, signal), signal)) return;
       } while (!signal.aborted);
     } finally {
       for (const part of this.parts) part.release(this);
@@ -316,7 +316,7 @@ class Compiler {
       if (source === undefined) return;
       this.stage = 'Loading';
       this.update();
-      const data = await this.store.lock(() => this.load());
+      const data = await this.store.lock(() => this.load(), signal);
       signal.throwIfAborted();
       this.stage = 'Starting';
       this.update();
