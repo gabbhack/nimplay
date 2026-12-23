@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="assets/commands.css">
   <script src="codemirror/lib/codemirror.js"></script>
   <script src="codemirror/mode/nim/nim.js"></script>
-  <script type="module" src="assets/app.js?v=7"></script>
+  <script type="module" src="assets/app.js?v=9"></script>
 </head>
 <body data-view="editor">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -128,7 +128,7 @@
       <div id="package-transfer" hidden><span role="status"></span><button>Cancel</button></div>
     </div>
     <div id="package-list"></div>
-    <div class="package-note"><strong>Nim only.</strong> Downloads include dependencies. Review revision conflicts before replacing packages. Only install packages you trust.</div>
+    <div class="package-note"><strong>Nim only.</strong> Downloads include named dependencies. Without a version or pin, new downloads use the default branch. Review revisions and only install code you trust.</div>
   </dialog>
   <template id="package-row">
     <div class="entry">
