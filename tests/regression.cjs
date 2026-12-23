@@ -97,6 +97,34 @@ when NimVersion == "${range[1].id}": {.error: "temporary failure".}`;
       assert.equal(await page.locator(rows).count(), 2);
     });
 
+  const stable = checks.filter(c => !c.revision).slice(0, 2).reverse();
+  test('Find regression: full compilation catches link failures without executing the program',
+    { skip: stable.length < 2 }, async t => {
+      const page = await open(t);
+      await setSource(page, `when NimVersion == "${stable[1].id}":
+  proc external(): cint {.importc: "external_value".}
+  echo external()
+else:
+  import std/strutils
+  echo "x".repeat(262145)
+  quit(42)`);
+      await selectRange(page, stable);
+      assert.match(await scan(page), /No change/);
+      assert.deepEqual(await page.locator(rows + ' td:last-child').allTextContents(), ['Passed', 'Passed']);
+
+      await page.selectOption('#regression-compare', 'wasm');
+      await page.selectOption('#regression-mode', 'binary');
+      const sdk = Object.values(stable[0].files).reduce((n, file) => n + (file.folder ? file.size : 0), 0);
+      assert.ok(sdk && (await page.textContent('#regression-size')).includes((sdk / 1e6).toFixed(1) + ' MB'));
+      assert.ok((await scan(page)).includes('First change in Nim ' + stable[1].id));
+      assert.equal(await page.locator(rows + ' td:last-child').first().textContent(), 'Built');
+      assert.match(await page.locator(rows).last().textContent(), /Compilation failed.*undefined symbol: external_value/);
+      const { text, url } = await report(page);
+      assert.match(text, /\*\*Compilation\*\*/);
+      const other = await open(t, url.hash);
+      assert.deepEqual(await other.locator('.format').evaluateAll(all => all.map(c => c.value)), ['wasm', 'wasm']);
+    });
+
   test('Find regression: nonzero program exits and exact stdout use the same stdin',
     { skip: versions.length < 2 }, async t => {
       const range = versions.slice(0, 2).reverse();
