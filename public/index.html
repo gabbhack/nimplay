@@ -7,10 +7,10 @@
   <title>Nim Playground</title>
   <link rel="icon" href="assets/logo_bw.png">
   <link rel="stylesheet" href="codemirror/lib/codemirror.css">
-  <link rel="stylesheet" href="assets/styles.css">
+  <link rel="stylesheet" href="assets/styles.css?v=3">
   <script src="codemirror/lib/codemirror.js"></script>
   <script src="codemirror/mode/nim/nim.js"></script>
-  <script type="module" src="assets/app.js"></script>
+  <script type="module" src="assets/app.js?v=3"></script>
 </head>
 <body data-view="editor">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -77,7 +77,8 @@
   <template id="pane">
     <article>
       <div class="pane-tools">
-        <select aria-label="Compiler"></select>
+        <select class="compiler" aria-label="Compiler"></select>
+        <select class="format" aria-label="Output format" title="Run the program or generate code only"></select>
         <span class="state"></span>
         <div class="spacer"></div>
         <button class="single" title="Run this compiler" aria-label="Run this compiler"><svg><use href="#play"/></svg></button>

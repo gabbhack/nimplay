@@ -1,12 +1,12 @@
-## Compile one file to C in MEMFS. The worker runs Clang and LLD separately;
-## never invoke an external command or interpret the program as NimScript.
+## Compile one file in MEMFS. Only Run prepares C for the worker to link
+## with WASI; other formats stop at the selected backend's output.
 import std/os
 import "$nim"/compiler/[options, lineinfos, msgs, commands, condsyms, cgen,
-  extccomp, idents, modulegraphs, pathutils]
+  extccomp, idents, modulegraphs, pathutils, platform]
 when NimMajor >= 2:
   import "$nim"/compiler/pipelines
 else:
-  import "$nim"/compiler/[modules, passes, sem]
+  import "$nim"/compiler/[modules, passes, sem, jsgen]
 
 const
   lib = "/nim/lib"
@@ -38,11 +38,24 @@ proc onMessage(conf: ConfigRef; loc: TLineInfo; message: string;
   # Suppress the formatted copy, but not other writes (e.g. static: echo).
   conf.writelnHook = proc (text: string) {.gcsafe.} = conf.writelnHook = nil
 
-proc compileToC() =
+proc configureWasi(conf: ConfigRef) =
+  conf.setCC("clang", unknownLineInfo)
+  template option(name, value: string) =
+    processSwitch(name, value, passCmd2, unknownLineInfo, conf)
+  option("threads", "off")
+  when NimMajor >= 2: option("mm", "arc")
+  else: option("gc", "arc")
+  # WASI has 64-bit time_t and no signals or setjmp. ARC uses goto exceptions, but
+  # some releases still emit a jmp_buf field in the exception context.
+  for name in ["useMalloc", "noSignalHandler", "nimBuiltinSetjmp", "nimUse64BitCTime"]:
+    defineSymbol(conf.symbols, name)
+
+proc generate(format: string) =
+  let run = format == "run"
   let conf = newConfigRef()
   conf.structuredErrorHook = onMessage
   initDefines(conf.symbols)
-  conf.setCommandEarly("c")
+  conf.setCommandEarly(if run: "c" else: format)
   conf.setFromProjectName(source)
   conf.libpath = AbsoluteDir(lib)
   conf.searchPaths.add(conf.libpath)
@@ -50,34 +63,45 @@ proc compileToC() =
     conf.searchPaths.add(AbsoluteDir(lib / subdir))
   conf.nimcacheDir = AbsoluteDir("/out")
   conf.outDir = conf.projectPath
-  conf.outFile = RelativeFile("main")
+  # std/compilesettings reads the output name during semantic analysis.
+  let ext = if conf.backend == backendJs: ".js" else: platform.OS[conf.target.targetOS].exeExt
+  conf.outFile = RelativeFile(conf.projectName & ext)
   conf.globalOptions.incl optCompileOnly
-  conf.setCC("clang", unknownLineInfo)
-  template option(name, value: string) =
-    processSwitch(name, value, passCmd2, unknownLineInfo, conf)
-  option("hints", "off")
-  option("threads", "off")
-  when NimMajor >= 2: option("mm", "arc")
-  else: option("gc", "arc")
-  # WASI has 64-bit time_t and no signals or setjmp. ARC uses goto exceptions, but
-  # some releases still emit a jmp_buf field in the exception context.
-  for name in ["c", "useMalloc", "noSignalHandler", "nimBuiltinSetjmp", "nimUse64BitCTime"]:
-    defineSymbol(conf.symbols, name)
-  if not conf.ccHasSaneOverflow:
-    defineSymbol(conf.symbols, "nimEmulateOverflowChecks")
+  conf.options.excl optHints
+  defineSymbol(conf.symbols, $conf.backend)
+  if run: configureWasi(conf)
 
   let graph = newModuleGraph(newIdentCache(), conf)
-  when NimMajor >= 2:
-    setPipeLinePass(graph, CgenPass)
-    compilePipelineProject(graph)
+  when NimMajor < 2: graph.registerPass(semPass)
+  if conf.backend == backendJs:
+    conf.exc = excCpp
+    setTarget(conf.target, osJS, cpuJS)
+    defineSymbol(conf.symbols, "ecmascript")
+    when NimMajor >= 2: graph.setPipelinePass(JSgenPass)
+    else: graph.registerPass(JSgenPass)
   else:
-    registerPass(graph, semPass)
-    registerPass(graph, cgenPass)
-    compileProject(graph)
+    if not run:
+      extccomp.initVars(conf)
+      when declared(backendNif):
+        if conf.backend == backendNif:
+          graph.setPipelinePass(NifgenPass)
+          graph.compilePipelineProject()
+          if conf.errorCounter > 0: quit(1)
+          return
+      when NimMajor >= 2: conf.initOrcDefines()
+      if conf.exc == excNone:
+        conf.exc = if conf.backend == backendCpp: excCpp else: excSetjmp
+    if not conf.ccHasSaneOverflow:
+      defineSymbol(conf.symbols, "nimEmulateOverflowChecks")
+    when NimMajor >= 2: graph.setPipelinePass(CgenPass)
+    else: graph.registerPass(cgenPass)
+  when NimMajor >= 2: graph.compilePipelineProject()
+  else: graph.compileProject()
   if conf.errorCounter > 0: quit(1)
-  # Keep normal program semantics while generating module cleanup. Only
-  # replace the C entry point with wasi_main.c once ARC teardown is in place.
-  conf.globalOptions.incl optNoMain
-  cgenWriteModules(graph.backend, conf)
+  if conf.backend != backendJs:
+    # Keep normal program semantics while generating module cleanup. Only
+    # replace the C entry point with wasi_main.c once ARC teardown is in place.
+    if run: conf.globalOptions.incl optNoMain
+    cgenWriteModules(graph.backend, conf)
 
-compileToC()
+generate(paramStr(1))

@@ -38,8 +38,10 @@ def compile_wasm(src, dest, *, lib=None):
         flags += ['--preload-file', f'"{lib}@/nim/lib"']
     # Old compilers need a one-shot heap to avoid ARC bugs during imports.
     legacy = lib and tuple(map(int, dest.parent.name.split('.'))) < (1, 6, 12)
-    run('nim', 'c', '--hints:off', '-d:release', '--opt:none',
-        *(['-d:leanCompiler', '-d:nimKochBootstrap'] if lib else []),
+    # Keep all code generators and the compiler callbacks used by
+    # std/compilesettings. Emscripten uses 64-bit time_t even on wasm32.
+    defines = ['-d:nimcore', '-d:nimUse64BitCTime'] if lib else []
+    run('nim', 'c', '--hints:off', '-d:release', '--opt:none', *defines,
         '--gc:none' if legacy else '--mm:arc', '--threads:off', '--os:linux',
         '--cpu:wasm32', '--cc:clang', '--clang.exe:emcc', '--clang.linkerexe:emcc',
         '--clang.options.linker:', '--parallelBuild:4', '--passC:-Oz',
@@ -55,8 +57,9 @@ def metadata(folder, files):
     return result
 
 
-def describe(folder, engine, version, files):
-    entry = {'id': folder.name, 'engine': engine, 'version': version, 'files': metadata(folder, files)}
+def describe(folder, engine, version, files, formats):
+    entry = {'id': folder.name, 'engine': engine, 'version': version,
+             'formats': formats, 'files': metadata(folder, files)}
     (folder / 'package.json').write_text(json.dumps(entry, indent=2) + '\n')
 
 
@@ -67,7 +70,10 @@ def nim_compiler():
     license_file = Path(lib).parent / 'copying.txt'
     if license_file.exists():
         shutil.copy(license_file, folder)
-    describe(folder, 'Nim', version, ['nim.js', 'nim.data', 'nim.wasm'])
+    formats = ['c', 'cpp', 'js']
+    if tuple(map(int, version.split('.'))) >= (2, 4, 0):
+        formats.insert(2, 'nif')
+    describe(folder, 'Nim', version, ['nim.js', 'nim.data', 'nim.wasm'], formats)
 
 
 def catalog():
