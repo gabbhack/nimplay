@@ -130,9 +130,9 @@ test('generate the main module with every advertised backend without running it'
   const page = await open(t);
   const seen = new Set();
   for (const pkg of packages) {
-    const series = pkg.id.slice(0, pkg.id.lastIndexOf('.'));
+    const series = pkg.revision ? pkg.id : pkg.id.slice(0, pkg.id.lastIndexOf('.'));
     const formats = pkg.engine === 'Nimony' ? ['c', 'cpp', 'llvm', 'nif', 'js'] :
-      series === '2.4' ? ['c', 'cpp', 'nif', 'js'] : ['c', 'cpp', 'js'];
+      (pkg.version.startsWith('2.4.') || pkg.id === 'devel') ? ['c', 'cpp', 'nif', 'js'] : ['c', 'cpp', 'js'];
     const tools = pkg.engine === 'Nimony' ? ['check'] : ['check', 'macro', 'arc', 'ast', 'typed'];
     assert.deepEqual(pkg.formats, [...formats, ...tools], pkg.id);
     if (seen.has(series)) continue;
@@ -417,7 +417,7 @@ test('examples: engine-specific programs temporarily narrow the comparison', asy
 });
 
 test('examples: return to a single older Nim pane after trying Nimony', { skip: !nim || !nimony }, async t => {
-  const oldest = packages.filter(p => p.engine === 'Nim').at(-1);
+  const oldest = packages.filter(p => p.engine === 'Nim' && !p.revision).at(-1) || nim;
   const page = await open(t, `#v=${oldest.id}&f=c`);
   await page.selectOption('#examples', 'expressions');
   assert.equal(await page.inputValue('.compiler'), nimony.id);
@@ -2512,3 +2512,4 @@ require('./regression.cjs')(helpers);
 require('./navigation.cjs')(helpers);
 require('./commands.cjs')(helpers);
 require('./offline.cjs')(helpers);
+require('./development.cjs')(helpers);

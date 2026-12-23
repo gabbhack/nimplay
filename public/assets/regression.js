@@ -64,6 +64,8 @@ function markdown({ input, range, comparison, binary, rows, summary }, link) {
     const url = new URL(link);
     const params = new URLSearchParams(url.hash.slice(1));
     params.set('v', [range[first - 1].id, range[first].id].join(','));
+    // Only the devel endpoint carries a per-pane revision in the report link.
+    if (!range[first].revision) params.delete('o');
     url.hash = params;
     link = url.href;
   }
@@ -75,6 +77,7 @@ function markdown({ input, range, comparison, binary, rows, summary }, link) {
       `**${comparison}**, and **${binary ? 'Binary search' : 'Linear scan'}**. Start the scan.`,
     `**Flags** ${flags || 'Default'}`,
   ];
+  if (range.at(-1).revision) lines.push('**Nim devel** ' + range.at(-1).revision);
   if (binary) lines.push('Binary search assumes a monotone change. Intermediate versions can be skipped.');
   if (packages.length) lines.push('**Packages** ' + packages.map(p => p.name + (p.sha ? '@' + p.sha : '')).join(', '));
   if (cases.length) lines.push('### Program input', block(JSON.stringify(cases, null, 2), 'json'));
@@ -85,7 +88,9 @@ function markdown({ input, range, comparison, binary, rows, summary }, link) {
 }
 
 export function initRegression({ compilers, snapshot, issueLink, copy, notice }) {
-  const versions = compilers.filter(c => c.engine === 'Nim').reverse();
+  const versions = compilers.filter(c => c.engine === 'Nim' && !c.revision).reverse();
+  const devel = compilers.find(c => c.id === 'devel');
+  if (devel) versions.push(devel);
   const checks = versions.filter(c => c.formats.includes('check'));
   const button = document.querySelector('#regression');
   const dialog = document.createElement('dialog');

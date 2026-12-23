@@ -3,6 +3,7 @@ import argparse
 import base64
 import hashlib
 import json
+import re
 import shutil
 from pathlib import Path
 import subprocess
@@ -38,7 +39,7 @@ def compile_wasm(src, dest, *, lib=None):
     if lib:
         flags += ['--preload-file', f'"{lib}@/nim/lib"']
     # Old compilers need a one-shot heap to avoid ARC bugs during imports.
-    legacy = lib and tuple(map(int, dest.parent.name.split('.'))) < (1, 6, 12)
+    legacy = lib and dest.parent.name != 'devel' and tuple(map(int, dest.parent.name.split('.'))) < (1, 6, 12)
     # Keep all code generators and the compiler callbacks used by
     # std/compilesettings. Emscripten uses 64-bit time_t even on wasm32.
     defines = ['-d:nimcore', '-d:nimUse64BitCTime'] if lib else []
@@ -58,15 +59,17 @@ def metadata(folder, files):
     return result
 
 
-def describe(folder, engine, version, files, formats):
+def describe(folder, engine, version, files, formats, revision=None):
     entry = {'id': folder.name, 'engine': engine, 'version': version,
              'formats': formats, 'files': metadata(folder, files)}
+    if revision:
+        entry['revision'] = revision
     (folder / 'package.json').write_text(json.dumps(entry, indent=2) + '\n')
 
 
-def nim_compiler():
+def nim_compiler(revision=None):
     version, lib = nim_info()
-    folder = PACKAGES / version
+    folder = PACKAGES / ('devel' if revision else version)
     compile_wasm(ROOT / 'src/webnim.nim', folder / 'nim.js', lib=lib)
     license_file = Path(lib).parent / 'copying.txt'
     if license_file.exists():
@@ -74,7 +77,7 @@ def nim_compiler():
     formats = ['c', 'cpp', 'js', 'check', 'macro', 'arc', 'ast', 'typed']
     if tuple(map(int, version.split('.'))) >= (2, 4, 0):
         formats.insert(2, 'nif')
-    describe(folder, 'Nim', version, ['nim.js', 'nim.data', 'nim.wasm'], formats)
+    describe(folder, 'Nim', version, ['nim.js', 'nim.data', 'nim.wasm'], formats, revision)
 
 
 def offline():
@@ -113,7 +116,8 @@ def catalog():
             item['folder'] = folder.name
         for entry in nim:
             entry['files'].update(shared)
-    entries.sort(key=lambda e: (e['engine'] == 'Nim', tuple(map(int, e['version'].split('.')))),
+    entries.sort(key=lambda e: (e['engine'] == 'Nim', 'revision' not in e,
+                                tuple(map(int, e['version'].split('.')))),
                  reverse=True)
     (PACKAGES / 'index.json').write_text(json.dumps(entries, indent=2) + '\n')
     offline()
@@ -124,12 +128,15 @@ if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('target', choices=['nim', 'nimony', 'index'])
     cli.add_argument('--no-index', action='store_true', help='build only the version-specific CI artifact')
+    cli.add_argument('--revision', help='full upstream commit for Nim devel or Nimony HEAD')
     args = cli.parse_args()
+    if args.revision is not None and (args.target == 'index' or not re.fullmatch('[0-9a-f]{40}', args.revision)):
+        cli.error('--revision requires a 40-character commit ID and a compiler target')
     target = args.target
     if target == 'nim':
-        nim_compiler()
+        nim_compiler(args.revision)
     elif target == 'nimony':
         from nimony import build
-        build(compile_wasm, describe)
+        build(compile_wasm, describe, revision=args.revision)
     if not args.no_index:
         catalog()
