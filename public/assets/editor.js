@@ -51,14 +51,17 @@ export function readLink() {
       return null;
     }
   }
-  return { source, selected: (params.get('v') || '').split(',') };
+  const formats = (params.get('f') || '').split(',');
+  const selected = (params.get('v') || '').split(',').map((id, i) => ({ id, format: formats[i] }));
+  return { source, selected };
 }
 
-export function share(ids) {
+export function share(ids, formats) {
   let binary = '';
   for (const byte of new TextEncoder().encode(editor.getValue())) binary += String.fromCharCode(byte);
   const url = new URL(location.href);
   url.hash = 'b=' + btoa(binary).replace(/\+/g, '-').replace(/\//g, '_') + '&v=' + ids.join(',');
+  if (formats.some(f => f !== 'run')) url.hash += '&f=' + formats.join(',');
   copy(url.href, 'Link copied');
 }
 

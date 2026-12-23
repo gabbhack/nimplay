@@ -1,30 +1,35 @@
 # NimPlay
 
-Run a single Nim file in a browser and compare its output across compiler
-versions. Forked from [PMunch's playground](https://github.com/PMunch/nim-playground-frontend/).
+Run a single Nim file in a browser and compare its output or generated code
+across compiler versions. Forked from [PMunch's playground](https://github.com/PMunch/nim-playground-frontend/).
 The site is static: a compiler download contains no user code. The program and
-its output stay on the device. **Share** puts the source and selected compilers
-in the URL fragment; anyone with the link can read the code. Opening a shared
-link in the same tab asks before replacing unsaved edits.
+its output stay on the device. **Share** puts the source, compiler versions
+and output formats in the URL fragment; anyone with the link can read the code.
+Opening a shared link in the same tab asks before replacing unsaved edits.
 
 ## Using the playground
 
-- Select a version in each output pane. **Compare** adds a pane (up to six).
-  **Run all** or Ctrl/Cmd+Enter runs the same snapshot in every pane. Individual
-  runs and **Run all** share one queue per tab. Two runs can proceed at once,
-  or just one if the browser reports at most 4 GiB of RAM, a mobile device or
-  a coarse primary pointer. Queued runs can be stopped before they download.
-- **Diff** compares stdout line by line with the first pane, excluding stderr
-  and compiler messages. It labels missing and changed empty lines and reports
-  when either output exceeds 4,096 lines. **Copy output** copies the original
-  output without diff annotations. Editing the source marks old results as outdated.
-- Nothing is downloaded until you run or install a compiler. **Compilers**
+- Select a compiler version and an output format in each pane. **Run** (the
+  default) executes the program. Choose a [code format](#generated-code) to
+  compile without running it. **Compare** adds a pane (up to six).
+- Ctrl/Cmd+Enter or the main button processes the same snapshot in every pane,
+  using each pane's selection. Individual and batch jobs share one queue per
+  tab. Two jobs can proceed at once, or just one if the browser reports at most
+  4 GiB of RAM, a mobile device or a coarse primary pointer. Queued jobs can
+  be stopped before they download.
+- **Diff** compares stdout or generated code line by line against the first
+  pane. Only results for the same source revision and format are compared.
+  Compiler messages and stderr are excluded. Diff labels missing and changed
+  empty lines and reports when either output exceeds 4,096 lines. **Copy output**
+  copies the original output without diff annotations. Editing the source marks
+  old results as outdated.
+- Nothing is downloaded until you use or install a compiler. **Compilers**
   lists the installed packages, actual download progress, and removal controls.
   Sizes and progress count package bytes before HTTP compression, not network
   traffic. HTTPS or localhost enables SHA-256 verification and Cache Storage.
   The cache is best-effort: the browser may evict packages under storage
   pressure. **Partial** packages count toward the cached total but are not
-  installed. Choose **Download** or **Run** to verify the cached files and
+  installed. **Download**, **Run** and **Generate** verify the cached files and
   fetch only missing or damaged components. **Remove** clears the tab's copy
   even if storage is unavailable. Files that could not be deleted stay in the
   cached total until the manager confirms they are gone. Choose **Retry removal**
@@ -42,6 +47,35 @@ link in the same tab asks before replacing unsaved edits.
   in the file, not a language server. Errors are
   collected on run, not on each edit. Use **Examples → Fix a typo** to try a
   compiler-suggested replacement.
+
+## Generated code
+
+| Compiler | Output formats besides Run |
+| --- | --- |
+| Nim 1.6, 2.0, 2.2 | C, C++, JS |
+| Nim 2.4 | C, C++, NIF, JS |
+| Nimony | C, C++, LLVM IR, NIF, JS |
+
+All generated formats use syntax highlighting, including in **Diff**. To compare
+two C outputs, select **C** in both panes, choose **Generate all**, then **Diff**.
+**Copy** copies just the generated text, without diagnostics or diff markers.
+The file size limit is 2 MiB per pane. Generation still evaluates compile-time
+code such as Nim `static` blocks, but never runs the generated program.
+
+- **C**, **C++** and **LLVM IR** show the translation unit for `main.nim`, not
+  the runtime, headers or other modules needed to link a standalone program.
+  They use the playground's 32-bit target. Nim uses its compiler passes;
+  Nimony uses `lengc` after lowering and dead-code elimination. The playground
+  displays these files as emitted, without invoking a native compiler. In
+  particular, Nimony's experimental C++ output may not compile as-is.
+- **NIF** shows Nim 2.4's `nim nif` output or Nimony's semantically checked
+  `.s.nif`, before lowering. These are different compiler representations.
+  **Download NIF** saves the original bytes, preserving embedded index offsets.
+  If a file is not valid UTF-8, the pane shows an escaped preview (`\xFF` for
+  a byte, `\\` for a backslash). Copy is disabled for these previews, and Diff
+  only compares them with other escaped previews.
+- **JS** shows the JavaScript output for the whole program. Nim uses its JS
+  target; Nimony uses `jorogumo` in browser mode with the standalone library.
 
 ## Local build
 
@@ -73,7 +107,7 @@ are ignored. The compiler download is not part of the initial page load.
 
 ## Execution model
 
-- **Nim** uses `compiler/nimeval` directly in `src/nimscript.nim`. This is a
+- **Nim** in Run mode uses `compiler/nimeval` in `src/nimscript.nim`. This is a
   NimScript VM, not native C compilation. Only VM-compatible code and libraries
   run. The compiler hook sends the file, row, byte column, severity and message
   separately from program output. The editor converts byte offsets to UTF-16.

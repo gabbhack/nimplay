@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
+const { readFile } = require('node:fs/promises');
 const { resolve } = require('node:path');
 const packages = require('../public/compilers/index.json');
 const nim = packages.find(p => p.engine === 'Nim');
@@ -94,6 +95,240 @@ echo "héllo".toUpperAscii()`);
   }
 });
 
+test('generate the main module with every advertised backend without running it', async t => {
+  const page = await open(t);
+  const seen = new Set();
+  for (const pkg of packages) {
+    const series = pkg.id.slice(0, pkg.id.lastIndexOf('.'));
+    const formats = pkg.engine === 'Nimony' ? ['c', 'cpp', 'llvm', 'nif', 'js'] :
+      series === '2.4' ? ['c', 'cpp', 'nif', 'js'] : ['c', 'cpp', 'js'];
+    assert.deepEqual(pkg.formats, formats, pkg.id);
+    if (seen.has(series)) continue;
+    seen.add(series);
+    const generated = await page.evaluate(async id => {
+      const { catalog } = await import('./assets/compilers.js');
+      const compiler = (await catalog(() => {})).find(item => item.id === id);
+      const stages = new Set();
+      compiler.update = () => stages.add(compiler.stage);
+      const results = {};
+      for (const format of compiler.formats) {
+        results[format] = await compiler.start(`when not declared(echo): import std/syncio
+when declared(NimVersion):
+  {.warning: "demo".}
+  import std/compilesettings
+  const target = querySetting(SingleValueSetting.backend)
+  const filename = querySetting(SingleValueSetting.outFile)
+  static: echo "built ", target, " ", filename
+proc artifactValue(n: int): int = n + 1
+echo artifactValue(41)`, format);
+        if (compiler.error) throw Error(compiler.error);
+      }
+      const invalid = await compiler.start('let x = unknownName', 'c');
+      return { results, invalid, stages: [...stages] };
+    }, pkg.id);
+    const { results, invalid, stages } = generated;
+    assert.ok(!stages.includes('Running'), pkg.id);
+    for (const format of formats) {
+      const { code, output, stderr, diagnostics } = results[format];
+      assert.equal(code, 0, `${pkg.id} ${format}: ${stderr} ${JSON.stringify(diagnostics)}`);
+      assert.match(output, /artifactValue/);
+      assert.equal(results[format].format, format);
+      const filename = format === 'js' ? 'main.js' : 'main';
+      assert.equal(stderr, pkg.engine === 'Nim' ? `built ${format} ${filename}\n` : '', `${pkg.id} ${format}`);
+      if (pkg.engine === 'Nim') assert.match(diagnostics[0].message, /demo/);
+    }
+    assert.match(results.c.output, /#define NIM_INTBITS 32/);
+    assert.match(results.cpp.output, /#define NIM_INTBITS 32/);
+    assert.ok(results.cpp.output !== results.c.output);
+    assert.match(results.js.output, /function \w*artifactValue/);
+    if (results.nif) assert.match(results.nif.output, /^\(\.nif\d+\)[\s\S]*main\.nim/);
+    if (results.llvm) assert.match(results.llvm.output, /define i32 @artifactValue/);
+    assert.equal(invalid.code, 1);
+    assert.equal(invalid.output, '');
+    assert.match(invalid.diagnostics[0].message, /unknownName/);
+  }
+});
+
+test('generation bypasses the cached run-only worker and rejects incompatible replies',
+  { skip: !nim || !nimony }, async t => {
+    const page = await open(t, `#v=${nim.id},${nimony.id}&f=c,js`);
+    const workers = [];
+    page.on('worker', worker => workers.push(new URL(worker.url())));
+    await setSource(page, 'when not declared(echo): import std/syncio\necho 42');
+    await run(page);
+    assert.equal(workers.length, 2);
+    assert.ok(workers.every(url => url.searchParams.has('v')));
+    const files = await page.locator('.result code').allTextContents();
+    assert.match(files[0], /#define NIM_INTBITS/);
+    assert.match(files[1], /function /);
+
+    // Even a stale script served at the *new* URL must not receive runnable
+    // input in the legacy fields, or have its untyped reply accepted.
+    await page.route(/\/worker\.js\?/, route => route.fulfill({
+      contentType: 'text/javascript',
+      body: `onmessage = ({ data: { source, files } }) => {
+        if (source !== undefined || files !== undefined) throw Error('Legacy worker received a program');
+        postMessage({ code: 0, output: '42', stderr: '', diagnostics: [] });
+      }`,
+    }));
+    await page.click('#run');
+    await page.waitForFunction(() => [...document.querySelectorAll('.state')].every(el => el.textContent === 'Failed'));
+    for (const text of await page.locator('.output').allTextContents()) assert.match(text, /^Incompatible compiler worker/);
+    assert.equal(await page.locator('.copy:enabled').count(), 0);
+  });
+
+const nifCompilers = [nim, nimony].filter(pkg => pkg?.formats.includes('nif'));
+test('NIF downloads preserve raw literals and byte offsets independently of the preview',
+  { skip: !nifCompilers.length }, async t => {
+    const page = await open(t, `#v=${nifCompilers.map(pkg => pkg.id)}&f=${nifCompilers.map(() => 'nif')}`);
+    await setSource(page, String.raw`when not declared(echo): import std/syncio
+var ch = '\xFF'
+echo ch, "\xFE"`);
+    await run(page);
+    for (const [i, pkg] of nifCompilers.entries()) {
+      const pane = page.locator('article').nth(i);
+      assert.match(await pane.locator('.nif-file').textContent(), /escaped bytes/);
+      const preview = await pane.locator('code').textContent();
+      assert.match(preview, /\\xFF[\s\S]*\\xFE/);
+      assert.ok(!preview.includes('\uFFFD'));
+      assert.ok(await pane.locator('.copy').isDisabled());
+      const saved = page.waitForEvent('download');
+      await pane.getByRole('button', { name: 'Download NIF' }).click();
+      const bytes = await readFile(await (await saved).path());
+      assert.ok(bytes.includes(0xff) && bytes.includes(0xfe));
+      assert.ok(!bytes.includes('\uFFFD'));
+      if (pkg === nimony) {
+        const offset = bytes.toString('latin1').match(/\(\.indexat (\d+)/)[1];
+        assert.equal(bytes.indexOf('(.index@'), Number(offset));
+      }
+    }
+  });
+
+test('compile-time quit(0) cannot report success without a generated file', { skip: !nim }, async t => {
+  const page = await open(t, '#v=' + nim.id);
+  await setSource(page, 'static: quit(0)\necho 42');
+  for (const format of nim.formats) {
+    await page.selectOption('.format', format);
+    await run(page, 1);
+    assert.match(await page.textContent('.output'), /exited without generating a file/);
+    assert.equal(await page.locator('.result code').count(), 0);
+    assert.ok(await page.isDisabled('.copy'));
+    assert.ok(await page.isDisabled('#diff'));
+  }
+  await page.selectOption('.format', 'run');
+  await setSource(page, 'echo 42\nquit(0)');
+  await run(page);
+  assert.match(await page.textContent('.output'), /42\n$/);
+});
+
+test('output format follows the pane, share link, copy and diff', { skip: !nim || !nimony }, async t => {
+  const page = await open(t);
+  await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+  const formats = page.locator('.format');
+  assert.deepEqual(await formats.evaluateAll(all => all.map(el => el.value)), ['run', 'run']);
+  await formats.first().selectOption('c');
+  await formats.last().selectOption('llvm');
+  await setSource(page, `when not declared(echo): import std/syncio
+when declared(NimVersion): {.warning: "demo".}
+echo 42`);
+  await run(page);
+  assert.ok(await page.isDisabled('#diff'));
+  assert.match(await page.locator('.result code').last().textContent(), /LLVM IR/);
+  const first = page.locator('.result code').first();
+  await first.locator('.cm-keyword').filter({ hasText: '#define' }).first().waitFor();
+  await page.locator('.result code').last().locator('.cm-type').first().waitFor();
+  await page.locator('.copy').first().click();
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+  await page.getByText('C copied', { exact: true }).waitFor();
+  assert.equal(await clipboard(), await first.textContent());
+  assert.match(await page.locator('.issue').first().textContent(), /demo/);
+  await page.click('#share');
+  await page.getByText('Link copied', { exact: true }).waitFor();
+  const link = await clipboard();
+  await formats.last().selectOption('c');
+  await page.locator('.result').last().locator('code').waitFor({ state: 'detached' });
+  await page.locator('.single').last().click();
+  await waitForExit(page, 0);
+  await page.click('#diff');
+  await page.waitForSelector('mark .cm-keyword');
+  await page.goto(link);
+  await page.waitForFunction(() => document.querySelectorAll('.format')[1]?.value === 'llvm');
+  assert.equal(await formats.first().inputValue(), 'c');
+  assert.equal(await page.locator('.result code').count(), 0);
+  await page.locator('.close').first().click();
+  await page.selectOption('.compiler', nim.id);
+  assert.equal(await formats.first().inputValue(), 'run');
+  assert.equal(await page.locator('.format [value=llvm]').count(), 0);
+});
+
+test('generated code: highlight visible blocks without changing the file', { skip: !nim || !nimony }, async t => {
+  const page = await open(t, `#v=${nim.id},${nimony.id}&f=js,nif`);
+  await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+  await run(page);
+  const js = page.locator('.result code').first();
+  const nif = page.locator('.result code').last();
+  await nif.locator('.cm-keyword').filter({ hasText: 'stmts' }).first().waitFor();
+  await nif.locator('.cm-def').filter({ hasText: 'sumSquares' }).first().waitFor();
+  const file = await js.textContent();
+  const header = js.locator('.cm-comment').filter({ hasText: 'Generated by' });
+  await header.waitFor();
+  const call = js.locator('.cm-def').filter({ hasText: 'sumSquares' }).first();
+  assert.equal(await call.count(), 0);
+  await page.locator('.output').first().evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await call.waitFor();
+  await header.waitFor({ state: 'detached' });
+  assert.equal(await js.textContent(), file);
+  await page.locator('.copy').first().click();
+  await page.getByText('JS copied', { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), file);
+
+  await page.locator('.format').first().selectOption('cpp');
+  await page.locator('.single').first().click();
+  await waitForExit(page, 0);
+  const cpp = page.locator('.result code').first();
+  await cpp.locator('.cm-keyword').first().waitFor();
+  if (nim.version.startsWith('2.4.')) {
+    assert.match((await cpp.locator('.cm-comment').allTextContents()).join(''), /Command for C compiler:\n.*\*\//);
+  }
+});
+
+test('scrolling highlighted code preserves both ends of a selection', { skip: !nim }, async t => {
+  const page = await open(t, `#v=${nim.id}&f=js`);
+  await run(page);
+  const js = page.locator('.result code');
+  const file = await js.textContent();
+  const keyword = js.locator('.cm-keyword').filter({ hasText: /^var$/ }).first();
+  const blocks = js.locator(':scope > span');
+  const lastToken = blocks.last().locator('span').first();
+  const selected = () => page.evaluate(() => getSelection().toString());
+
+  await keyword.dblclick();
+  assert.equal(await selected(), 'var');
+  await page.locator('.output').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await lastToken.waitFor();
+  await page.locator('.output').evaluate(el => { el.scrollTop = 0; });
+  await lastToken.waitFor({ state: 'detached' });
+  assert.equal(await selected(), 'var');
+
+  // Extend into still-plain text, then scroll both ends across the paint boundary.
+  await blocks.last().evaluate(block => {
+    getSelection().extend(block.firstChild, block.firstChild.length - 1);
+    block.scrollIntoView({ block: 'start' });
+  });
+  await blocks.nth(-2).locator('span').first().waitFor();
+  assert.equal(await selected(), file.slice(file.indexOf('var framePtr'), -1));
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await lastToken.waitFor();
+  await blocks.first().locator('span').first().waitFor({ state: 'detached' });
+});
+
+test('oversized generated files are rejected instead of truncated', { skip: !nim }, async t => {
+  const page = await open(t, `#v=${nim.id}&f=js`);
+  await setSource(page, 'import std/strutils\nconst payload = "x".repeat(2097153)\necho payload');
+  await run(page, 1);
+  assert.equal(await page.textContent('.output'), 'Generated code exceeds 2 MiB\n');
+});
+
 test('comparison, cache, diff and compiler-suggested replacement', { skip: !nim || !nimony }, async t => {
   const page = await open(t);
   const requests = () => page.evaluate(() => performance.getEntriesByType('resource')
@@ -139,6 +374,18 @@ const compilerFiles = page => page.evaluate(async () => {
   return (await cache.keys()).map(req => new URL(req.url).pathname.split('/').pop()).sort();
 });
 
+// UI assets and the worker also have versioned URLs. Count only package files.
+function trackPackageDownloads(page) {
+  const requested = [];
+  page.on('request', req => {
+    const { pathname } = new URL(req.url());
+    if (pathname.includes('/compilers/') && !pathname.endsWith('/index.json')) {
+      requested.push(pathname.split('/').pop());
+    }
+  });
+  return requested;
+}
+
 test('partial compilers are counted, removable and resumed only from verified files', async t => {
   const pkg = packages[0];
   const page = await open(t, '#v=' + pkg.id);
@@ -167,11 +414,7 @@ test('partial compilers are counted, removable and resumed only from verified fi
     bytes[0] ^= 1;
     await cache.put(key, new Response(bytes));
   }, js);
-  const requested = [];
-  page.on('request', req => {
-    const url = new URL(req.url());
-    if (url.searchParams.has('v')) requested.push(url.pathname.split('/').pop());
-  });
+  const requested = trackPackageDownloads(page);
   await row.getByText('Download', { exact: true }).click();
   await row.getByText('Downloaded', { exact: false }).waitFor();
   assert.deepEqual(requested.sort(), [js, wasm].sort());
@@ -251,11 +494,7 @@ test('an unreadable cached response downloads only the affected component', asyn
   const page = await open(t, '#v=' + pkg.id);
   await run(page);
   const wasm = Object.keys(pkg.files).find(name => name.endsWith('.wasm'));
-  const requested = [];
-  page.on('request', req => {
-    const url = new URL(req.url());
-    if (url.searchParams.has('v')) requested.push(url.pathname.split('/').pop());
-  });
+  const requested = trackPackageDownloads(page);
   const result = await page.evaluate(async name => {
     const { catalog } = await import('./assets/compilers.js');
     const [compiler] = await catalog(() => {});
@@ -276,6 +515,7 @@ test('an unreadable cached response downloads only the affected component', asyn
 test('cache access lost after startup falls back to one download and in-memory runs', async t => {
   const pkg = packages[0];
   const page = await open(t, '#v=' + pkg.id);
+  const requested = trackPackageDownloads(page);
   const result = await page.evaluate(async () => {
     const { catalog } = await import('./assets/compilers.js');
     const [compiler] = await catalog(() => {});
@@ -284,10 +524,10 @@ test('cache access lost after startup falls back to one download and in-memory r
     const source = 'when not declared(echo): import std/syncio\necho 123';
     const first = await compiler.start(source);
     const second = await compiler.start(source);
-    const requests = performance.getEntriesByType('resource').filter(r => r.name.includes('?v='));
-    return { status: compiler.status, outputs: [first?.output, second?.output], requests: requests.length };
+    return { status: compiler.status, outputs: [first?.output, second?.output] };
   });
-  assert.deepEqual(result, { status: 'This tab only', outputs: ['123\n', '123\n'], requests: Object.keys(pkg.files).length });
+  assert.deepEqual(result, { status: 'This tab only', outputs: ['123\n', '123\n'] });
+  assert.deepEqual(requested.sort(), Object.keys(pkg.files).sort());
 });
 
 test('Remove releases a tab-only compiler after storage access is lost', async t => {
@@ -392,6 +632,10 @@ test('mobile workspace, completion and editing a legacy link', async t => {
     assert.ok(run.y + run.height <= height && run.x + run.width <= width);
     assert.equal(await page.evaluate(() => document.body.scrollWidth), width);
     await page.click('nav [data-view=results]');
+    const format = await page.locator('.format').first().boundingBox();
+    const copy = await page.locator('.copy').first().boundingBox();
+    assert.ok(format.y < copy.y + copy.height && copy.y < format.y + format.height);
+    assert.ok(format.x + format.width <= copy.x && copy.x + copy.width <= width);
     await page.click('nav [data-view=editor]');
   }
   await page.locator('#editor').click();
@@ -455,18 +699,18 @@ test('same-tab share links update code and panes only after confirming edits', a
   const first = '#b=ZWNobyAyNQ&v=' + id;
   await page.goto(url + first);
   await page.waitForFunction(() => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo 25');
-  assert.deepEqual(await page.locator('article select').evaluateAll(all => all.map(el => el.value)), [id]);
+  assert.deepEqual(await page.locator('article .compiler').evaluateAll(all => all.map(el => el.value)), [id]);
   await setSource(page, 'echo 26');
   const next = '#b=' + Buffer.from('echo "😀"').toString('base64url') + '&v=' + packages[0].id;
   page.once('dialog', dialog => dialog.dismiss());
   await page.goto(url + next);
   await page.waitForURL(url + first);
   assert.equal(await source(page), 'echo 26');
-  assert.equal(await page.inputValue('article select'), id);
+  assert.equal(await page.inputValue('article .compiler'), id);
   page.once('dialog', dialog => dialog.accept());
   await page.goto(url + next);
   await page.waitForFunction(() => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo "😀"');
-  assert.equal(await page.inputValue('article select'), packages[0].id);
+  assert.equal(await page.inputValue('article .compiler'), packages[0].id);
   assert.equal(await page.innerText('.output'), '');
 });
 
