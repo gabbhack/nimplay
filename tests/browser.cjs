@@ -2509,3 +2509,6 @@ require('./locks.cjs')(helpers);
 require('./examples.cjs')(helpers);
 require('./diff.cjs')(helpers);
 require('./regression.cjs')(helpers);
+require('./navigation.cjs')(helpers);
+require('./commands.cjs')(helpers);
+require('./offline.cjs')(helpers);

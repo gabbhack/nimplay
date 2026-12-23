@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#1a1c20">
   <title>Nim Playground</title>
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/logo_bw.png">
   <link rel="stylesheet" href="codemirror/lib/codemirror.css">
   <link rel="stylesheet" href="assets/styles.css?v=7">
@@ -13,6 +14,8 @@
   <link rel="stylesheet" href="assets/examples.css">
   <link rel="stylesheet" href="assets/diff.css">
   <link rel="stylesheet" href="assets/regression.css">
+  <link rel="stylesheet" href="assets/navigation.css">
+  <link rel="stylesheet" href="assets/commands.css">
   <script src="codemirror/lib/codemirror.js"></script>
   <script src="codemirror/mode/nim/nim.js"></script>
   <script type="module" src="assets/app.js?v=7"></script>
@@ -32,6 +35,9 @@
   <header>
     <a class="brand" href="./" aria-label="Nim Playground"><img src="assets/logo.svg" alt="Nim">Playground</a>
     <div class="spacer"></div>
+    <button id="commands" aria-label="Commands" title="Commands (Ctrl / Cmd + K)" aria-haspopup="dialog" disabled>
+      <svg viewBox="0 0 16 16"><path d="m2 3 5 5-5 5m6-1h6"/></svg><span>Commands</span><kbd>Ctrl K</kbd>
+    </button>
     <button id="manage"><svg><use href="#download"/></svg>Compilers</button>
     <button id="share" title="Copy a link to this code"><svg><use href="#link"/></svg>Share</button>
     <a class="github" href="https://github.com/gabbhack/nimplay" target="_blank" rel="noopener">GitHub ↗</a>
@@ -80,9 +86,22 @@
       <div id="panes"></div>
     </section>
   </main>
+  <dialog id="command-palette" aria-label="Commands">
+    <div class="toolbar">
+      <input id="command-search" type="text" role="combobox" aria-expanded="true" aria-controls="command-list"
+        aria-label="Find a command" aria-autocomplete="list" placeholder="Find a command…" autocomplete="off" autofocus>
+      <button aria-label="Close"><svg><use href="#close"/></svg></button>
+    </div>
+    <div id="command-list" role="listbox" aria-label="Matching commands"></div>
+    <div id="no-command" role="status" hidden>No matching commands</div>
+  </dialog>
   <dialog id="compilers" aria-labelledby="downloads">
     <div class="toolbar"><h2 id="downloads">Compilers</h2><div class="spacer"></div>
       <button id="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button>
+    </div>
+    <div class="toolbar offline-tools">
+      <span id="offline-status" role="status"></span><div class="spacer"></div>
+      <button id="offline" disabled>Enable offline</button>
     </div>
     <div id="inventory"></div>
     <footer></footer>

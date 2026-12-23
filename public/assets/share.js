@@ -84,7 +84,7 @@ export async function readLink(hash, fallback) {
 }
 
 export async function shareURL({ source, modules, selected, flags, packages, locks, inputs }) {
-  const url = new URL(location.href);
+  const url = new URL(location.pathname, location.origin);
   // Keep short URLs compatible with the original fragment format. All user
   // content stays after the hash, including in an embedded playground.
   let payload;

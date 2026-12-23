@@ -64,6 +64,43 @@ before discarding source or flag edits, including edits in inactive files.
   collected on run, not on each edit. Use **Examples → Fix a typo** to try a
   compiler-suggested replacement.
 
+## Workspace tools
+
+Open **Commands** with Ctrl/Cmd+K. Type part of a command name, move with
+the arrow keys and press Enter. Escape closes the list. Use **Switch to light
+theme** or **Switch to dark theme** to save a color preference on this device.
+
+- **Go to definition** (F12) follows module names, aliases, includes and
+  exported declarations in directly imported project files. Choose among
+  ambiguous results. This is a lexical lookup. It cannot resolve overloads by
+  type or expand macros. No code runs during navigation.
+- **Module dependency graph** shows project imports and includes in all
+  conditional branches. Select a module to open it.
+- **Browse standard library** starts with the first pane's compiler. Select
+  a release, click **Load sources**, then filter by module name. F12 on a
+  `std/` import opens this browser with a filter. It reads the selected
+  library from the verified compiler files, without installing the C toolchain.
+
+### Offline use
+
+On HTTPS or localhost, open **Compilers → Enable offline** to save the app
+and its current catalog. Download each compiler you intend to run and install
+any required packages before disconnecting. Use the formatter once online
+to cache it. An installable app can also be added to the home screen in
+supporting browsers. Close other NimPlay tabs to let an updated copy activate.
+Disabling offline mode removes the saved app and keeps the compiler cache.
+Browser storage limits and eviction still apply.
+
+### Embedding a runnable example
+
+Choose **Copy embed code** from Commands and paste the iframe into your page.
+It uses the current theme and a shared project. Anyone who can read the HTML
+can read that project. An embedded editor does not restore or autosave drafts.
+The reader chooses when to run the example or download a third-party package.
+Select the Nim logo to open the current edited example in a full playground.
+The query options are `?embed=1&theme=light` or `?embed=1&theme=dark`. Keep
+the project fragment after the query.
+
 ## Working with Nim projects
 
 `main.nim` is always the entry point, regardless of which tab is open. Use
@@ -294,8 +331,9 @@ Open <http://127.0.0.1:8000/>. Either compiler can be built independently.
 Rebuild old Nim compiler packages to enable compiler inspection.
 Switch the `nim` on PATH and repeat the Nim build to add a version. Each
 build writes `public/compilers/<id>/package.json` and updates the catalog. To
-regenerate the catalog after merging or removing packages, run
-`python3 tools/build.py index` (or `nimble frontend`). Deploy the entire
+regenerate the catalog and the offline worker after editing the frontend or
+changing packages, run `python3 tools/build.py index` (or `nimble frontend`).
+Deploy the entire
 `public/` directory. Serve `.js` as JavaScript and enable HTTP compression for
 `.js`, `.wasm` and `.data`. Serve all `.gz` files **without** the
 `Content-Encoding: gzip` header. The worker uses `DecompressionStream`.
@@ -305,7 +343,7 @@ reproduces one CI job; other choices are `1.6`, `2.0`, `2.2` and `nimony`.
 CI uses `--no-index` to build the series in parallel, assembles the shared
 files once in `tools/build.py index` and tests the combined catalog before deploying
 `master` to `gh-pages`. Generated files under `build/` and `public/compilers/`
-are ignored. The compiler download is not part of the initial page load.
+and the offline worker `public/sw.js` are ignored. The compiler download is not part of the initial page load.
 
 ## Execution model
 

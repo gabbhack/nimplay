@@ -1,5 +1,6 @@
 """Build static compiler packages and the content-addressed download catalog."""
 import argparse
+import base64
 import hashlib
 import json
 import shutil
@@ -76,6 +77,22 @@ def nim_compiler():
     describe(folder, 'Nim', version, ['nim.js', 'nim.data', 'nim.wasm'], formats)
 
 
+def offline():
+    site = PACKAGES.parent
+    paths = ['index.html', 'manifest.webmanifest', 'compilers/index.json',
+             'compilers/fflate.js', 'compilers/wabt/wabt.js']
+    for folder in ('assets', 'examples', 'codemirror'):
+        paths.extend(path.relative_to(site).as_posix() for path in (site / folder).rglob('*')
+                     if path.is_file())
+    files = {}
+    for path in sorted(paths):
+        digest = hashlib.sha256((site / path).read_bytes()).digest()
+        files[path] = 'sha256-' + base64.b64encode(digest).decode()
+    script = f'const files = {json.dumps(files, indent=2)};\n' + (ROOT / 'src/offline.js').read_text()
+    revision = hashlib.sha256(script.encode()).hexdigest()
+    (site / 'sw.js').write_text(f'const revision = "{revision}";\n' + script)
+
+
 def catalog():
     entries = [json.loads(p.read_bytes()) for p in PACKAGES.glob('*/package.json')]
     if not entries:
@@ -99,6 +116,7 @@ def catalog():
     entries.sort(key=lambda e: (e['engine'] == 'Nim', tuple(map(int, e['version'].split('.')))),
                  reverse=True)
     (PACKAGES / 'index.json').write_text(json.dumps(entries, indent=2) + '\n')
+    offline()
     print('Available:', ', '.join(e['id'] for e in entries))
 
 
