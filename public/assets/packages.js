@@ -54,7 +54,7 @@ function manifestTokens(text) {
   // Sticky matching keeps the cursor at the first unread character. Consume
   // each quoted literal, character and backtick identifier before punctuation.
   const lex = /\s+|##?\[|#[^\n]*|r?"""|r"(?:""|[^"\n])*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])'|`[^`\n]*`|\w+|./iy;
-  let depth = 0, match;
+  let depth = 0, match, head = '';
   while ((match = lex.exec(text))) {
     const word = match[0];
     if (word === '#[' || word === '##[') {
@@ -70,7 +70,15 @@ function manifestTokens(text) {
       continue;
     }
     if (word[0] === '#' || /\s/.test(word[0])) continue;
-    const top = depth === 0 && (match.index === 0 || text[match.index - 1] === '\n');
+    // A semicolon continues at the enclosing statement's indentation. A
+    // block (including an inline task or conditional) owns its own semicolons.
+    const columnZero = match.index === 0 || text[match.index - 1] === '\n';
+    const top = depth === 0 && (columnZero || (head !== '' && tokens.at(-1)?.word === ';'));
+    if (top) head = word;
+    if (depth === 0 && word === ':' && !/^(let|var|const)$/.test(head)) head = '';
+    if (depth === 0 && word === '=' && /^(proc|func|method|iterator|converter|macro|template)$/.test(head)) {
+      head = '';
+    }
     let literal;
     if (/^r?"""$/i.test(word)) {
       const end = /"""(?!")/g;
