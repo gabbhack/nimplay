@@ -2166,7 +2166,8 @@ test('runtime navigation skips the /tmp/ component inside an installed package p
 async function packageTab(first) {
   const page = await first.context().newPage();
   await mockPackages(page);
-  await page.goto(url);
+  // Inspect the installed graph, independently of the last autosaved project.
+  await page.goto(url + '#v=' + packages[0].id);
   await page.click('#packages');
   // Installed rows can appear before the registry finishes loading.
   await pkgRow(page, 'unsupported').waitFor();
