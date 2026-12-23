@@ -151,6 +151,265 @@ test('cancelled downloads do not install a partial compiler', async t => {
   assert.equal(await page.evaluate(async () => (await (await caches.open('nimplay-compilers-v1')).keys()).length), 0);
 });
 
+const mb = bytes => (bytes / 1e6).toFixed(1) + ' MB';
+const compilerFiles = page => page.evaluate(async () => {
+  const cache = await caches.open('nimplay-compilers-v1');
+  return (await cache.keys()).map(req => new URL(req.url).pathname.split('/').pop()).sort();
+});
+
+test('partial compilers are counted, removable and resumed only from verified files', async t => {
+  const pkg = packages[0];
+  const page = await open(t, '#v=' + pkg.id);
+  await run(page);
+  const names = Object.keys(pkg.files);
+  const wasm = names.find(name => name.endsWith('.wasm'));
+  const size = names.reduce((sum, name) => sum + pkg.files[name].size, 0);
+  const evict = () => page.evaluate(async name => {
+    const cache = await caches.open('nimplay-compilers-v1');
+    await cache.delete((await cache.keys()).find(req => new URL(req.url).pathname.endsWith('/' + name)));
+  }, wasm);
+  await evict();
+  await page.reload();
+  await page.waitForSelector('#run:enabled');
+  assert.equal(await page.textContent('#run span'), `Download & run · ${mb(pkg.files[wasm].size)}`);
+  await page.click('#manage');
+  const row = page.locator('#inventory .entry').first();
+  assert.match(await row.locator('span').innerText(), /Partial/);
+  assert.ok((await page.textContent('dialog footer')).startsWith(mb(size - pkg.files[wasm].size)));
+  // Even a same-length cached file with a valid-looking key must pass SHA-256.
+  const js = names.find(name => name.endsWith('.js'));
+  await page.evaluate(async name => {
+    const cache = await caches.open('nimplay-compilers-v1');
+    const key = (await cache.keys()).find(req => new URL(req.url).pathname.endsWith('/' + name));
+    const bytes = new Uint8Array(await (await cache.match(key)).arrayBuffer());
+    bytes[0] ^= 1;
+    await cache.put(key, new Response(bytes));
+  }, js);
+  const requested = [];
+  page.on('request', req => {
+    const url = new URL(req.url());
+    if (url.searchParams.has('v')) requested.push(url.pathname.split('/').pop());
+  });
+  await row.getByText('Download', { exact: true }).click();
+  await row.getByText('Downloaded', { exact: false }).waitFor();
+  assert.deepEqual(requested.sort(), [js, wasm].sort());
+  assert.ok((await page.textContent('dialog footer')).startsWith(mb(size)));
+  await page.click('#dismiss');
+  await run(page);
+  await evict();
+  await page.click('#manage');
+  await row.getByText(/Partial/).waitFor();
+  await row.getByText('Remove').click();
+  await row.getByText(/Not downloaded/).waitFor();
+  assert.deepEqual(await compilerFiles(page), []);
+  assert.match(await page.textContent('dialog footer'), /^0\.0 MB cached/);
+});
+
+for (const [interruption, rejectLookup] of [['cancel', false], ['quota', false], ['cancel', true], ['quota', true]]) {
+  const scenario = interruption + (rejectLookup ? ' after rejected lookup' : '');
+  test(`interrupted cache repair (${scenario}) never publishes a damaged compiler`, async t => {
+    const pkg = packages[0];
+    const page = await open(t, '#v=' + pkg.id);
+    const result = await page.evaluate(async ({ interruption, rejectLookup }) => {
+      const { catalog, refreshCache } = await import('./assets/compilers.js');
+      const [compiler] = await catalog(() => {});
+      await compiler.start();
+      const cache = await caches.open('nimplay-compilers-v1');
+      const js = compiler.files.find(f => f.name.endsWith('.js'));
+      const wasm = compiler.files.find(f => f.name.endsWith('.wasm'));
+      await cache.delete(js.url);
+      const bytes = new Uint8Array(await (await cache.match(wasm.url)).arrayBuffer());
+      bytes[0] ^= 1;
+      await cache.put(wasm.url, new Response(bytes));
+      await refreshCache([compiler]);
+
+      // Resolve the missing JS lookup before rejecting the existing WASM
+      // lookup. Completion order must not decide which entry is written first.
+      const match = Cache.prototype.match;
+      if (rejectLookup) {
+        let release;
+        const jsRead = new Promise(resolve => { release = resolve; });
+        Cache.prototype.match = async function (url) {
+          if (url === wasm.url) {
+            await jsRead;
+            throw new DOMException('Unreadable', 'InvalidStateError');
+          }
+          const response = await match.call(this, url);
+          if (url === js.url) release();
+          return response;
+        };
+      }
+      // Interrupt after one successful write, whichever component is first.
+      const put = Cache.prototype.put;
+      let writes = 0;
+      Cache.prototype.put = async function (...args) {
+        if (writes) throw new DOMException('Full', 'QuotaExceededError');
+        await put.apply(this, args);
+        writes++;
+        if (interruption === 'cancel') compiler.request.abort();
+      };
+      try { await compiler.start(); } finally {
+        Cache.prototype.match = match;
+        Cache.prototype.put = put;
+      }
+      const [reopened] = await catalog(() => {});
+      return { writes, status: compiler.status, installed: reopened.installed };
+    }, { interruption, rejectLookup });
+    assert.equal(result.writes, 1);
+    assert.equal(result.installed, false);
+    assert.match(result.status, interruption === 'cancel' ? /Partial/ : /This tab only/);
+    await page.reload();
+    await run(page);
+    assert.deepEqual(await compilerFiles(page), Object.keys(pkg.files).sort());
+  });
+}
+
+test('an unreadable cached response downloads only the affected component', async t => {
+  const pkg = packages[0];
+  const page = await open(t, '#v=' + pkg.id);
+  await run(page);
+  const wasm = Object.keys(pkg.files).find(name => name.endsWith('.wasm'));
+  const requested = [];
+  page.on('request', req => {
+    const url = new URL(req.url());
+    if (url.searchParams.has('v')) requested.push(url.pathname.split('/').pop());
+  });
+  const result = await page.evaluate(async name => {
+    const { catalog } = await import('./assets/compilers.js');
+    const [compiler] = await catalog(() => {});
+    const match = Cache.prototype.match;
+    Cache.prototype.match = async function (url) {
+      const response = await match.call(this, url);
+      if (new URL(url).pathname.endsWith('/' + name)) {
+        response.arrayBuffer = async () => { throw Error('Unreadable response'); };
+      }
+      return response;
+    };
+    return compiler.start('when not declared(echo): import std/syncio\necho 123');
+  }, wasm);
+  assert.deepEqual(requested, [wasm]);
+  assert.equal(result?.output, '123\n');
+});
+
+test('cache access lost after startup falls back to one download and in-memory runs', async t => {
+  const pkg = packages[0];
+  const page = await open(t, '#v=' + pkg.id);
+  const result = await page.evaluate(async () => {
+    const { catalog } = await import('./assets/compilers.js');
+    const [compiler] = await catalog(() => {});
+    const unavailable = async () => { throw new DOMException('Unavailable', 'InvalidStateError'); };
+    Cache.prototype.match = Cache.prototype.put = Cache.prototype.keys = unavailable;
+    const source = 'when not declared(echo): import std/syncio\necho 123';
+    const first = await compiler.start(source);
+    const second = await compiler.start(source);
+    const requests = performance.getEntriesByType('resource').filter(r => r.name.includes('?v='));
+    return { status: compiler.status, outputs: [first?.output, second?.output], requests: requests.length };
+  });
+  assert.deepEqual(result, { status: 'This tab only', outputs: ['123\n', '123\n'], requests: Object.keys(pkg.files).length });
+});
+
+test('Remove releases a tab-only compiler after storage access is lost', async t => {
+  const page = await open(t, '#v=' + packages[0].id);
+  await page.evaluate(() => {
+    const unavailable = async () => { throw new DOMException('Unavailable', 'InvalidStateError'); };
+    for (const op of ['match', 'keys', 'put', 'delete']) Cache.prototype[op] = unavailable;
+  });
+  await page.click('#manage');
+  const row = page.locator('#inventory .entry').first();
+  await row.getByText('Download', { exact: true }).click();
+  await row.getByText(/This tab only/).waitFor();
+  await row.getByRole('button', { name: 'Remove' }).click();
+  await row.getByText(/Not downloaded/).waitFor();
+  assert.match(await page.textContent('#run span'), /Download & run/);
+});
+
+async function failPartialRemoval(t, pkg = packages[0], file) {
+  file ??= Object.keys(pkg.files).find(name => name.endsWith('.wasm'));
+  const page = await open(t, '#v=' + pkg.id);
+  await run(page);
+  await page.evaluate(name => {
+    const remove = Cache.prototype.delete;
+    Cache.prototype.delete = async function (url) {
+      if (new URL(url).pathname.endsWith('/' + name)) {
+        Cache.prototype.delete = remove;
+        throw new DOMException('Unavailable', 'InvalidStateError');
+      }
+      return remove.call(this, url);
+    };
+  }, file);
+  await page.click('#manage');
+  const row = page.locator('#inventory .entry').first();
+  await row.getByRole('button', { name: 'Remove' }).click();
+  await row.getByText(/Could not remove/).waitFor();
+  assert.deepEqual(await compilerFiles(page), [file]);
+  assert.ok((await page.textContent('dialog footer')).startsWith(mb(pkg.files[file].size)));
+  return { page, row };
+}
+
+test('Retry removal clears the remaining cache entry without downloading anything', async t => {
+  const { page, row } = await failPartialRemoval(t);
+  assert.deepEqual(await row.locator('button').allTextContents(), ['Download', 'Retry removal']);
+  const requests = [];
+  page.on('request', request => requests.push(request.url()));
+  await row.getByRole('button', { name: 'Retry removal', exact: true }).click();
+  await row.getByText(/Not downloaded/).waitFor();
+  assert.deepEqual(await compilerFiles(page), []);
+  assert.deepEqual(requests, []);
+});
+
+test('Retry removal also covers a failed deletion of the last shared SDK file', { skip: !nim }, async t => {
+  const { page, row } = await failPartialRemoval(t, packages.filter(p => p.engine === 'Nim').at(-1), 'wasi.js');
+  await row.getByRole('button', { name: 'Retry removal' }).click();
+  await row.getByText(/Not downloaded/).waitFor();
+  assert.deepEqual(await compilerFiles(page), []);
+});
+
+test('removing the remaining file in another tab clears the original removal error', async t => {
+  const { page, row } = await failPartialRemoval(t);
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await other.waitForSelector('#run:enabled');
+  await other.click('#manage');
+  await other.locator('#inventory .entry').first().getByRole('button', { name: 'Remove' }).click();
+  await page.locator('dialog footer').filter({ hasText: /^0\.0 MB cached/ }).waitFor();
+  assert.match(await row.locator('span').textContent(), /Not downloaded/);
+  assert.deepEqual(await row.locator('button').allTextContents(), ['Download']);
+  assert.equal(await page.textContent('.load-error'), '');
+  assert.match(await page.textContent('.state'), /Not downloaded/);
+});
+
+test('cancelling a cache write cannot undo a concurrent install in another tab', async t => {
+  const pkg = packages[0];
+  const page = await open(t, '#v=' + pkg.id);
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await other.waitForSelector('#run:enabled');
+  await page.evaluate(() => {
+    const put = Cache.prototype.put;
+    Cache.prototype.put = async function (...args) {
+      await put.apply(this, args);
+      await new Promise(resolve => { window.release = resolve; });
+    };
+  });
+  await page.click('#manage');
+  const row = page.locator('#inventory .entry').first();
+  await row.getByText('Download', { exact: true }).click();
+  await page.waitForFunction(() => !!window.release);
+  // The competing tab must wait for the in-flight write and rollback, not
+  // observe an intermediate partial installation as a finished package.
+  await other.click('#run');
+  await other.waitForFunction(async () => (await navigator.locks.query()).pending
+    .some(lock => lock.name === 'nimplay-compilers-v1'));
+  await row.getByText('Cancel').click();
+  await page.evaluate(() => window.release());
+  await waitForExit(other, 0);
+  await row.getByText('Remove').waitFor();
+  assert.deepEqual(await compilerFiles(page), Object.keys(pkg.files).sort());
+  await row.getByText('Remove').click();
+  await other.locator('.state').filter({ hasText: 'Not downloaded' }).waitFor();
+  assert.deepEqual(await compilerFiles(other), []);
+});
+
 test('mobile workspace, completion and editing a legacy link', async t => {
   const fragment = '#b=' + Buffer.from('echo "from link"').toString('base64url');
   const page = await open(t, fragment);
@@ -325,6 +584,40 @@ test('Nim runtime errors keep their stack trace after a warning', { skip: !nim }
   await page.locator('.stderr button').last().click();
   assert.equal(await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getCursor().line), 1);
   assert.doesNotMatch(text, /\x1b|errno: 29/);
+});
+
+test('runtime links prefer structured locations, then the innermost user frame', { skip: !nim }, async t => {
+  const page = await open(t, '#v=' + nim.id);
+  const cursor = () => page.evaluate(() => {
+    const { line, ch } = document.querySelector('.CodeMirror').CodeMirror.getCursor();
+    return [line, ch];
+  });
+  await setSource(page, '{.warning: "demo".}\nproc check() = doAssert false\nproc outer() = check()\nouter()');
+  await run(page, 1);
+  const trace = await page.textContent('.stderr');
+  const column = +trace.match(/main\.nim\(2, (\d+)\).*AssertionDefect/)[1];
+  assert.ok((await page.textContent('#diagnostic span')).includes(`2:${column} `));
+  await page.locator('.stderr button.issue').click();
+  assert.deepEqual(await cursor(), [1, column - 1]);
+  assert.equal(await page.textContent('.stderr'), trace);
+
+  const line = 'echo "😆"; echo parseInt("hello")';
+  await setSource(page, 'import std/strutils\n' + line);
+  await run(page, 1);
+  await page.click('button.issue');
+  assert.deepEqual(await cursor(), [1, 0]); // C runtime frames contain lines, not columns
+
+  await setSource(page, 'import std/macros\nmacro fail(x: untyped): untyped = error("bad", x)\nfail(123)');
+  await run(page, 1);
+  assert.match(await page.textContent('.stderr'), /main\.nim\(2,/);
+  await page.click('button.issue');
+  assert.deepEqual(await cursor(), [2, 5]); // structured location is the argument, not the macro
+
+  await setSource(page, 'import std/dom');
+  await run(page, 1);
+  assert.match(await page.textContent('.issue'), /dom\.nim/);
+  assert.equal(await page.locator('button.issue').count(), 0);
+  assert.ok(await page.isHidden('#diagnostic'));
 });
 
 test('output limit counts UTF-8 bytes including newlines in both engines', async t => {
@@ -530,17 +823,27 @@ async function cachedFiles(page) {
   });
 }
 
+// Cache notifications are optional. Exercise the lock and inventory checks
+// with stale tab-local state, not just BroadcastChannel's fast path.
+async function ignoreCacheUpdates(...pages) {
+  await Promise.all(pages.map(page => page.evaluate(async () => {
+    const { cacheChanges } = await import('./assets/compilers.js');
+    if (cacheChanges) cacheChanges.onmessage = null;
+  })));
+}
+
 async function installFirst(page) {
   await page.click('#manage');
   const row = page.locator('.entry').first();
   await row.getByText('Download', { exact: true }).click();
-  await row.getByText('Remove').waitFor();
+  await row.getByText(/^Downloaded/).waitFor();
   await page.click('#dismiss');
   return row;
 }
 
 test('an old catalog cannot prune a new deployment after WASI changes', { skip: !nim }, async t => {
   const old = await open(t, '#v=' + nim.id);
+  await ignoreCacheUpdates(old);
   await installFirst(old);
   const current = await old.context().newPage();
   // Serve a second real SDK revision in this tab only, keeping the other
@@ -573,6 +876,7 @@ test('already-open tabs reuse the SDK and complete installations without refetch
     const second = await first.context().newPage();
     await second.goto(url + '#v=' + b);
     await second.waitForSelector('#run:enabled');
+    await ignoreCacheUpdates(first, second);
     await installFirst(first);
     const shared = [];
     await second.route('**/compilers/wasi/**', route => {
@@ -674,6 +978,61 @@ test('eviction releases a broken frontend and the last removal frees the SDK',
     assert.match(status[0], /Cached files were evicted/);
     assert.deepEqual(status.slice(1), [false, true, false]);
     assert.deepEqual(await cachedFiles(page), []);
+  });
+
+test('dense Diff highlights 10,000 alternating changes without rebuilding or scrolling the text',
+  { skip: versions.length < 6 }, async t => {
+    const page = await open(t, '#v=' + versions.join(','));
+    await setSource(page, 'for i in 1..4000:\n  if i mod 2 == 0: echo NimVersion\n  else: echo "same"');
+    await run(page);
+    await page.evaluate(() => {
+      window.nodes = [...document.querySelectorAll('.result')].map(el => el.lastChild.firstChild);
+      document.querySelectorAll('.output')[1].scrollTop = 5000;
+    });
+    await page.click('#diff');
+    await page.waitForFunction(() => CSS.highlights.get('diff').size === 10000);
+    assert.equal(await page.locator('.result mark').count(), 0);
+    assert.deepEqual(await page.locator('.result').allTextContents(), versions.map(v => `same\n${v}\n`.repeat(2000)));
+    assert.ok(await page.evaluate(ids => [...CSS.highlights.get('diff')].every(range => {
+      const i = nodes.indexOf(range.startContainer);
+      return i > 0 && range.startContainer.data.slice(range.startOffset, range.endOffset) === ids[i];
+    }), versions));
+    assert.equal(await page.locator('.output').nth(1).evaluate(el => el.scrollTop), 5000);
+    await page.locator('.close').last().click();
+    await page.waitForFunction(() => CSS.highlights.get('diff').size === 8000);
+    await page.click('#diff');
+    await page.waitForFunction(() => !CSS.highlights.get('diff').size);
+    assert.ok(await page.evaluate(() => nodes.slice(0, 5).every(node => node.isConnected)));
+    assert.equal(await page.locator('.output').nth(1).evaluate(el => el.scrollTop), 5000);
+  });
+
+test('dense Diff and the mark fallback label empty and missing lines without changing Copy',
+  { skip: versions.length < 2 }, async t => {
+    const page = await open(t, '#v=' + versions.slice(0, 2).join(','));
+    for (const fallback of [false, true]) {
+      if (fallback) {
+        await page.addInitScript(() => { window.Highlight = undefined; });
+        await page.reload();
+        await page.waitForSelector('#run:enabled');
+      }
+      await page.evaluate(() => { navigator.clipboard.writeText = async value => { window.copied = value; }; });
+      await setSource(page, `for i in 1..100:
+  echo "😆"
+  when NimVersion == "${versions[0]}": echo "line"
+  else: echo ""
+when NimVersion == "${versions[0]}": echo "extra"`);
+      await run(page);
+      await page.click('#diff');
+      const output = page.locator('.result').last();
+      await output.filter({ hasText: 'Missing line' }).waitFor();
+      assert.equal(await output.textContent(), '😆\nEmpty line\n'.repeat(100) + 'Missing line');
+      const marked = await page.evaluate(() => window.Highlight ? [...CSS.highlights.get('diff')]
+        .map(r => r.startContainer.data.slice(r.startOffset, r.endOffset)) :
+        [...document.querySelectorAll('mark')].map(el => el.textContent));
+      assert.deepEqual(marked, [...Array(99).fill('Empty line'), 'Empty line\nMissing line']);
+      await page.locator('.copy').last().click();
+      assert.equal(await page.evaluate(() => window.copied), '😆\n\n'.repeat(100));
+    }
   });
 
 test('low memory: cancelling queued individual runs and stopping all releases the single slot',
