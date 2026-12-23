@@ -214,7 +214,7 @@ class Compiler {
     this.installation = this;
     this.id = id;
     this.engine = engine;
-    this.formats = [...formats, 'wat'];
+    this.formats = [...formats, 'wasm', 'wat'];
     this.revision = revision;
     this.name = revision ? (engine === 'Nim' ? 'Nim devel' : 'Nimony HEAD') : `${engine} ${version}`;
     this.label = revision ? `${this.name} · ${version} · ${revision.slice(0, 7)}` : this.name;
@@ -249,7 +249,7 @@ class Compiler {
   }
 
   filesFor(format) {
-    return !format || format === 'run' || format === 'wat' ? this.files : this.files.filter(file => !file.folder);
+    return !format || ['run', 'wasm', 'wat'].includes(format) ? this.files : this.files.filter(file => !file.folder);
   }
 
   get memory() { return this.files.some(f => f.memory); }
