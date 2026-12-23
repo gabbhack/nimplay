@@ -19,7 +19,7 @@ async function exportZip({ source, modules, ...settings }) {
   const manifest = [
     'version = "0.1.0"', 'author = "NimPlay user"', 'description = "NimPlay project"',
     'license = "Unspecified"', 'bin = @["main"]', '',
-    ...settings.packages.map(name => `requires "${name}"`), '',
+    ...settings.packages.map(spec => `requires "${spec.replace('@', '#')}"`), '',
   ].join('\n');
   const entries = [['main.nim', source], ...modules, [config, JSON.stringify(settings, null, 2)],
     ['nimplay.nimble', manifest]];
