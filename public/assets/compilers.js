@@ -257,6 +257,15 @@ class Compiler {
   }
 
   async install(signal) {
+    // Another tab may have installed the SDK or the entire compiler since
+    // this page opened. Check before starting any network requests.
+    if (this.store.cache) {
+      this.stage = 'Checking cache';
+      this.update();
+      await this.store.lock(() => this.store.reconcile(), signal);
+      signal.throwIfAborted();
+      if (this.installed) return;
+    }
     this.stage = 'Downloading';
     const cancelled = new Promise((_, reject) => { signal.onabort = () => reject(signal.reason); });
     try {

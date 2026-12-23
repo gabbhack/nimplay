@@ -566,6 +566,28 @@ test('an old catalog cannot prune a new deployment after WASI changes', { skip: 
   assert.equal(await current.textContent('.output'), nim.version + '\n');
 });
 
+test('already-open tabs reuse the SDK and complete installations without refetching',
+  { skip: versions.length < 2 }, async t => {
+    const [a, b] = versions;
+    const first = await open(t, '#v=' + a);
+    const second = await first.context().newPage();
+    await second.goto(url + '#v=' + b);
+    await second.waitForSelector('#run:enabled');
+    await installFirst(first);
+    const shared = [];
+    await second.route('**/compilers/wasi/**', route => {
+      shared.push(route.request().url());
+      return route.continue();
+    });
+    await installFirst(second);
+    assert.deepEqual(shared, []);
+    await first.route('**/compilers/**', route => route.abort());
+    await first.selectOption('article select', b);
+    await setSource(first, 'echo NimVersion');
+    await run(first);
+    assert.equal(await first.textContent('.output'), b + '\n');
+  });
+
 test('removing a Nim version preserves the shared SDK installed by another tab',
   { skip: versions.length < 2 }, async t => {
     const [a, b] = versions;
