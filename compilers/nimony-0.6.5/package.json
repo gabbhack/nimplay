@@ -7,7 +7,8 @@
     "cpp",
     "llvm",
     "nif",
-    "js"
+    "js",
+    "check"
   ],
   "files": {
     "stdlib.gz": {
@@ -19,40 +20,40 @@
       "sha256": "0adfd07ab7f9cf9a95bf3111d373934146ebf797257b5b1afe0af2af9905651b"
     },
     "webparse.wasm": {
-      "size": 623594,
-      "sha256": "a521b5b048ff7397bf067bb720af682e42c7097b206eb41bc35ac09f66549f85"
+      "size": 623598,
+      "sha256": "3e50c3512fbf87a090e270d71b213f18260476a448af9c738238bcc548389caf"
     },
     "nimsem.js": {
       "size": 72047,
       "sha256": "5e6e75c3ac981916fb7e0fdd69c74fb798bbffa4fd4bfbf2548501dea328bf35"
     },
     "nimsem.wasm": {
-      "size": 2866682,
-      "sha256": "b5a27e989580667b86cd0b48a3d98fa2acdf54267d01a436fe70590c7e2c775b"
+      "size": 2866686,
+      "sha256": "349b781f7c0f0f235282d805c417a3fa11dde8e4fd2aa0fbc6ef7b137016b18b"
     },
     "shoggoth.js": {
       "size": 71427,
       "sha256": "4c508f2e1b6155339f2b904af1f9f734aac846bbd753cf50f479c1cb6db411a3"
     },
     "shoggoth.wasm": {
-      "size": 2201485,
-      "sha256": "769a4b4d3b62063d306e92608ec45825886a3352cfac4f58e179356701871f0b"
+      "size": 2201488,
+      "sha256": "02a4aecd53d8d0bca900585f36120b302e13b502813b959a2fac83d7a1af1533"
     },
     "jorogumo.js": {
       "size": 64784,
       "sha256": "97b756be91c1325da75120ee3f1059de9d91ec53e1161363ba636b5cd33380a4"
     },
     "jorogumo.wasm": {
-      "size": 602305,
-      "sha256": "3af080dc3ed325245878d1aa8db3947c0cdbe6a8016d03daf91664d7742b7a3c"
+      "size": 602308,
+      "sha256": "9927672686f02d1481f8272cd21433b3b830b2f7b53f882f9faf554f79341967"
     },
     "lengc.js": {
       "size": 64329,
       "sha256": "43ef7e697bc953a7f7330ccaccf78bac711cf09113f0c339071b1e0506c1d67c"
     },
     "lengc.wasm": {
-      "size": 701278,
-      "sha256": "cd95d3dfb0783ea71dddf9b5007b9a01ced3863f5d639de3e08537f8c881f3ac"
+      "size": 701281,
+      "sha256": "60d95d0a17f6896a35958ab31d76918ce62e07cf7c1ccdf883cdd8a554aa07b9"
     }
   }
 }

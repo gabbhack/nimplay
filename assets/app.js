@@ -1,9 +1,18 @@
-import { catalog, mb, sizeOf, cacheChanges, refreshCache } from './compilers.js?v=6';
-import { examples } from './examples.js?v=6';
+import { catalog, mb, sizeOf, downloadSize, cacheChanges, refreshCache } from './compilers.js?v=7';
+import { examples, initExamples, clearLesson } from './examples.js?v=7';
 import { normalizeFlags } from './flags.js';
+import { initInput, renderRuntime } from './runtime.js';
+import { formatDocument } from './format.js';
 import { highlight } from './highlight.js';
-import { initPackages, selectPackages, packageNames, packageSnapshot } from './package-manager.js?v=7';
-import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js?v=7';
+import { initDiff, clearHighlights, renderDiff } from './diff.js';
+import { initRegression } from './regression.js';
+import { initNavigation } from './navigation.js';
+import { initCommands, embedded } from './commands.js';
+import { initOffline } from './offline.js';
+import { initProjects } from './projects.js';
+import { readLink, validateState, shareURL } from './share.js';
+import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js?v=8';
+import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js?v=9';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];
@@ -11,9 +20,12 @@ const downloads = new Map();
 const run = $('#run');
 const dialog = $('#compilers');
 const diff = $('#diff');
-const formatNames = { run: 'Run', c: 'C', cpp: 'C++', llvm: 'LLVM IR', nif: 'NIF', js: 'JS' };
+const formatNames = { run: 'Run', c: 'C', cpp: 'C++', llvm: 'LLVM IR', nif: 'NIF', js: 'JS',
+  wasm: 'WASM', wat: 'WAT', check: 'Check', macro: 'Expand Macro', arc: 'Expand ARC', ast: 'AST', typed: 'Typed AST' };
 const limit = 6;
-let compilers = [], revision = 0, batch, frame;
+const input = initInput(() => { clearProblem(); revised(); });
+let cleanInputs = '[]';
+let compilers = [], revision = 0, batch, frame, projects, applying, closeRegression;
 
 function view(name) {
   document.body.dataset.view = name;
@@ -42,17 +54,31 @@ divider.onkeydown = e => {
 
 const flagDialog = $('#flag-settings');
 const flagInput = $('#compiler-flags');
-let flags = '', cleanFlags = '';
+let flags = '', cleanFlags = '', editing, paneEdits = false;
+function effective(pane, global = flags) {
+  return [pane.inherit && global, pane.flags].filter(Boolean).join(' ');
+}
+function layout() {
+  return panes.map(({ compiler, format, flags, inherit, target }) => ({
+    id: compiler.id, format, flags, inherit, target, revision: compiler.revision,
+  }));
+}
 function setFlags(text) {
   flags = text;
   $('#flags').classList.toggle('active', !!flags);
   $('#flags').title = flags || 'Compiler flags';
 }
-$('#flags').onclick = () => {
-  flagInput.value = flags;
+function editFlags(pane) {
+  editing = pane;
+  $('#flag-title').textContent = pane ? pane.compiler.name + ' · Pane flags' : 'Compiler flags';
+  $('label[for=compiler-flags]').textContent = pane ? 'Options for this pane' : 'Apply to all inheriting panes';
+  $('#inherit-label').hidden = !pane;
+  $('#inherit').checked = pane?.inherit ?? true;
+  flagInput.value = pane ? pane.flags : flags;
   $('#flag-error').textContent = '';
   flagDialog.showModal();
-};
+}
+$('#flags').onclick = () => editFlags();
 $('#cancel-flags').onclick = () => flagDialog.close();
 flagInput.oninput = () => { $('#flag-error').textContent = ''; };
 for (const preset of document.querySelectorAll('#presets button')) {
@@ -65,20 +91,46 @@ for (const preset of document.querySelectorAll('#presets button')) {
 flagDialog.querySelector('form').onsubmit = event => {
   event.preventDefault();
   let text;
-  try { text = normalizeFlags(flagInput.value); } catch (error) {
+  const inherit = $('#inherit').checked;
+  try {
+    text = normalizeFlags(flagInput.value);
+    if (editing) normalizeFlags(effective({ flags: text, inherit }));
+    else {
+      for (const pane of savedLayout || panes) normalizeFlags(effective(pane, text));
+    }
+  } catch (error) {
     $('#flag-error').textContent = error.message;
     flagInput.focus();
     return;
   }
-  if (text !== flags) {
+  if (editing) {
+    if (editing.flags !== text || editing.inherit !== inherit) {
+      paneEdits = true;
+      projects?.changed();
+      editing.flags = text;
+      editing.inherit = inherit;
+      savedLayout = null;
+      clearProblem();
+      update();
+    }
+  } else if (text !== flags) {
     setFlags(text);
+    projects?.changed();
     clearProblem();
-    revised();
+    update();
   }
   flagDialog.close();
 };
 
-$('#share').onclick = () => share(panes.map(p => p.compiler.id), panes.map(p => p.format), flags, packageNames());
+function getState() {
+  return { ...project.snapshot(), selected: panes.length ? layout() : selected, flags,
+    packages: packageNames(), locks: packageLocks(), inputs: input.snapshot() };
+}
+
+$('#share').onclick = async () => {
+  try { await copy(await shareURL(getState()), 'Link copied'); }
+  catch (error) { notice(error.message); }
+};
 function refreshDownloads() {
   // Keep the last known inventory if storage becomes unavailable.
   refreshCache(compilers).then(update).catch(() => {});
@@ -92,12 +144,17 @@ $('#dismiss').onclick = () => dialog.close();
 
 function installRow(compiler) {
   const row = $('#download-row').content.firstElementChild.cloneNode(true);
-  row.querySelector('strong').textContent = compiler.name;
+  row.querySelector('strong').textContent = compiler.label;
+  if (compiler.revision) row.title = compiler.revision;
   row.querySelector('button').onclick = () => {
-    if (compiler.stage === 'Queued') return; // Also guard the frame before update() paints.
+    const active = panes.find(p => p.compiler.installation === compiler && p.compiler.stage);
+    if (active) return;
     if (compiler.stage) compiler.request.abort();
     else if (compiler.installed) compiler.remove();
-    else compiler.start();
+    else {
+      for (const { compiler: c } of panes) if (c.installation === compiler) c.error = '';
+      compiler.start();
+    }
   };
   const remove = document.createElement('button');
   remove.onclick = () => { if (!compiler.stage) compiler.remove(); };
@@ -112,15 +169,23 @@ function progress(el, compiler) {
 }
 
 function nextCompiler() {
-  const available = compilers.filter(c => !panes.some(p => p.compiler === c));
-  const branch = c => c.id.slice(0, c.id.lastIndexOf('.'));
-  return available.find(c => c.engine === 'Nimony') || available.find(c => c.complete) ||
-    available.find(c => panes.every(p => branch(p.compiler) !== branch(c))) || available[0];
+  const format = panes[0]?.format;
+  const unused = compilers.filter(c => !panes.some(p => p.compiler.installation === c));
+  const matching = unused.filter(c => c.formats.includes(format));
+  const available = matching.length ? matching : unused;
+  const branch = c => c.revision ? c.id : c.id.slice(0, c.id.lastIndexOf('.'));
+  return available.find(c => c.engine === 'Nimony' && !c.revision) || available.find(c => c.complete) ||
+    available.find(c => panes.every(p => branch(p.compiler) !== branch(c))) || available[0] || compilers[0];
+}
+
+function current(pane, result) {
+  return result && result.revision === revision && result.flags === effective(pane);
 }
 
 function comparable(first, result) {
-  return result && result.revision === first.revision && result.format === first.format &&
-    (first.format === 'run' || (!first.code && !result.code && first.escaped === result.escaped));
+  return result && !first.truncated && !result.truncated && result.revision === first.revision &&
+    result.format === first.format && first.escaped === result.escaped &&
+    (first.format === 'run' || (!first.code && !result.code));
 }
 
 function update() {
@@ -129,10 +194,10 @@ function update() {
   frame = requestAnimationFrame(() => {
     frame = null;
     const running = batch || panes.some(p => p.compiler.stage);
-    const missing = sizeOf(panes.map(p => p.compiler), true);
+    const missing = downloadSize(panes);
     const generating = panes.filter(p => p.format !== 'run').length;
     const mixed = generating > 0 && generating < panes.length;
-    const action = mixed ? 'Run & generate' : generating ? 'Generate' : 'Run';
+    const action = panes.every(p => p.format === 'check') ? 'Check' : mixed ? 'Run & generate' : generating ? 'Generate' : 'Run';
     run.disabled = !panes.length;
     $('#examples').disabled = !!running;
     run.title = `${running ? 'Stop' : action} (Ctrl / Cmd + Enter)`;
@@ -151,18 +216,28 @@ function update() {
       const state = el.querySelector('.state');
       const error = el.querySelector('.load-error');
       if (error.textContent !== c.error) error.textContent = c.error;
-      const stale = result && revision !== result.revision;
+      const stale = result && !current(pane, result);
+      if (result) for (const link of el.querySelectorAll('button.issue')) link.disabled = stale;
+      const missing = downloadSize([pane]);
+      const local = el.querySelector('.pane-flags');
+      local.disabled = !!c.stage;
+      el.querySelector('.target').disabled = !!(c.stage || batch);
+      local.classList.toggle('active', !!pane.flags || !pane.inherit);
+      local.title = 'Pane flags · ' + (effective(pane) || 'Default');
+      local.textContent = pane.flags || (pane.inherit ? 'Flags' : 'Default');
+      local.setAttribute('aria-label', local.title);
+      el.querySelector('.duplicate').disabled = !!batch || panes.length >= limit;
       state.textContent = c.stage ? c.status : c.error ? 'Failed' :
-        !c.installed ? (c.cached ? c.status : `Not downloaded · ${mb(c.size)}`) : stale ? 'Outdated' :
-        result ? `Exit ${result.code}` : c.status;
+        missing ? (c.partial ? `Partial · ${mb(missing)} remaining` : `Not downloaded · ${mb(missing)}`) : stale ? 'Outdated' :
+        result ? `Exit ${result.code}` : c.complete ? c.status : 'Ready';
       state.classList.toggle('failed', !!(c.error || result?.code));
       state.title = c.status;
       progress(el.querySelector('progress'), c);
       el.querySelector('.single use').setAttribute('href', c.stage ? '#stop' : '#play');
       const single = el.querySelector('.single');
-      const verb = pane.format === 'run' ? 'Run' : `Generate ${formatNames[pane.format]}`;
-      single.title = c.stage ? 'Stop' : c.complete ? verb :
-        `Download & ${verb[0].toLowerCase() + verb.slice(1)} · ${mb(c.missing)}`;
+      const verb = pane.format === 'check' ? 'Check' : pane.format === 'run' ? 'Run' : `Generate ${formatNames[pane.format]}`;
+      single.title = c.stage ? 'Stop' : !missing ? verb :
+        `Download & ${verb[0].toLowerCase() + verb.slice(1)} · ${mb(missing)}`;
       single.setAttribute('aria-label', `${single.title} (${c.name})`);
       single.disabled = !!(batch && !c.stage);
       el.querySelector('.copy').disabled = !result || result.escaped || (result.format !== 'run' && !!result.code);
@@ -173,19 +248,22 @@ function update() {
     }
     const total = sizeOf(compilers);
     for (const [c, { row, remove }] of downloads) {
-      const resumable = c.cached && !c.installed;
+      const jobs = panes.filter(p => p.compiler.installation === c).map(p => p.compiler);
+      const active = jobs.find(job => job.stage);
+      const problem = jobs.find(job => job.error)?.error;
+      const resumable = !active && c.partial && !c.installed;
       const removeLabel = c.removalError ? 'Retry removal' : 'Remove';
       if (!c.stage && resumable) {
         remove.textContent = removeLabel;
         if (!remove.parentNode) row.append(remove);
       } else remove.remove();
-      row.querySelector('span').textContent = c.removalError || c.error ||
+      row.querySelector('span').textContent = active?.status || c.removalError || c.error || problem ||
         (c.stage || resumable ? c.status : `${c.status} · ${mb(c.size)}`);
       const button = row.querySelector('button');
-      button.disabled = c.stage === 'Queued';
-      button.textContent = button.disabled ? 'Queued' : c.stage ? 'Cancel' :
-        c.installed ? removeLabel : c.error ? 'Retry' : c.complete ? 'Verify' : 'Download';
-      progress(row.querySelector('progress'), c);
+      button.disabled = !!active;
+      button.textContent = active ? (active.stage === 'Queued' ? 'Queued' : 'In use') : c.stage ? 'Cancel' :
+        c.installed ? removeLabel : c.error || problem ? 'Retry' : c.complete ? 'Verify' : 'Download';
+      progress(row.querySelector('progress'), active || c);
     }
     $('#compilers footer').textContent = `${mb(total)} cached · Sizes before HTTP compression`;
   });
@@ -194,56 +272,103 @@ function update() {
 function refreshChoices() {
   // Keep the active versions together at the top of a long download list.
   const inventory = $('#inventory');
-  const active = panes.map(pane => pane.compiler);
-  for (const item of new Set([...active, ...compilers])) inventory.append(downloads.get(item).row);
+  const active = panes.map(pane => pane.compiler.installation);
+  const choices = [...compilers].sort((a, b) => Number(!!b.revision) - Number(!!a.revision));
+  for (const item of new Set([...active, ...choices])) inventory.append(downloads.get(item).row);
   for (const { el, compiler } of panes) {
     const select = el.querySelector('.compiler');
     select.replaceChildren();
     let group;
-    for (const c of compilers) {
-      const label = c.name.slice(0, c.name.lastIndexOf('.'));
+    select.title = compiler.label;
+    for (const c of choices) {
+      const label = c.revision ? 'Development' : c.name.slice(0, c.name.lastIndexOf('.'));
       if (group?.label !== label) {
         group = document.createElement('optgroup');
         group.label = label;
         select.append(group);
       }
-      const option = new Option(c.name, c.id, false, c === compiler);
-      option.disabled = c !== compiler && panes.some(p => p.compiler === c);
+      const option = new Option(c.name, c.id, false, c === compiler.installation);
+      if (c.revision) option.title = c.label;
       group.append(option);
     }
   }
   update();
 }
 
-function addPane(compiler, format = 'run') {
+function addPane(compiler, format = 'run', { flags = '', inherit = true, target = '', revision: saved } = {}) {
   if (!compiler || panes.length >= limit) return;
   const el = $('#pane').content.firstElementChild.cloneNode(true);
-  const pane = { compiler, el, format };
+  const pane = { compiler: compiler.fork(), el, format, flags, inherit, target };
   panes.push(pane);
   $('#panes').append(el);
   const picker = el.querySelector('.format');
+  const name = el.querySelector('.target');
+  const build = el.querySelector('.build');
+  function showBuild(saved) {
+    const { revision, label } = pane.compiler;
+    build.hidden = !revision;
+    if (!revision) return;
+    build.textContent = label;
+    build.href = `https://github.com/nim-lang/${pane.compiler.engine}/commit/${revision}`;
+    build.title = revision;
+    if (saved && saved !== revision) build.append(` · Saved with ${saved.slice(0, 7)}`);
+  }
+  showBuild(saved);
+  function showTarget() {
+    const macro = pane.format === 'macro';
+    name.parentElement.hidden = !macro && pane.format !== 'arc';
+    name.previousElementSibling.textContent = macro ? 'Macro' : 'Procedure';
+    name.placeholder = macro ? 'e.g. twice' : 'e.g. demo';
+    name.value = pane.target;
+    name.setCustomValidity('');
+  }
+  name.oninput = () => {
+    projects?.changed();
+    savedLayout = null;
+    paneEdits = true;
+    pane.target = name.value.trim();
+    name.setCustomValidity('');
+    pane.result = null;
+    pane.compiler.error = '';
+    clearProblem();
+    update();
+  };
   function refreshFormats() {
     const choices = ['run', ...pane.compiler.formats];
     if (!choices.includes(pane.format)) pane.format = 'run';
+    showTarget();
     picker.replaceChildren(...choices.map(f => new Option(formatNames[f], f, false, f === pane.format)));
   }
   refreshFormats();
   picker.onchange = () => {
+    projects?.changed();
     savedLayout = null;
     pane.format = picker.value;
+    pane.compiler.error = '';
+    showTarget();
     pane.result = null;
     clearProblem();
     update();
   };
   el.querySelector('.compiler').onchange = e => {
+    projects?.changed();
     savedLayout = null;
-    pane.compiler = compilers.find(c => c.id === e.target.value);
+    pane.compiler = compilers.find(c => c.id === e.target.value).fork();
+    showBuild();
     refreshFormats();
     pane.result = null;
     clearProblem();
     refreshChoices();
   };
+  el.querySelector('.pane-flags').onclick = () => editFlags(pane);
+  el.querySelector('.duplicate').onclick = () => {
+    projects?.changed();
+    savedLayout = null;
+    addPane(pane.compiler, pane.format, pane);
+    $('#panes').lastChild.scrollIntoView({ block: 'nearest' });
+  };
   el.querySelector('.close').onclick = () => {
+    projects?.changed();
     savedLayout = null;
     pane.compiler.request?.abort();
     clearHighlights(pane);
@@ -267,11 +392,13 @@ function addPane(compiler, format = 'run') {
   refreshChoices();
 }
 $('#compare').onclick = () => {
+  projects?.changed();
   savedLayout = null;
-  addPane(nextCompiler(), panes[0].format);
+  addPane(nextCompiler(), panes[0].format, panes[0]);
   $('#panes').lastChild.scrollIntoView({ block: 'nearest' });
 };
 
+initDiff(panes, update);
 diff.onclick = () => {
   diff.setAttribute('aria-pressed', diff.getAttribute('aria-pressed') !== 'true');
   update();
@@ -281,84 +408,6 @@ function formatIssue(issue) {
   const file = issue.file.startsWith('/packages/') ? issue.file.slice(1) :
     issue.file.startsWith('/tmp/') ? issue.file.slice(5) : issue.file.split('/').pop();
   return `${file}:${issue.line}:${issue.column} ${issue.level}: ${issue.message}`;
-}
-
-// Custom highlights paint text ranges without creating an inline box per
-// change. Keep marks for short diffs and browsers without this API.
-const highlights = CSS.highlights && window.StaticRange && window.Highlight?.prototype.add && new Highlight();
-if (highlights) CSS.highlights.set('diff', highlights);
-
-function clearHighlights(pane) {
-  pane.highlight?.disconnect();
-  pane.highlight = null;
-  if (!pane.ranges) return;
-  for (const range of pane.ranges) highlights.delete(range);
-  pane.ranges = null;
-}
-
-// Reuse the laid-out text when switching highlights on or off. Only the
-// missing/empty line labels (or a change of result) require new text.
-function plainText(output, text) {
-  if (output.childNodes.length !== 1 || output.firstChild.data !== text) output.textContent = text;
-  return output.firstChild;
-}
-
-function renderDiff(pane, reference) {
-  const output = pane.stdout, text = pane.result.output;
-  if (reference === null || reference === text) return plainText(output, text);
-  // Bound DOM work by line count, not string length. Keep line endings so a
-  // final newline isn't counted as an extra blank line.
-  const maxLines = 4096;
-  const split = value => value ? value.split(/(?<=\n)/, maxLines + 1) : [];
-  const base = split(reference), lines = split(text);
-  const count = Math.max(base.length, lines.length);
-  if (count > maxLines) {
-    const note = document.createElement('div');
-    note.className = 'diff-note';
-    note.textContent = `Diff unavailable: more than ${maxLines} lines.`;
-    output.replaceChildren(note, text);
-    return;
-  }
-  // Keep contiguous changes in one range, excluding the final newline.
-  let display = '', change;
-  const changes = [];
-  for (let i = 0; i < count; i++) {
-    const line = lines[i];
-    if (line === base[i]) {
-      change = null;
-      display += line;
-      continue;
-    }
-    if (!change) {
-      change = { start: display.length };
-      changes.push(change);
-    }
-    display += line === undefined ? 'Missing line' : line === '\n' ? 'Empty line' : line.replace(/\n$/, '');
-    change.end = display.length;
-    if (i + 1 < count || line?.endsWith('\n')) display += '\n';
-  }
-  // Syntax highlighting replaces text nodes as code scrolls. Keep marks for
-  // generated code so StaticRanges never point at detached text nodes.
-  if (highlights && changes.length > 64 && pane.result.format === 'run') {
-    const node = plainText(output, display);
-    pane.ranges = changes.map(({ start, end }) => {
-      const range = new StaticRange({ startContainer: node, startOffset: start, endContainer: node, endOffset: end });
-      highlights.add(range);
-      return range;
-    });
-    return;
-  }
-  const fragment = document.createDocumentFragment();
-  let offset = 0;
-  for (const { start, end } of changes) {
-    if (offset < start) fragment.append(display.slice(offset, start));
-    const mark = document.createElement('mark');
-    mark.textContent = display.slice(start, end);
-    fragment.append(mark);
-    offset = end;
-  }
-  if (offset < display.length) fragment.append(display.slice(offset));
-  output.replaceChildren(fragment);
 }
 
 function nifDownload(result) {
@@ -379,7 +428,7 @@ function nifDownload(result) {
 }
 
 function renderOutput(pane, first) {
-  const { el, compiler, result } = pane;
+  const { el, result } = pane;
   const reference = first && first !== result && comparable(first, result) ? first.output : null;
   // Runs publish immutable results. Progress, editor changes and other panes'
   // completions should not rebuild this output or disturb its scroll position.
@@ -388,13 +437,14 @@ function renderOutput(pane, first) {
   pane.reference = reference;
   if (pane.drawn !== result) {
     pane.drawn = result;
+    renderRuntime(el, result);
     const output = el.querySelector('.result');
     if (!result) {
       pane.stdout = null;
       return output.replaceChildren();
     }
     pane.stdout = document.createElement(result.format === 'run' || result.code ? 'div' : 'code');
-    output.replaceChildren(renderMessages(compiler, result), pane.stdout);
+    output.replaceChildren(renderMessages(pane, result), pane.stdout);
   }
   if (!result) return;
   renderDiff(pane, reference);
@@ -403,17 +453,17 @@ function renderOutput(pane, first) {
   }
 }
 
-function renderMessages(compiler, result) {
+function renderMessages(pane, result) {
   const content = document.createDocumentFragment();
   function sourceLink(issue, text) {
-    const active = issue.location && result.revision === revision;
+    const active = issue.location && current(pane, result);
     const link = document.createElement(active ? 'button' : 'div');
     link.className = 'issue';
     link.textContent = text;
     if (active) link.onclick = () => {
-      if (result.revision !== revision) return;
+      if (!current(pane, result)) return;
       view('editor');
-      showProblem(compiler.name, issue, true);
+      showProblem(pane.compiler.name, issue, true);
     };
     return link;
   }
@@ -429,14 +479,12 @@ function renderMessages(compiler, result) {
     content.append(log);
   }
   if (result.nif) content.append(nifDownload(result));
+  else if (result.escaped) content.append('Non-UTF-8 stdout. Showing escaped bytes.');
   return content;
 }
 
 function revised() {
-  for (const pane of panes) {
-    if (pane.result?.revision !== revision) continue;
-    for (const link of pane.el.querySelectorAll('button.issue')) link.disabled = true;
-  }
+  if (!applying) projects?.changed();
   revision++;
   update();
 }
@@ -445,22 +493,35 @@ editor.on('filesChanged', revised);
 
 // Snapshot once before entering the run queue, not when each slot opens.
 function snapshot() {
-  return { ...project.snapshot(), flags, packages: packageSnapshot() };
+  return { ...project.snapshot(), flags, packages: packageSnapshot(), cases: input.snapshot() };
 }
 
-async function execute(pane, { source, flags, modules, packages }, rev) {
+function regressionFlags() {
+  const pane = panes.find(p => p.compiler.engine === 'Nim');
+  return pane ? effective(pane) : flags;
+}
+
+async function execute(pane, { source, flags, modules, packages, cases }, rev) {
   pane.result = null;
   clearProblem();
   const { compiler, format } = pane;
-  const result = await compiler.start(source, format, flags, { modules, packages });
+  if ((format === 'macro' || format === 'arc') && !/^[a-z]\w{0,127}$/i.test(pane.target)) {
+    const field = pane.el.querySelector('.target');
+    field.setCustomValidity('Enter a macro or procedure name.');
+    field.reportValidity();
+    update();
+    return;
+  }
+  const options = effective(pane, flags);
+  const result = await compiler.start(source, format, options, { modules, packages, cases, target: pane.target });
   if (result) {
-    if (rev === revision) {
+    if (rev === revision && options === effective(pane)) {
       for (const issue of result.diagnostics) issue.location = sourceLocation(issue, result.stderr);
       if (format === 'run' && compiler.engine === 'Nim' && result.code && !result.diagnostics.some(d => d.level === 'Error')) {
         result.runtime = runtimeLocation(result.stderr);
       }
     }
-    pane.result = { ...result, revision: rev };
+    pane.result = { ...result, revision: rev, flags: options };
     // A faster worker must not determine which compiler's fix is shown.
     if (!batch && rev === revision) highlightError([pane]);
   }
@@ -468,7 +529,9 @@ async function execute(pane, { source, flags, modules, packages }, rev) {
 }
 
 function highlightError(list) {
-  for (const { compiler, result } of list) {
+  for (const pane of list) {
+    const { compiler, result } = pane;
+    if (!current(pane, result)) continue;
     const error = result?.diagnostics.find(d => d.level === 'Error' && d.location) || result?.runtime;
     if (error) return showProblem(compiler.name, error);
   }
@@ -493,6 +556,10 @@ run.onclick = async () => {
   }
 };
 document.addEventListener('keydown', e => {
+  if (e.altKey && e.shiftKey && e.code === 'KeyF' && !$('dialog[open]') && !e.repeat) {
+    e.preventDefault();
+    formatDocument(editor, notice);
+  }
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('dialog[open]') && !e.repeat) {
     e.preventDefault();
     run.click();
@@ -504,8 +571,8 @@ function loadPanes(layout) {
   panes.forEach(clearHighlights);
   panes.length = 0;
   $('#panes').replaceChildren();
-  for (const { id, format } of layout) {
-    if (!panes.some(p => p.compiler.id === id)) addPane(compilers.find(c => c.id === id), format);
+  for (const item of layout) {
+    addPane(compilers.find(c => c.id === item.id), item.format, item);
   }
   if (!panes.length && packageNames().length) addPane(compilers.find(c => c.engine === 'Nim'));
   if (!panes.length) {
@@ -520,7 +587,7 @@ $('#examples').onchange = ({ target }) => {
   const option = target.selectedOptions[0];
   const engine = option.parentElement.dataset.engine;
   if (engine) {
-    savedLayout ??= panes.map(({ compiler, format }) => ({ id: compiler.id, engine: compiler.engine, format }));
+    savedLayout ??= layout().map((item, i) => ({ ...item, engine: panes[i].compiler.engine }));
     const formats = option.dataset.formats?.split(' ');
     const matching = savedLayout.filter(item => item.engine === engine).map(item =>
       !formats || formats.includes(item.format) ? item : { ...item, format: 'run' });
@@ -535,51 +602,100 @@ $('#examples').onchange = ({ target }) => {
   editor.focus();
 };
 
-function navigate() {
-  // A cancelled Back/Forward returns to the current entry. Do not reload it
-  // (or ask again) and, in particular, do not overwrite the destination URL.
-  if (location.href === currentUrl) return;
+function wouldDiscard(link) {
+  const cases = JSON.stringify(input.snapshot());
+  return project.wouldDiscard(link.files) ||
+    (cases !== cleanInputs && cases !== JSON.stringify(link.inputs)) ||
+    (flags !== cleanFlags && flags !== link.flags) ||
+    (paneEdits && JSON.stringify(layout()) !== JSON.stringify(link.selected));
+}
+
+function applyState(link) {
+  closeRegression?.();
+  applying = true;
+  stop();
+  flagDialog.close();
+  clearLesson();
+  paneEdits = false;
+  input.reset(link.inputs);
+  cleanInputs = JSON.stringify(link.inputs);
+  cleanFlags = link.flags;
+  setFlags(cleanFlags);
+  savedLayout = null;
+  project.reset(link.files);
+  if (selectPackages(link.packages ?? (embedded ? [] : null), link.locks)) notice('Open Packages to review unresolved dependencies.');
+  selected = link.selected;
+  if (compilers.length) loadPanes(selected);
+  applying = false;
+  view('editor');
+}
+
+function loadState(state, restore = false) {
+  const link = validateState(state);
+  if (restore && wouldDiscard(link)) return false;
+  if (!restore) {
+    if (wouldDiscard(link) && !confirm('Discard unsaved changes and open this project?')) return false;
+    projects?.flush();
+    currentUrl = location.href.split('#')[0];
+    history.replaceState({ nimplayPosition: position }, '', currentUrl);
+    projects?.openedLink();
+  }
+  applyState(link);
+  if (!restore) projects?.changed();
+  return true;
+}
+
+async function navigate() {
+  // A cancelled Back/Forward returns to the current entry.
+  const destination = location.href;
+  if (destination === currentUrl) return;
   const next = history.state?.nimplayPosition ?? (currentUrl ? position + 1 : 0);
-  const link = readLink();
-  const wouldDiscard = link && (
-    project.wouldDiscard(link.files) ||
-    (flags !== cleanFlags && flags !== link.flags)
-  );
-  if (!link || (wouldDiscard && !confirm('Discard unsaved changes and open the shared code?'))) {
-    if (currentUrl && position !== next) {
-      history.go(position - next);
-    } else {
-      // A malformed initial URL has no previous playground entry.
+  let link;
+  try { link = await readLink(location.hash, examples.squares); }
+  catch { notice('Invalid share link'); }
+  if (location.href !== destination) return;
+  if (!link || (wouldDiscard(link) && !confirm('Discard unsaved changes and open the shared code?'))) {
+    if (currentUrl && position !== next) history.go(position - next);
+    else {
       currentUrl ??= location.href.split('#')[0];
       history.replaceState({ ...history.state, nimplayPosition: position }, '', currentUrl);
     }
     return;
   }
-  currentUrl = location.href;
+  projects?.flush();
+  currentUrl = destination;
   position = next;
   history.replaceState({ ...history.state, nimplayPosition: position }, '');
-  stop();
-  flagDialog.close();
-  cleanFlags = link.flags;
-  setFlags(cleanFlags);
-  savedLayout = null;
-  project.reset(link.files);
-  if (selectPackages(link.packages)) notice('Open Packages to download the dependencies of this project.');
-  selected = link.selected;
-  if (compilers.length) loadPanes(selected);
-  view('editor');
+  projects?.openedLink();
+  applyState(link);
 }
+initOffline();
 await initPackages(() => { clearProblem(); revised(); });
 window.addEventListener('hashchange', navigate);
-navigate();
+await navigate();
+if (!embedded) projects = initProjects({ getState, loadState, notice });
 
 try {
   compilers = await catalog(update);
   for (const c of compilers) installRow(c);
+  initExamples(loadState, compilers);
   for (const group of document.querySelectorAll('#examples [data-engine]')) {
     group.disabled = !compilers.some(c => c.engine === group.dataset.engine);
   }
   loadPanes(selected);
+  const navigation = initNavigation({ editor, project, notice, compilers, view, current: () => panes[0].compiler });
+  initCommands({
+    navigation, view, copy, notice, format: () => formatDocument(editor, notice), share: () => shareURL(getState()),
+  });
+  closeRegression = initRegression({
+    compilers, copy, notice,
+    snapshot: () => ({ ...snapshot(), flags: regressionFlags() }),
+    issueLink: (ids, format) => shareURL({
+      ...getState(), flags: regressionFlags(), selected: ids.map(id => ({
+        id, format, revision: compilers.find(c => c.id === id).revision,
+      })),
+    }),
+  });
 } catch (error) {
   $('#panes').textContent = $('#inventory').textContent = error.message;
   view('results');

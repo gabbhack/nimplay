@@ -146,40 +146,56 @@ function manifest(text) {
   return { dir, requires };
 }
 
-async function repositoryFiles(repo, ref, signal) {
+async function cdnFiles(repo, signal) {
+  if (!crypto.subtle) throw Error('jsDelivr verification requires HTTPS or localhost.');
+  const cdn = await get(`https://data.jsdelivr.com/v1/packages/gh/${repo}@HEAD?structure=flat`, signal);
+  const { files } = await cdn.json();
+  return {
+    base: `https://cdn.jsdelivr.net/gh/${repo}@HEAD`,
+    entries: files.filter(f => /\.nim(?:ble)?$/.test(f.name))
+      .map(f => ({ path: f.name.slice(1), size: f.size, hash: f.hash })),
+  };
+}
+
+async function repositoryFiles(repo, signal, revision, ref) {
+  if (ref && revision?.startsWith('cdn-')) throw Error('A Git ref cannot use a jsDelivr pin.');
+  if (revision?.startsWith('cdn-')) return cdnFiles(repo, signal);
   let response;
   try {
-    response = await get(`https://api.github.com/repos/${repo}/git/trees/${ref || 'HEAD'}?recursive=1`, signal);
+    response = await get(`https://api.github.com/repos/${repo}/git/trees/${revision || ref || 'HEAD'}?recursive=1`, signal);
   } catch (error) {
-    // Anonymous GitHub API requests share a small quota per IP. The CDN's
-    // HEAD listing cannot satisfy an exact ref. Check every CDN file by hash.
-    if (ref || (error.status !== 403 && error.status !== 429)) throw error;
-    if (!crypto.subtle) throw Error('GitHub request limit reached. Try again later.');
-    const cdn = await get(`https://data.jsdelivr.com/v1/packages/gh/${repo}@HEAD?structure=flat`, signal);
-    const { files } = await cdn.json();
-    return {
-      base: `https://cdn.jsdelivr.net/gh/${repo}@HEAD`,
-      entries: files.map(f => ({ path: f.name.slice(1), size: f.size, hash: f.hash })),
-    };
+    // A Git ref or tree pin must never fall back to the current CDN listing.
+    if (revision || ref || (error.status !== 403 && error.status !== 429)) throw error;
+    return cdnFiles(repo, signal);
   }
   // Pin all raw requests, including the manifest, to the same Git tree.
   const { tree, sha, truncated } = await response.json();
   if (truncated || !Array.isArray(tree) || !/^[a-f0-9]{40}$/.test(sha)) throw Error('Incomplete Git tree.');
+  if (revision && sha !== revision) throw Error('GitHub returned a different revision.');
   return {
     base: `${raw}/${repo}/${sha}`, sha,
     entries: tree.filter(f => f.type === 'blob' && f.mode !== '120000'),
   };
 }
 
-async function sources({ repo, prefix, name }, ref, signal) {
+async function sources({ repo, prefix, name }, signal, revision, ref) {
   if (!repo) throw Error('Only GitHub git repositories are supported.');
-  const { entries, base, sha } = await repositoryFiles(repo, ref, signal);
+  const { entries, base, sha: tree } = await repositoryFiles(repo, signal, revision, ref);
   const paths = entries.filter(f => f.path.startsWith(prefix) && validPath(f.path));
+  let sha = tree;
+  if (!tree) {
+    // Keep manifest choice and the digest independent of the CDN's listing order.
+    paths.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+    const listing = JSON.stringify(paths.map(f => [f.path, f.hash]));
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(listing));
+    sha = 'cdn-' + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+    if (revision && sha !== revision) throw Error('jsDelivr listing changed since this package was pinned.');
+  }
   async function read(file) {
     const response = await get(`${base}/${file.path}`, signal);
     const data = await response.blob();
     if (data.size !== file.size) throw Error(`Incomplete download: ${file.path}`);
-    if (!sha) {
+    if (!tree) {
       const digest = await crypto.subtle.digest('SHA-256', await data.arrayBuffer());
       const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
       if (hash !== file.hash) throw Error(`Checksum mismatch: ${file.path}`);
@@ -219,19 +235,20 @@ export function matchesRef(pkg, ref) {
 }
 
 // Only return the new downloads, never a stale copy of the entire cache.
-export async function download(index, installed, roots, item, signal, progress) {
+export async function download(index, installed, item, signal, progress, roots, locks) {
   const additions = new Map();
   const pending = new Set([item]);
   for (const dep of pending) {
     const { name, repo } = dep;
-    const ref = roots.get(name);
-    if (installed.has(name)) {
-      if (matchesRef(installed.get(name), ref)) continue;
-      if (dep !== item) throw Error(`Replace ${name} with ${ref} first.`);
+    const ref = roots.get(name), revision = locks.get(name);
+    // Only the package whose button was clicked may replace a cached copy.
+    if (dep !== item && installed.has(name)) {
+      if (!revision && !matchesRef(installed.get(name), ref)) throw Error(`Replace ${name} with ${ref} first.`);
+      continue;
     }
     try {
       progress(`Reading ${name}…`);
-      const { sha, requires, files, root, read } = await sources(dep, ref, signal);
+      const { sha, requires, files, root, read } = await sources(dep, signal, revision, ref);
       const dependencies = [];
       for (const request of requires) {
         const target = index.get(key(request));
@@ -241,7 +258,8 @@ export async function download(index, installed, roots, item, signal, progress) 
       }
       const size = files.reduce((total, f) => total + f.size, 0);
       const downloaded = [];
-      additions.set(name, { name, repo, ref, sha, size, files, dependencies });
+      // A pinned tree resolves directly. Its accompanying tag was never verified.
+      additions.set(name, { name, repo, ref: revision ? undefined : ref, sha, size, files, dependencies });
       checkLimits(additions);
       const queue = files.values();
       let done = 0;
@@ -264,23 +282,19 @@ export async function download(index, installed, roots, item, signal, progress) 
 
 // Resolve ownership against the graph at commit time. A concurrent download
 // may have installed a different tree (and therefore different dependencies).
-export function install(installed, name, additions, roots, previous) {
+export function install(installed, name, additions, replace, roots, locks) {
   const next = new Map(installed);
-  // Only replace the version shown when the user clicked Replace.
-  const current = installed.get(name);
-  const replacing = previous && current && current.ref === previous.ref && current.sha === previous.sha;
-  if (replacing) next.delete(name);
   const needed = new Set([name]);
   for (const key of needed) {
-    const existing = next.get(key);
-    const pkg = existing || additions.get(key);
+    const existing = installed.get(key);
+    const pkg = replace && key === name ? additions.get(key) : existing || additions.get(key);
     if (!pkg) throw Error(`${key} was removed in another tab. Retry the download.`);
-    if (!matchesRef(pkg, roots.get(key))) throw Error(`Replace ${key} with ${roots.get(key)} first.`);
-    next.set(key, { ...pkg, direct: key === name || !!existing?.direct });
+    if (!locks.has(key) && !matchesRef(pkg, roots.get(key))) throw Error(`Replace ${key} with ${roots.get(key)} first.`);
+    next.set(key, { ...pkg, direct: (key === name && (!replace || roots.has(key))) || !!existing?.direct });
     for (const dep of pkg.dependencies) needed.add(dep);
   }
-  // Collect dependencies used only by the previous version.
-  return replacing ? remove(next, null, roots) : next;
+  // The new revision may no longer require some of the old dependencies.
+  return replace ? remove(next, null, roots) : next;
 }
 
 export function remove(installed, name, roots) {

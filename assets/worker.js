@@ -28,6 +28,7 @@ function stream() {
       length += bytes.byteLength;
     },
     text: () => decoder.decode(data.subarray(0, length)),
+    preview: () => preview(data.subarray(0, length)),
   };
 }
 const stdout = stream(), stderr = stream();
@@ -55,13 +56,12 @@ async function unpack(data) {
   return new Response(zipped.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
-// NIF literals may contain arbitrary bytes, and .indexat counts bytes. Never
-// reconstruct the download from the preview, even for valid UTF-8.
-function readNif(bytes) {
-  const nif = new Blob([bytes], { type: 'application/octet-stream' });
+// NIF and stdout can contain arbitrary bytes. Replacement characters would
+// make different byte streams look identical to a comparison.
+function preview(bytes) {
   try {
     const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-    return { nif, output: strict.decode(bytes) };
+    return { output: strict.decode(bytes) };
   } catch (error) {
     if (!(error instanceof TypeError)) throw error;
   }
@@ -75,7 +75,7 @@ function readNif(bytes) {
   for (let i = 0; i < bytes.length; i += 8192) {
     output += Array.from(bytes.subarray(i, i + 8192), byte => escapes[byte]).join('');
   }
-  return { nif, output, escaped: true };
+  return { output, escaped: true };
 }
 
 // Generated files can include the entire JS runtime. Keep them separate
@@ -84,7 +84,9 @@ let generated;
 function emit(fs, path) {
   if (fs.stat(path).size > 2 * 1024 * 1024) throw Error('Generated code exceeds 2 MiB');
   const bytes = fs.readFile(path);
-  generated = path.endsWith('.nif') ? readNif(bytes) : { output: decoder.decode(bytes) };
+  generated = path.endsWith('.nif') ?
+    { ...preview(bytes), nif: new Blob([bytes], { type: 'application/octet-stream' }) } :
+    { output: decoder.decode(bytes) };
   return 0;
 }
 
@@ -125,6 +127,13 @@ async function compileNim(files, source, format, { defines, opt, checks, bounds 
   const args = [format, ...defines.map(d => 'define:' + d), 'opt:' + opt];
   if (checks !== undefined) args.push('checks:' + (checks ? 'on' : 'off'));
   if (bounds !== undefined) args.push('boundchecks:' + (bounds ? 'on' : 'off'));
+  const expand = format === 'macro' || format === 'arc';
+  if (expand) {
+    if (typeof project.target !== 'string' || !/^[a-z]\w{0,127}$/i.test(project.target)) {
+      throw Error('Enter a macro or procedure name.');
+    }
+    args.push('expand' + format + ':' + project.target);
+  }
   const code = nim.callMain(args);
   // Emscripten can convert a thrown write callback to EIO and keep going.
   if (bytesWritten > maxBytes) throw Error(limitMessage);
@@ -132,7 +141,14 @@ async function compileNim(files, source, format, { defines, opt, checks, bounds 
   // callMain can return 0 after a compile-time quit(0), with no output.
   const names = fs.readdir('/out');
   if (format !== 'run') {
-    if (format === 'js') {
+    if (expand || ['ast', 'typed', 'check'].includes(format)) {
+      if (names.includes('report')) {
+        if (expand && !fs.stat('/out/report').size) {
+          throw Error(`No expansion found for ${project.target}. Check the name and call it in your program.`);
+        }
+        return emit(fs, '/out/report');
+      }
+    } else if (format === 'js') {
       if (fs.readdir('/tmp').includes('main.js')) return emit(fs, '/tmp/main.js');
     } else {
       // Nim 2.4 writes <module>.<project>.nim2.nif; only main has equal hashes.
@@ -148,10 +164,76 @@ async function compileNim(files, source, format, { defines, opt, checks, bounds 
   return { sources, header: fs.readFile('/nim/lib/nimbase.h') };
 }
 
+// All three paths share linking and validation. Only Run starts the program.
+const linksWasm = format => ['run', 'wasm', 'wat'].includes(format);
+const runtime = {};
+let started;
+async function runWasm(bytes, format, execute) {
+  const module = await WebAssembly.compile(bytes);
+  runtime.compiled = true;
+  runtime.compileMs = performance.now() - started;
+  runtime.wasm = new Blob([bytes], { type: 'application/wasm' });
+  runtime.imports = WebAssembly.Module.imports(module);
+  runtime.exports = WebAssembly.Module.exports(module);
+  if (format === 'wasm') {
+    generated = { output: `Built main.wasm (${bytes.byteLength} bytes).\n` };
+    return 0;
+  }
+  if (format === 'wat') {
+    importScripts('../compilers/wabt/wabt.js');
+    const wabt = await self.WabtModule();
+    const binary = wabt.readWasm(bytes, { readDebugNames: true });
+    try {
+      binary.applyNames();
+      const output = binary.toText({ foldExprs: false, inlineExport: false });
+      if (encoder.encode(output).length > 2 * 1024 * 1024) throw Error('Generated code exceeds 2 MiB');
+      generated = { output };
+      return 0;
+    } finally {
+      binary.destroy();
+    }
+  }
+  postMessage({ stage: 'Running' });
+  const start = performance.now();
+  try { return await execute(module); }
+  catch (error) {
+    runtime.trap = error.message || String(error);
+    throw error;
+  } finally { runtime.runMs = performance.now() - start; }
+}
+
+async function runCases(module, cases = []) {
+  if (cases[0]?.expected === undefined) {
+    return self.nimWasi.run(module, stdout.write, stderr.write, encoder.encode(cases[0]?.input ?? ''));
+  }
+  runtime.cases = [];
+  let exit = 0;
+  for (const { input, expected } of cases) {
+    const out = stream();
+    let code = 1, trap;
+    try {
+      code = await self.nimWasi.run(module, out.write, stderr.write, encoder.encode(input));
+    } catch (error) {
+      if (bytesWritten > maxBytes) throw error;
+      trap = error.message || String(error);
+      logLine(`Case ${runtime.cases.length + 1}: ${trap}`);
+    }
+    exit ||= code;
+    const { output: actual, escaped } = out.preview();
+    runtime.cases.push({ input, expected, actual, code, escaped, trap });
+  }
+  // Keep case boundaries and exit codes in Diff and Copy, even without newlines.
+  const lines = runtime.cases.map(({ actual, code, escaped, trap }, i) =>
+    `Case ${i + 1} · ${trap ? 'Trap' : 'Exit ' + code} · ${escaped ? 'Bytes ' : ''}${JSON.stringify(actual)}`);
+  generated = { output: lines.join('\n') };
+  return exit;
+}
+
 async function runNim(files, source, format, options, project) {
-  postMessage({ stage: format === 'run' ? 'Checking' : 'Compiling' });
-  const result = await compileNim(files, source, format, options, project);
-  if (format !== 'run') return result;
+  const link = linksWasm(format);
+  postMessage({ stage: link || format === 'check' ? 'Checking' : 'Compiling' });
+  const result = await compileNim(files, source, link ? 'run' : format, options, project);
+  if (!link) return result;
   const { sources, header } = result;
   postMessage({ stage: 'Compiling' });
   loadScript(files, 'wasi');
@@ -160,9 +242,8 @@ async function runNim(files, source, format, options, project) {
   sources.push(new Uint8Array(files['wasi_main.c']));
   const clang = await WebAssembly.compile(await unpack(files['clang.wasm.gz']));
   const lld = await WebAssembly.compile(await unpack(files['lld.wasm.gz']));
-  const program = await self.nimWasi.build(clang, lld, sysroot, sources, stderr.write, options.opt);
-  postMessage({ stage: 'Running' });
-  return self.nimWasi.run(program, stdout.write, stderr.write);
+  const bytes = await self.nimWasi.build(clang, lld, sysroot, sources, stderr.write, options.opt);
+  return runWasm(bytes, format, module => runCases(module, project.cases));
 }
 
 function library(bytes) {
@@ -190,7 +271,7 @@ function compilerMessage(text) {
   }
 }
 
-async function runNimony(files, source, format, { defines, opt, checks, bounds }) {
+async function runNimony(files, source, format, { defines, opt, checks, bounds }, project) {
   const raw = await unpack(files['stdlib.gz']);
   const std = library(new Uint8Array(raw));
   const modules = new Map();
@@ -244,6 +325,10 @@ async function runNimony(files, source, format, { defines, opt, checks, bounds }
     id + '.p.nif'];
   if (format === 'nif') return stage('nimsem', check, id + '.s.nif', checked);
   await stage('nimsem', check, [id + '.s.nif', id + '.s.idx.nif'], checked);
+  if (format === 'check') {
+    generated = { output: 'Check passed.\n' };
+    return 0;
+  }
 
   postMessage({ stage: 'Compiling' });
   const target = ['--bits:32', '--cpu:le', '--outdir:out'];
@@ -265,17 +350,20 @@ async function runNimony(files, source, format, { defines, opt, checks, bounds }
   if (format === 'js') {
     return stage('jorogumo', ['j', ...platform, '--browser', '-o:main.js', input], 'main.js');
   }
-  if (format !== 'run') {
+  if (!linksWasm(format)) {
     const file = 'out/' + id + '.' + (format === 'llvm' ? 'll' : format);
     return stage('lengc', [format, ...platform, '--bits:32', '--compileOnly', '--isMain',
       '--nimcache:out', input], file);
   }
   await stage('jorogumo', ['w', ...platform, '-o:main.wasm', input], ['main.wasm']);
+  if (format === 'run' && project.cases?.length) runtime.inputIgnored = true;
+  return runWasm(artifacts['main.wasm'], format, runStandalone);
+}
 
-  postMessage({ stage: 'Running' });
+async function runStandalone(module) {
   const exit = new Error('exit');
   let code = 0;
-  const { instance } = await WebAssembly.instantiate(artifacts['main.wasm'], {
+  const instance = await WebAssembly.instantiate(module, {
     env: {
       nim_write(fd, buf, len) {
         if (fd !== 1 && fd !== 2) return -1;
@@ -302,6 +390,7 @@ self.onmessage = async ({ data: { job } }) => {
   }
   const { engine, files, source, format, options, project = {} } = job;
   let code = 1, failure = '';
+  started = performance.now();
   try {
     code = await (engine === 'Nimony' ? runNimony : runNim)(files, source, format, options, project);
   } catch (error) {
@@ -316,9 +405,9 @@ self.onmessage = async ({ data: { job } }) => {
   // Emscripten may translate a thrown print callback into errno 29 (EIO).
   // Never compare a truncated stream or a host error as program stdout.
   if (bytesWritten > maxBytes) {
-    postMessage({ format, code: 1, output: '', stderr: limitMessage + '\n', diagnostics: [] });
+    postMessage({ format, truncated: true, compiled: runtime.compiled, code: 1, output: '', stderr: limitMessage + '\n', diagnostics: [] });
   } else {
-    const result = generated ?? { output: stdout.text() };
-    postMessage({ format, code, ...result, stderr: stderr.text() + failure, diagnostics });
+    const result = generated ?? stdout.preview();
+    postMessage({ format, code, ...result, ...runtime, stderr: stderr.text() + failure, diagnostics });
   }
 };

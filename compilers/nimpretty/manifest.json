@@ -1,0 +1,13 @@
+{
+  "version": "2.4.4",
+  "files": {
+    "nimpretty.js": {
+      "size": 66609,
+      "sha256": "6113355b5324f623ceb003f2e53798020d40d60bf7790717f35dee9ddb41f129"
+    },
+    "nimpretty.wasm": {
+      "size": 603569,
+      "sha256": "094ee2021dc0d44433e84fb81afec9cdf3f9397b9631bb8eee8722bb225a1811"
+    }
+  }
+}

@@ -90,6 +90,10 @@ export function sizeOf(items, missing = false) {
   return size;
 }
 
+export function downloadSize(panes) {
+  return sizeOf(panes.map(({ compiler, format }) => ({ files: compiler.filesFor(format) })), true);
+}
+
 class Installations {
   constructor(entries, update) {
     this.files = new Map();
@@ -137,7 +141,7 @@ class Installations {
   // resumable one. If the inventory is unavailable, do not guess ownership.
   async remove(item) {
     const others = this.items.filter(c => c !== item);
-    const local = new Set(others.filter(c => c.memory).flatMap(c => c.files));
+    const local = new Set(others.filter(c => c.files.some(f => !f.folder && f.memory)).flatMap(c => c.files));
     for (const file of item.files) if (!local.has(file)) file.memory = null;
     if (!this.cache) return;
     try {
@@ -205,12 +209,15 @@ class Component {
 }
 
 class Compiler {
-  constructor({ id, engine, version, formats = [], files }, update, store) {
+  constructor({ id, engine, version, revision, formats = [], files }, update, store) {
     this.store = store;
+    this.installation = this;
     this.id = id;
     this.engine = engine;
-    this.formats = formats;
-    this.name = `${engine} ${version}`;
+    this.formats = [...formats, 'wasm', 'wat'];
+    this.revision = revision;
+    this.name = revision ? (engine === 'Nim' ? 'Nim devel' : 'Nimony HEAD') : `${engine} ${version}`;
+    this.label = revision ? `${this.name} · ${version} · ${revision.slice(0, 7)}` : this.name;
     this.files = Object.entries(files).map(([name, meta]) => {
       const url = new URL(`${meta.folder || id}/${name}?v=${meta.sha256}`, base).href;
       if (!store.files.has(url)) store.files.set(url, new Component(name, url, meta, update));
@@ -221,11 +228,36 @@ class Compiler {
     this.stage = this.error = this.removalError = '';
   }
 
-  get memory() { return this.files.every(f => f.memory); }
-  get complete() { return this.memory || this.files.every(f => f.cached); }
+  // The download manager owns the installation. A duplicate pane shares
+  // its components, but controls its own worker, queue slot and cancellation.
+  fork() {
+    return Object.assign(Object.create(this.installation), { stage: '', error: '', request: null });
+  }
+
+  // The library browser reads verified source archives without executing the compiler.
+  async readFile(name, signal) {
+    const file = this.files.find(f => f.name === name);
+    if (!file) throw Error(`Missing library component: ${name}`);
+    const job = this.fork();
+    try {
+      const [data] = await job.load(signal, [], [file]);
+      return data;
+    } finally {
+      file.release(job);
+      this.update();
+    }
+  }
+
+  filesFor(format) {
+    return !format || ['run', 'wasm', 'wat'].includes(format) ? this.files : this.files.filter(file => !file.folder);
+  }
+
+  get memory() { return this.files.some(f => f.memory); }
+  get complete() { return this.files.every(f => f.memory || f.cached); }
   get installed() { return this.complete && this.verified; }
   get hasFrontend() { return this.files.some(f => !f.folder && f.cached); }
-  get cached() { return this.hasFrontend || this.store.sdkRow === this ? sizeOf([this]) : 0; }
+  get cached() { return this.hasFrontend || this.store.sdkRow === this.installation ? sizeOf([this]) : 0; }
+  get partial() { return this.cached || this.files.some(f => !f.folder && f.memory); }
   get missing() { return sizeOf([this], true); }
   get size() { return this.complete ? this.files.reduce((sum, f) => sum + f.size, 0) : this.missing; }
   get bytes() { return this.downloading?.reduce((sum, f) => sum + f.bytes, 0); }
@@ -237,7 +269,9 @@ class Compiler {
     if (this.stage === 'Queued') return this.stage;
     if (this.stage) return this.stage + '…';
     if (this.installed) return this.memory ? 'This tab only' : 'Downloaded';
+    if (this.complete && this.memory) return 'This tab only · Not verified';
     if (this.complete) return `Cached · ${mb(this.cached)} · Not verified`;
+    if (!this.cached && this.partial) return `Partial · This tab only · ${mb(this.missing)} remaining`;
     return this.cached ? `Partial · ${mb(this.cached)} cached · ${mb(this.missing)} remaining` : 'Not downloaded';
   }
 
@@ -263,8 +297,11 @@ class Compiler {
 
   // Network requests run outside the lock. Refresh both before choosing files
   // to fetch and before writing: another tab may install or remove the SDK.
-  async load(signal, transfer) {
-    if (this.memory) return this.files.map(f => f.memory);
+  async load(signal, transfer, files) {
+    if (files.every(f => f.memory)) {
+      if (files.length === this.files.length) this.installation.verified = true;
+      return files.map(f => f.memory);
+    }
     const data = new Map(), repairs = new Set();
     for (;;) {
       this.stage = 'Loading';
@@ -276,10 +313,10 @@ class Compiler {
         // For a new frontend, defer reading the shared SDK until the frontend
         // is ready. A cancelled download should not allocate or copy the SDK.
         if (persistent && !this.hasFrontend && !data.size) {
-          const needed = this.files.filter(f => !f.cached && !f.memory);
+          const needed = files.filter(f => !f.cached && !f.memory);
           if (needed.length) return needed;
         }
-        await Promise.all(this.files.map(async file => {
+        await Promise.all(files.map(async file => {
           if (data.has(file)) return;
           if (file.memory) return data.set(file, file.memory);
           if (!persistent) return;
@@ -296,34 +333,31 @@ class Compiler {
             }
           } catch { /* An unreadable response needs the same repair as corrupt bytes. */ }
           if (file.cached) {
-            this.verified = false;
+            this.installation.verified = false;
             repairs.add(file);
           }
         }));
         signal.throwIfAborted();
-        const needed = this.files.filter(f => !data.has(f));
+        const needed = files.filter(f => !data.has(f));
         if (needed.length) return needed;
         if (!persistent || !await this.commit(data, repairs, signal)) {
-          for (const file of this.files) file.memory = data.get(file);
+          for (const file of files) file.memory = data.get(file);
         }
-        this.verified = true;
+        if (files.length === this.files.length) this.installation.verified = true;
       }, signal);
       signal.throwIfAborted();
-      if (!missing) return this.files.map(f => data.get(f));
+      if (!missing) return files.map(f => data.get(f));
       const downloaded = await this.download(missing, signal);
-      missing.forEach((file, i) => {
-        data.set(file, downloaded[i]);
-        // Unlike a private cache read, the live SDK download can be shared
-        // with another worker. Transferring its buffer would detach it.
-        if (!file.folder) transfer.push(downloaded[i]);
-      });
+      // A duplicate may be waiting on the same live frontend download.
+      // Only transfer private cache reads, never detach a shared buffer.
+      missing.forEach((file, i) => data.set(file, downloaded[i]));
     }
   }
 
   // Called with a fresh inventory and the lock held. Repair existing keys
   // before filling gaps. Roll back only our additions, never another tab's.
   async commit(data, repairs, signal) {
-    const additions = this.files.filter(f => !f.cached);
+    const additions = [...data.keys()].filter(f => !f.cached);
     const writes = [...repairs].filter(f => f.cached).concat(additions);
     if (!writes.length) return true;
     const added = [];
@@ -369,8 +403,9 @@ class Compiler {
       // Another pane can still see a missing SDK file while we wait for the
       // cache lock. Share the finished download until commit or memory fallback,
       // and release our interest immediately if the load fails or is cancelled.
-      const data = await this.load(signal, transfer).finally(() => {
-        for (const file of this.files) file.release(this);
+      const required = this.filesFor(source === undefined ? null : format);
+      const data = await this.load(signal, transfer, required).finally(() => {
+        for (const file of required) file.release(this);
       });
       signal.throwIfAborted();
       if (source === undefined) return;
@@ -378,8 +413,8 @@ class Compiler {
       this.update();
       // v1 ignored format and always ran the source. Also nest the payload so
       // a stale worker served at the new URL cannot read the source or files.
-      worker = new Worker(new URL('./worker.js?v=6', import.meta.url));
-      const files = Object.fromEntries(this.files.map((file, i) => [file.name, data[i]]));
+      worker = new Worker(new URL('./worker.js?v=8', import.meta.url));
+      const files = Object.fromEntries(required.map((file, i) => [file.name, data[i]]));
       return await new Promise((resolve, reject) => {
         signal.onabort = () => resolve();
         timer = setTimeout(() => reject(Error('Execution timed out after 30 seconds.')), 30000);
@@ -392,9 +427,9 @@ class Compiler {
           this.stage = data.stage;
           this.update();
         };
-        const job = { engine: this.engine, files, source, format, options };
-        if (this.engine === 'Nim') job.project = project;
-        worker.postMessage({ job }, this.memory ? [] : transfer);
+        const job = { engine: this.engine, files, source, format, options,
+          project: this.engine === 'Nim' ? project : { cases: project.cases } };
+        worker.postMessage({ job }, required.every(f => f.memory) ? [] : transfer);
       });
     } catch (error) {
       if (!signal.aborted) this.error = error.message || 'Download failed.';
