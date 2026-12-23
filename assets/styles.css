@@ -68,16 +68,11 @@ section { min-width: 0; display: flex; flex-direction: column; }
 .toolbar { background: var(--bar); padding: 0 10px 0 18px; min-height: 42px; border-bottom: 1px solid var(--line); font-size: 13px; }
 strong { font-weight: 550; }
 .toolbar button, .picker { color: #c4c9d1; }
-.filename { font: 14px var(--mono); }
-.picker { position: relative; margin-left: 14px; gap: 3px; color: var(--dim); }
+.picker { position: relative; gap: 3px; color: var(--dim); }
 .picker select { position: absolute; inset: 0; width: 100%; opacity: 0; }
 #source { container-type: inline-size; }
 #flags.active { color: var(--accent); }
 #flags.active::after { content: ''; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
-@container (max-width: 380px) {
-  .filename { display: none; }
-  .picker { margin-left: 0; }
-}
 #editor { min-height: 0; flex: 1; font-size: 15px; }
 #editor .CodeMirror { height: 100%; background: var(--canvas); color: #e3e5e9; font: inherit; font-family: var(--mono); line-height: 1.65; }
 #editor .CodeMirror-gutters, .CodeMirror-scrollbar-filler, .CodeMirror-gutter-filler { background: var(--canvas); border: none; }
@@ -156,7 +151,7 @@ h2 { font-size: 15px; font-weight: 550; margin: 0; }
 .entry span { display: block; color: var(--dim); font-size: 13px; overflow-wrap: anywhere; }
 .entry button { width: 90px; font-size: 13px; }
 .entry progress { margin-top: 6px; }
-footer { color: var(--dim); padding: 10px 18px; border-top: 1px solid var(--line); font-size: 13px; }
+footer, .package-note { color: var(--dim); padding: 10px 18px; border-top: 1px solid var(--line); font-size: 13px; }
 #notice { position: fixed; z-index: 6; background: #363b43; padding: 8px 14px; bottom: 64px; left: 50%; transform: translateX(-50%); }
 
 @container (max-width: 530px) {
@@ -184,7 +179,6 @@ footer { color: var(--dim); padding: 10px 18px; border-top: 1px solid var(--line
   section { width: 100%; }
   #results .toolbar strong, #divider, [data-view=editor] #results, [data-view=results] #source { display: none; }
   .toolbar { padding: 0 6px 0 12px; }
-  .picker { margin-left: 4px; }
   #editor { font-size: 16px; }
   #editor .CodeMirror-linenumber { padding: 0 8px 0 0; }
   .CodeMirror-lines { padding: 10px 0; }
@@ -214,4 +208,40 @@ footer { color: var(--dim); padding: 10px 18px; border-top: 1px solid var(--line
   #share { font-size: 0; gap: 0; }
   #share svg { display: block; }
   #run { font-size: 12px; }
+}
+
+#files, #file-tabs, .file-actions { display: flex; align-items: center; }
+#files { background: #1a1c20; border-bottom: 1px solid var(--line); padding: 0 6px; font-size: 13px; }
+#files button { color: var(--dim); flex: none; }
+#file-tabs { overflow-x: auto; scrollbar-width: thin; }
+#file-tabs button { font: 13px var(--mono); border-radius: 0; border-bottom: 2px solid transparent; max-width: min(230px, 100%); display: block; overflow: hidden; text-overflow: ellipsis; }
+#file-tabs button[aria-pressed=true] { border-color: var(--accent); color: var(--text); background: var(--bar); }
+#file-dialog .package-info { color: var(--dim); font-size: 13px; padding-block: 16px; }
+#file-name { margin-block: 6px; }
+#file-error { color: var(--error); margin-bottom: 6px; }
+.file-actions { justify-content: flex-end; padding: 8px 18px; gap: 8px; }
+#save-file { color: #242010; background: var(--accent); padding-inline: 16px; }
+#packages span { color: var(--accent); font-variant-numeric: tabular-nums; }
+#package-manager { width: min(520px, 94vw); }
+.package-info { padding: 12px 18px 8px; border-bottom: 1px solid var(--line); }
+#package-search, #file-name { width: 100%; padding: 8px 10px; background: #131518; font: inherit; border: 1px solid #484b50; border-radius: 3px; }
+#package-status { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; color: var(--dim); }
+#package-status.failed { color: var(--error); }
+#package-status button, #package-transfer button { color: var(--accent); }
+#package-transfer { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+#package-list { flex: 1 1 auto; overflow: auto; overscroll-behavior: contain; }
+#package-list .entry > div, #package-transfer span { min-width: 0; overflow-wrap: anywhere; }
+#package-list .entry a { display: block; min-height: 0; white-space: normal; font-size: 12px; color: #87c6ee; padding: 2px 0; }
+#package-list .entry a:hover { text-decoration: underline; }
+#package-list .entry button { flex-shrink: 0; }
+@container (max-width: 410px) {
+  #source .toolbar { padding-inline: 4px; }
+  #source .toolbar button, .picker { padding-inline: 4px; gap: 4px; }
+  #packages span { white-space: normal; font-size: 12px; line-height: 1.2; }
+}
+@container (max-width: 310px) { #smaller, #larger { display: none; } }
+@media (max-width: 760px) {
+  .package-info { padding: 8px 12px; }
+  #package-search, #file-name { font-size: 16px; }
+  #files button { padding: 0 6px; }
 }
