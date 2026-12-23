@@ -241,6 +241,7 @@ class Compiler {
   get installed() { return this.complete && this.verified; }
   get hasFrontend() { return this.files.some(f => !f.folder && f.cached); }
   get cached() { return this.hasFrontend || this.store.sdkRow === this.installation ? sizeOf([this]) : 0; }
+  get partial() { return this.cached || this.files.some(f => !f.folder && f.memory); }
   get missing() { return sizeOf([this], true); }
   get size() { return this.complete ? this.files.reduce((sum, f) => sum + f.size, 0) : this.missing; }
   get bytes() { return this.downloading?.reduce((sum, f) => sum + f.bytes, 0); }
@@ -252,7 +253,9 @@ class Compiler {
     if (this.stage === 'Queued') return this.stage;
     if (this.stage) return this.stage + '…';
     if (this.installed) return this.memory ? 'This tab only' : 'Downloaded';
+    if (this.memory) return 'This tab only · Not verified';
     if (this.complete) return `Cached · ${mb(this.cached)} · Not verified`;
+    if (!this.cached && this.partial) return `Partial · This tab only · ${mb(this.missing)} remaining`;
     return this.cached ? `Partial · ${mb(this.cached)} cached · ${mb(this.missing)} remaining` : 'Not downloaded';
   }
 
@@ -279,7 +282,10 @@ class Compiler {
   // Network requests run outside the lock. Refresh both before choosing files
   // to fetch and before writing: another tab may install or remove the SDK.
   async load(signal, transfer, files) {
-    if (files.every(f => f.memory)) return files.map(f => f.memory);
+    if (files.every(f => f.memory)) {
+      if (files.length === this.files.length) this.installation.verified = true;
+      return files.map(f => f.memory);
+    }
     const data = new Map(), repairs = new Set();
     for (;;) {
       this.stage = 'Loading';

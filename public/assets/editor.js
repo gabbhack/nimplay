@@ -49,7 +49,7 @@ export function readLink() {
     const selected = (params.get('v') || '').split(',').slice(0, 6).map((id, i) => {
       const { flags = '', inherit = true } = options[i] ?? {};
       if (typeof flags !== 'string' || typeof inherit !== 'boolean') throw Error();
-      return { id, format: formats[i], flags: normalizeFlags(flags), inherit };
+      return { id, format: formats[i] || 'run', flags: normalizeFlags(flags), inherit };
     });
     const packages = params.has('p') ? params.get('p').split(',') : params.has('b') ? [] : null;
     if (packages && (packages.length > 32 || packages.some(name => !/^\w[\w.-]{0,127}$/.test(name)))) throw Error();

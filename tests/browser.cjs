@@ -2444,3 +2444,54 @@ test('a duplicate can finish a shared download after the first pane stops', { sk
   assert.equal(await page.locator('.output').first().textContent(), '');
   assert.match(await page.locator('.output').last().textContent(), /#define NIM_INTBITS/);
 });
+
+test('partial tab-only frontends can be removed or completed by a shared SDK', { skip: versions.length < 2 }, async t => {
+  const page = await open(t, '#v=' + versions[0] + '&f=c');
+  await page.evaluate(() => {
+    Cache.prototype.keys = async () => { throw Error('Unavailable'); };
+  });
+  await run(page);
+  await page.click('#manage');
+  const row = page.locator('#inventory .entry').first();
+  await row.getByText(/Partial.*This tab only/).waitFor();
+  await row.getByText('Remove', { exact: true }).click();
+  await row.getByText(/^Not downloaded/).waitFor();
+  await page.click('#dismiss');
+  await run(page);
+  await page.click('#manage');
+  const second = page.locator('#inventory .entry').nth(1);
+  await second.getByText('Download', { exact: true }).click();
+  await second.getByText(/^This tab only/).waitFor();
+  await row.getByText('Verify', { exact: true }).click();
+  await row.getByText('Remove', { exact: true }).waitFor();
+  assert.match(await row.locator('span').textContent(), /^This tab only/);
+});
+
+test('flags: restored layouts stay shareable and outdated fixes cannot edit a module',
+  { skip: !nim || !nimony }, async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+    await page.click('.pane-flags');
+    await page.fill('#compiler-flags', '-d:one');
+    await page.click('#apply-flags');
+    await page.selectOption('#examples', 'expressions');
+    await page.click('#flags');
+    await page.fill('#compiler-flags', '-d:' + 'a'.repeat(505));
+    await page.click('#apply-flags');
+    assert.match(await page.textContent('#flag-error'), /512/);
+    await page.click('#cancel-flags');
+    await page.selectOption('#examples', 'typo');
+    await page.click('#share');
+    await page.getByText('Link copied', { exact: true }).waitFor();
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    page.on('dialog', d => d.dismiss());
+    await page.goto(link);
+    await page.waitForURL(link);
+    await run(page, 1);
+    await page.click('.pane-flags');
+    await page.fill('#compiler-flags', '-d:other');
+    await page.click('#apply-flags');
+    await page.locator('.state').filter({ hasText: 'Outdated' }).waitFor();
+    assert.ok(await page.locator('.issue').first().isDisabled());
+    assert.ok(await page.isHidden('#diagnostic'));
+  });

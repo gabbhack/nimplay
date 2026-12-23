@@ -81,7 +81,9 @@ flagDialog.querySelector('form').onsubmit = event => {
   try {
     text = normalizeFlags(flagInput.value);
     if (editing) normalizeFlags(effective({ flags: text, inherit }));
-    else for (const pane of panes) normalizeFlags(effective(pane, text));
+    else {
+      for (const pane of savedLayout || panes) normalizeFlags(effective(pane, text));
+    }
   } catch (error) {
     $('#flag-error').textContent = error.message;
     flagInput.focus();
@@ -148,6 +150,10 @@ function nextCompiler() {
     available.find(c => panes.every(p => branch(p.compiler) !== branch(c))) || available[0] || compilers[0];
 }
 
+function current(pane, result) {
+  return result && result.revision === revision && result.flags === effective(pane);
+}
+
 function comparable(first, result) {
   return result && result.revision === first.revision && result.format === first.format &&
     (first.format === 'run' || (!first.code && !result.code && first.escaped === result.escaped));
@@ -181,7 +187,8 @@ function update() {
       const state = el.querySelector('.state');
       const error = el.querySelector('.load-error');
       if (error.textContent !== c.error) error.textContent = c.error;
-      const stale = result && (revision !== result.revision || result.flags !== effective(pane));
+      const stale = result && !current(pane, result);
+      if (result) for (const link of el.querySelectorAll('button.issue')) link.disabled = stale;
       const missing = downloadSize([pane]);
       const local = el.querySelector('.pane-flags');
       local.disabled = !!c.stage;
@@ -191,7 +198,7 @@ function update() {
       local.setAttribute('aria-label', local.title);
       el.querySelector('.duplicate').disabled = !!batch || panes.length >= limit;
       state.textContent = c.stage ? c.status : c.error ? 'Failed' :
-        missing ? (c.cached ? c.status : `Not downloaded · ${mb(missing)}`) : stale ? 'Outdated' :
+        missing ? (c.partial ? `Partial · ${mb(missing)} remaining` : `Not downloaded · ${mb(missing)}`) : stale ? 'Outdated' :
         result ? `Exit ${result.code}` : c.complete ? c.status : 'Ready';
       state.classList.toggle('failed', !!(c.error || result?.code));
       state.title = c.status;
@@ -214,7 +221,7 @@ function update() {
       const jobs = panes.filter(p => p.compiler.installation === c).map(p => p.compiler);
       const active = jobs.find(job => job.stage);
       const problem = jobs.find(job => job.error)?.error;
-      const resumable = !active && c.cached && !c.installed;
+      const resumable = !active && c.partial && !c.installed;
       const removeLabel = c.removalError ? 'Retry removal' : 'Remove';
       if (!c.stage && resumable) {
         remove.textContent = removeLabel;
@@ -425,7 +432,7 @@ function nifDownload(result) {
 }
 
 function renderOutput(pane, first) {
-  const { el, compiler, result } = pane;
+  const { el, result } = pane;
   const reference = first && first !== result && comparable(first, result) ? first.output : null;
   // Runs publish immutable results. Progress, editor changes and other panes'
   // completions should not rebuild this output or disturb its scroll position.
@@ -440,7 +447,7 @@ function renderOutput(pane, first) {
       return output.replaceChildren();
     }
     pane.stdout = document.createElement(result.format === 'run' || result.code ? 'div' : 'code');
-    output.replaceChildren(renderMessages(compiler, result), pane.stdout);
+    output.replaceChildren(renderMessages(pane, result), pane.stdout);
   }
   if (!result) return;
   renderDiff(pane, reference);
@@ -449,17 +456,17 @@ function renderOutput(pane, first) {
   }
 }
 
-function renderMessages(compiler, result) {
+function renderMessages(pane, result) {
   const content = document.createDocumentFragment();
   function sourceLink(issue, text) {
-    const active = issue.location && result.revision === revision;
+    const active = issue.location && current(pane, result);
     const link = document.createElement(active ? 'button' : 'div');
     link.className = 'issue';
     link.textContent = text;
     if (active) link.onclick = () => {
-      if (result.revision !== revision) return;
+      if (!current(pane, result)) return;
       view('editor');
-      showProblem(compiler.name, issue, true);
+      showProblem(pane.compiler.name, issue, true);
     };
     return link;
   }
@@ -479,10 +486,6 @@ function renderMessages(compiler, result) {
 }
 
 function revised() {
-  for (const pane of panes) {
-    if (pane.result?.revision !== revision) continue;
-    for (const link of pane.el.querySelectorAll('button.issue')) link.disabled = true;
-  }
   revision++;
   update();
 }
@@ -501,7 +504,7 @@ async function execute(pane, { source, flags, modules, packages }, rev) {
   const options = effective(pane, flags);
   const result = await compiler.start(source, format, options, { modules, packages });
   if (result) {
-    if (rev === revision) {
+    if (rev === revision && options === effective(pane)) {
       for (const issue of result.diagnostics) issue.location = sourceLocation(issue, result.stderr);
       if (format === 'run' && compiler.engine === 'Nim' && result.code && !result.diagnostics.some(d => d.level === 'Error')) {
         result.runtime = runtimeLocation(result.stderr);
@@ -515,7 +518,9 @@ async function execute(pane, { source, flags, modules, packages }, rev) {
 }
 
 function highlightError(list) {
-  for (const { compiler, result } of list) {
+  for (const pane of list) {
+    const { compiler, result } = pane;
+    if (!current(pane, result)) continue;
     const error = result?.diagnostics.find(d => d.level === 'Error' && d.location) || result?.runtime;
     if (error) return showProblem(compiler.name, error);
   }
