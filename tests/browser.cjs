@@ -39,10 +39,13 @@ async function open(t, fragment = '', { memory, touch = false } = {}) {
 }
 
 async function waitForExit(page, code) {
-  await page.waitForFunction(code => {
-    const states = Array.from(document.querySelectorAll('.state'));
-    return states.length && states.every(el => el.textContent === `Exit ${code}`);
-  }, code);
+  // Six panes can mean six serial compilations. Keep the normal timeout
+  // for each new result, regardless of which worker finishes next.
+  const states = page.locator('.state');
+  const count = await states.count();
+  assert.ok(count);
+  const done = states.filter({ hasText: new RegExp(`^Exit ${code}$`) });
+  for (let i = 0; i < count; i++) await done.nth(i).waitFor({ state: 'attached' });
 }
 
 async function run(page, code = 0) {
@@ -1377,11 +1380,7 @@ test('low memory: cancelling queued individual runs and stopping all releases th
       assert.deepEqual([...requested], [versions[0]]);
       assert.equal(await page.evaluate(() => workerStats.started), 0);
     } finally { release(); }
-    // These runs are deliberately serial. Give each its own normal wait
-    // rather than requiring three compilations to fit one page timeout.
-    await page.click('#run');
-    const states = page.locator('.state');
-    for (let i = 0; i < 3; i++) await states.nth(i).filter({ hasText: /^Exit 0$/ }).waitFor();
+    await run(page);
     assert.deepEqual(await page.evaluate(() => workerStats), { active: 0, peak: 1, started: 3 });
   });
 
