@@ -183,7 +183,7 @@ export function sourceLocation(issue, stderr) {
     if (direct) return direct;
   }
   if (issue.level !== 'Error') return;
-  // The VM reports e.g. fatal.nim separately from its most-recent-call-last
+  // Compile-time errors can be reported separately from the most-recent-call-last
   // trace. Don't use arbitrary filenames embedded in the exception message.
   const trace = stderr.lastIndexOf('stack trace: (most recent call last)');
   if (trace < 0) return;
@@ -194,6 +194,27 @@ export function sourceLocation(issue, stderr) {
     const frame = position(+match[1], +match[2]);
     if (frame) return frame;
   }
+}
+
+// The C runtime prints line-only frames, followed by the exception. An
+// assertion includes its more precise source location in that final line.
+export function runtimeLocation(stderr) {
+  const exception = stderr.lastIndexOf('Error: unhandled exception: ');
+  if (exception < 0) return;
+  const message = stderr.slice(exception).trim();
+  const assertion = /^Error: unhandled exception: (\/tmp\/main\.nim\((\d+), (\d+)\)).*\[AssertionDefect\]/.exec(message);
+  if (assertion) {
+    const location = position(+assertion[2], +assertion[3]);
+    if (location) return { location, message, text: assertion[1], index: stderr.indexOf(assertion[1], exception) };
+  }
+  let frame;
+  // The program may leave stderr mid-line. Match the location and the
+  // runtime's padding before the procedure name, not the preceding text.
+  for (const match of stderr.slice(0, exception).matchAll(/\/tmp\/main\.nim\((\d+)\)(?= +\S)/g)) {
+    const location = position(+match[1], 1);
+    if (location) frame = { location, message, text: match[0], index: match.index };
+  }
+  return frame;
 }
 
 export function showProblem(name, issue, focus = false) {

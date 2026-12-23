@@ -1,27 +1,16 @@
 """Cross-build a single-file Nimony toolchain. No native tools ship to clients."""
-import gzip
-import hashlib
-import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 
-ROOT = Path(__file__).resolve().parents[1]
-BUILD = ROOT / 'build'
+from common import BUILD, ROOT, fetch, pack
+
 SOURCE = BUILD / 'nimony-src'
 BIN = SOURCE / 'bin'
 COMMIT = 'e5cbbd7794d574cfa4be22057ba1f9c851d80b74'
 TOOLS = ['nifler/webparse', 'nimony/nimsem', 'lengc/shoggoth/shoggoth', 'jorogumo/jorogumo']
 IMPORTS = 'syncio, strutils, math, algorithm, options, tables, sequtils, sets'
-
-
-def fetch(url, path, digest):
-    if not path.exists():
-        subprocess.run(['curl', '-fsSL', '--retry', '3', url, '-o', path], check=True)
-    if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-        path.unlink()
-        raise SystemExit(f'Unexpected checksum for {url}')
 
 
 def prepare_sources():
@@ -69,10 +58,7 @@ def prepare_library(dest):
             files['/std/' + path.name] = path.read_bytes().replace(prefix, virtual)
     for path in sorted((SOURCE / 'lib').rglob('*.nim')):
         files['/nimony/' + path.relative_to(SOURCE).as_posix()] = path.read_bytes()
-    # A size table followed by the raw files. NIF is not always valid UTF-8.
-    sizes = {name: len(data) for name, data in files.items()}
-    data = json.dumps(sizes).encode() + b'\n' + b''.join(files.values())
-    dest.write_bytes(gzip.compress(data, mtime=0))
+    pack(files, dest)
     return version
 
 
