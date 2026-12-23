@@ -374,6 +374,152 @@ test('comparison, cache, diff and compiler-suggested replacement', { skip: !nim 
   assert.deepEqual(await page.locator('.output').allTextContents(), ['42\n', '42\n']);
 });
 
+test('examples: engine-specific programs temporarily narrow the comparison', async t => {
+  const page = await open(t);
+  const ids = () => page.locator('.compiler').evaluateAll(all => all.map(el => el.value));
+  const initial = await ids();
+  for (const [engine, pkg, cases] of [
+    ['Nimony', nimony, [
+      ['expressions', /\(2 \+ 5\) \* 6 = 42/], ['errors', /\? -> ValueError/],
+      ['overflow', /10\^10 overflowed to/], ['itinerary', /3\. Summit/],
+    ]],
+    ['Nim', nim, [['json', /Total moons: 3/], ['wasm', /After:  \[-11, -4, 0, 3, 5, 42\]/]]],
+  ]) {
+    assert.equal(await page.isDisabled(`#examples [data-engine="${engine}"]`), !pkg);
+    if (!pkg) continue;
+    for (const [key, output] of cases) {
+      await page.selectOption('#examples', key);
+      assert.deepEqual(await ids(), [pkg.id]);
+      await run(page);
+      assert.match(await page.textContent('.output'), output, key);
+    }
+  }
+  for (const [key, output] of [['distance', /kitten -> sitting: 3/], ['mandelbrot', /@@@/]]) {
+    await page.selectOption('#examples', key);
+    assert.deepEqual(await ids(), initial);
+    await run(page);
+    for (const text of await page.locator('.output').allTextContents()) assert.match(text, output, key);
+  }
+});
+
+test('examples: return to a single older Nim pane after trying Nimony', { skip: !nim || !nimony }, async t => {
+  const oldest = packages.filter(p => p.engine === 'Nim').at(-1);
+  const page = await open(t, `#v=${oldest.id}&f=c`);
+  await page.selectOption('#examples', 'expressions');
+  assert.equal(await page.inputValue('.compiler'), nimony.id);
+  assert.equal(await page.inputValue('.format'), 'run');
+  await page.selectOption('#examples', 'wasm');
+  assert.equal(await page.inputValue('.compiler'), oldest.id);
+  assert.equal(await page.inputValue('.format'), 'c');
+  await page.selectOption('.format', 'run');
+  await run(page);
+  assert.match(await page.textContent('.output'), /After:  \[-11, -4, 0, 3, 5, 42\]/);
+  await page.selectOption('#examples', 'squares');
+  assert.equal(await page.inputValue('.format'), 'run');
+});
+
+test('flags: validate edits, run a configurable example and share flags alongside formats', async t => {
+  const page = await open(t);
+  await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+  await page.selectOption('#examples', 'automaton');
+  await page.click('#flags');
+  for (const invalid of ['--passC:-O3', '--opt:turbo', '-d:danger=false', '-d:x=' + 'a'.repeat(512)]) {
+    await page.fill('#compiler-flags', invalid);
+    await page.click('#apply-flags');
+    assert.ok(await page.isVisible('#flag-error'));
+  }
+  await page.click('#presets [data-flags="-d:release"]');
+  assert.equal(await page.inputValue('#compiler-flags'), '-d:release');
+  const flags = '-d:release --opt:none -d:rule=90';
+  await page.fill('#compiler-flags', flags);
+  await page.keyboard.press('Enter');
+  await run(page);
+  for (const text of await page.locator('.output').allTextContents()) assert.match(text, /^Rule 90\n/);
+  await page.click('#flags');
+  await page.click('#presets [data-flags=""]');
+  await page.click('#cancel-flags');
+  assert.equal(await page.getAttribute('#flags', 'title'), flags);
+  await page.locator('.format').first().selectOption('c');
+  await page.click('#share');
+  await page.getByText('Link copied', { exact: true }).waitFor();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  const params = new URLSearchParams(new URL(link).hash.slice(1));
+  assert.equal(params.get('flags'), flags);
+  assert.equal(params.get('f').split(',')[0], 'c');
+  await page.goto(link);
+  await page.waitForFunction(() => !document.querySelector('.output').textContent);
+  await page.click('#flags');
+  assert.equal(await page.inputValue('#compiler-flags'), flags);
+  await page.click('#presets [data-flags=""]');
+  await page.click('#apply-flags');
+  await page.locator('.format').first().selectOption('run');
+  await run(page);
+  assert.match(await page.textContent('.output'), /^Rule 30\n/);
+  await page.click('#flags');
+  await page.click('#presets [data-flags="-d:danger"]');
+  await page.click('#apply-flags');
+  await page.locator('.state').first().filter({ hasText: 'Outdated' }).waitFor();
+  await page.goto(url + '#b=&flags=--out:other');
+  await page.waitForURL(link);
+  assert.equal(await page.getAttribute('#flags', 'title'), '-d:danger');
+  assert.match(await source(page), /const rule/);
+});
+
+test('flags: Nim switches reach the compiler and Clang, including later overrides', { skip: !nim }, async t => {
+  const page = await open(t, '#v=' + nim.id);
+  // Check Clang's own macros, not just what Nim reports via compileOption.
+  const results = await page.evaluate(async () => {
+    const { catalog } = await import('./assets/compilers.js');
+    const compiler = (await catalog(() => {})).find(c => c.engine === 'Nim');
+    const results = [];
+    for (const flags of ['-d:release', '--opt:size --checks:off', '-d:danger --opt:none --boundChecks:on']) {
+      const result = await compiler.start(`{.emit: """
+int optimization(void) {
+#if defined(__OPTIMIZE_SIZE__)
+  return 2;
+#elif defined(__OPTIMIZE__)
+  return 1;
+#else
+  return 0;
+#endif
+}
+""".}
+proc optimization(): cint {.importc, nodecl.}
+echo optimization(), " ", compileOption("opt", "speed"), " ", compileOption("opt", "size")
+echo defined(release), " ", defined(danger), " ", compileOption("boundChecks"), " ", compileOption("overflowChecks")`, 'run', flags);
+      results.push(compiler.error || (result.code ? result : result.output));
+    }
+    return results;
+  });
+  assert.deepEqual(results, ['1 true false\ntrue false true true\n', '2 false true\nfalse false false false\n',
+    '0 false false\nfalse true true false\n']);
+});
+
+test('flags: optimize Nimony and apply defines to generated code on both engines', async t => {
+  const page = await open(t);
+  const results = await page.evaluate(async () => {
+    const { catalog } = await import('./assets/compilers.js');
+    const { examples } = await import('./assets/examples.js');
+    const compilers = await catalog(() => {});
+    const results = [];
+    for (const engine of ['Nim', 'Nimony']) {
+      const compiler = compilers.find(c => c.engine === engine);
+      if (!compiler) continue;
+      const stages = new Set();
+      compiler.update = () => stages.add(compiler.stage);
+      const flags = '-d:release --define:pilot=Ada';
+      const source = examples.flags + `
+when not defined(release) or pilot != "Ada":
+  {.error: "missing compiler flags".}`;
+      const result = await compiler.start(source, 'c', flags);
+      if (compiler.error || result.code) throw Error(compiler.error || JSON.stringify(result));
+      results.push({ engine, optimized: stages.has('Optimizing') });
+    }
+    return results;
+  });
+  for (const { engine, optimized } of results) assert.equal(optimized, engine === 'Nimony');
+});
+
 test('cancelled downloads do not install a partial compiler', async t => {
   const page = await open(t);
   let release;
@@ -1098,7 +1244,7 @@ async function cachedFiles(page) {
 // with stale tab-local state, not just BroadcastChannel's fast path.
 async function ignoreCacheUpdates(...pages) {
   await Promise.all(pages.map(page => page.evaluate(async () => {
-    const { cacheChanges } = await import('./assets/compilers.js?v=3');
+    const { cacheChanges } = await import('./assets/compilers.js?v=4');
     if (cacheChanges) cacheChanges.onmessage = null;
   })));
 }

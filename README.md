@@ -3,8 +3,8 @@
 Run a single Nim file in a browser and compare its output or generated code
 across compiler versions. Forked from [PMunch's playground](https://github.com/PMunch/nim-playground-frontend/).
 The site is static: a compiler download contains no user code. The program and
-its output stay on the device. **Share** puts the source, compiler versions
-and output formats in the URL fragment; anyone with the link can read the code.
+its output stay on the device. **Share** puts the source, flags, compiler
+versions and output formats in the URL fragment; anyone with the link can read them.
 Opening a shared link in the same tab asks before replacing unsaved edits.
 
 ## Using the playground
@@ -21,8 +21,8 @@ Opening a shared link in the same tab asks before replacing unsaved edits.
   pane. Only results for the same source revision and format are compared.
   Compiler messages and stderr are excluded. Diff labels missing and changed
   empty lines and reports when either output exceeds 4,096 lines. **Copy output**
-  copies the original output without diff annotations. Editing the source marks
-  old results as outdated.
+  copies the original output without diff annotations. Editing the source or
+  applying different compiler flags marks old results as outdated.
 - Nothing is downloaded until you use or install a compiler. **Compilers**
   lists the installed packages, actual download progress, and removal controls.
   Sizes and progress count package bytes before HTTP compression, not network
@@ -55,6 +55,36 @@ Opening a shared link in the same tab asks before replacing unsaved edits.
   in the file, not a language server. Errors are
   collected on run, not on each edit. Use **Examples → Fix a typo** to try a
   compiler-suggested replacement.
+
+## Examples and compiler flags
+
+Try **Examples → Cellular automaton**, then set `-d:rule=90` in **Flags** and
+run again to see a different pattern. Other shared examples include an ASCII
+Mandelbrot set, edit distance and a program that prints the compiler settings.
+The **Nimony only** examples demonstrate sum types and pattern matching,
+`ErrorCode`, overflow detection and nullable references. **Nim only** includes
+JSON and a call to WASI libc's `qsort` with a Nim callback. Engine-specific
+examples temporarily select compatible panes. Pick a shared example to restore
+your previous comparison, unless you changed the panes yourself.
+
+**Flags** applies to all panes, for both **Run** and **Generate**. Choose a
+preset or enter space-separated options (up to 512 characters). **Default**
+clears the field. Later options override earlier ones, so `-d:release --opt:size`
+keeps the `release` symbol but optimizes for size.
+
+| Option | Effect |
+| --- | --- |
+| `-d:name`, `-d:name=value` (also `--define:`) | Set a conditional symbol or override a compile-time value, e.g. `-d:pilot=Ada`. Values can contain letters, digits, `_`, `+`, `-` and `.`. |
+| `--opt:none`, `--opt:speed`, `--opt:size` | In Nim **Run**, select Clang `-O0` (default), `-O3` or `-Os`. Nimony uses the same `shoggoth opt` pass for speed and size after dead-code elimination. |
+| `-d:release` | Define `release` and select speed optimization. |
+| `-d:danger` | Define `danger`, select speed optimization and disable runtime checks. |
+| `--checks:on/off`, `--boundChecks:on/off` | Toggle runtime checks or just bounds checking. Nimony supports bounds and range checks. |
+
+Nim passes these settings to the selected backend even when generating code
+without Clang. Nimony's definitions and check settings apply to the user module,
+not its precompiled standard library. Its NIF output precedes optimization.
+Optimizing can take longer to compile. The playground does not forward arbitrary
+options or pragmas to Clang or the linker.
 
 ## Generated code
 
@@ -146,9 +176,9 @@ are ignored. The compiler download is not part of the initial page load.
   → `shoggoth` (lowering and dead-code elimination) → `jorogumo` (WASM emission).
   The worker routes writes to stdout and stderr separately. This is not a
   remote compiler or an emulation of Nimony with NimScript. Include `import
-  std/syncio` for `echo` in Nimony; the examples use a conditional import so
-  they work in both engines. Only the standard modules prebuilt in `IMPORTS`
-  and their dependencies are available. No package installation, native FFI,
+  std/syncio` for `echo` in Nimony; shared examples import it conditionally.
+  Only standard modules prebuilt in `IMPORTS` and their dependencies are
+  available. No package installation, native FFI,
   external commands, or multi-file projects.
 - Each run owns a new worker, heap and virtual filesystem. **Stop** terminates
   the worker. There is a 30-second execution deadline and a 256 KiB output
