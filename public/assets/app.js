@@ -16,7 +16,7 @@ const diff = $('#diff');
 const formatNames = { run: 'Run', c: 'C', cpp: 'C++', llvm: 'LLVM IR', nif: 'NIF', js: 'JS',
   wat: 'WAT', check: 'Check', macro: 'Expand Macro', arc: 'Expand ARC', ast: 'AST', typed: 'Typed AST' };
 const limit = 6;
-const input = initInput(revised);
+const input = initInput(() => { clearProblem(); revised(); });
 let cleanInputs = '[]';
 let compilers = [], revision = 0, batch, frame;
 
@@ -285,11 +285,13 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true, target 
     name.previousElementSibling.textContent = macro ? 'Macro' : 'Procedure';
     name.placeholder = macro ? 'e.g. twice' : 'e.g. demo';
     name.value = pane.target;
+    name.setCustomValidity('');
   }
   name.oninput = () => {
     savedLayout = null;
     paneEdits = true;
     pane.target = name.value.trim();
+    name.setCustomValidity('');
     pane.result = null;
     pane.compiler.error = '';
     clearProblem();
@@ -532,7 +534,9 @@ async function execute(pane, { source, flags, modules, packages, cases }, rev) {
   clearProblem();
   const { compiler, format } = pane;
   if ((format === 'macro' || format === 'arc') && !/^[a-z]\w{0,127}$/i.test(pane.target)) {
-    compiler.error = 'Enter a macro or procedure name.';
+    const field = pane.el.querySelector('.target');
+    field.setCustomValidity('Enter a macro or procedure name.');
+    field.reportValidity();
     update();
     return;
   }

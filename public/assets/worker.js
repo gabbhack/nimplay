@@ -210,7 +210,9 @@ async function runCases(module, cases = []) {
     exit ||= code;
     runtime.cases.push({ input, expected, actual: out.text(), code });
   }
-  generated = { output: runtime.cases.map(item => item.actual).join('') };
+  // Keep case boundaries and exit codes in Diff and Copy, even without newlines.
+  const lines = runtime.cases.map(({ actual, code }, i) => `Case ${i + 1} · Exit ${code} · ${JSON.stringify(actual)}`);
+  generated = { output: lines.join('\n') };
   return exit;
 }
 

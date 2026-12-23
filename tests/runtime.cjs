@@ -120,4 +120,30 @@ if line == "stop": quit(17)`);
     assert.ok(results.ran.compiled && results.ran.inputIgnored);
     assert.equal(results.ran.output, '42\n');
   });
+
+  test('Input keeps test boundaries in Diff when concatenated stdout would match', { skip: !nim }, async t => {
+    const cases = [{ input: 'a', expected: 'A' }, { input: 'b', expected: 'B' }];
+    const page = await open(t, '#v=' + nim.id + '&i=' + Buffer.from(JSON.stringify(cases)).toString('base64url'));
+    await setSource(page, `let a = stdin.readLine() == "a"
+when defined(other):
+  if a: stdout.write "AB"
+else:
+  stdout.write(if a: "A" else: "B")`);
+    await page.click('.duplicate');
+    await page.locator('.pane-flags').last().click();
+    await page.fill('#compiler-flags', '-d:other');
+    await page.click('#apply-flags');
+    await run(page);
+    await page.click('#diff');
+    await page.locator('.result').last().locator('mark').first().waitFor();
+    assert.match(await page.locator('.result').last().textContent(), /"AB"\nCase 2 .*""/);
+  });
+
+  test('missing expansion names do not trigger downloads or installation errors', { skip: !nim }, async t => {
+    const page = await open(t, '#v=' + nim.id + '&f=arc');
+    await page.click('#run');
+    assert.match(await page.locator('.target').evaluate(el => el.validationMessage), /procedure name/);
+    await page.click('#manage');
+    assert.equal(await page.locator('#inventory .entry button').first().textContent(), 'Download');
+  });
 };

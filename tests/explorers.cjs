@@ -49,6 +49,7 @@ macro twice(x: untyped): untyped =
 {.warning: "example warning".}
 static: echo "compiler log"
 let number = initial
+let upper = 0xffffffffffffffff'u64
 proc demo(n: int) =
   var words = @["first", $n]
   echo words
@@ -72,6 +73,9 @@ quit(21)`;
         }
         assert.match(reports.ast.output, /Ident "number"/, id);
         assert.match(reports.typed.output, /Sym "number" : int/, id);
+        for (const tree of [reports.ast, reports.typed]) {
+          assert.match(tree.output, /UInt64Lit 18446744073709551615\b/, id);
+        }
         assert.match(reports.macro.output, /number \+ number/, id);
         assert.match(reports.arc.output, /--expandArc: demo[\s\S]*=destroy/, id);
         assert.equal(reports.check.output, 'Check passed.\n', id);

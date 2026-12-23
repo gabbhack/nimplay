@@ -86,7 +86,8 @@ proc printTree(n: PNode; depth = 0) =
   case n.kind
   of nkIdent: line.add " " & n.ident.s.escape
   of nkSym: line.add " " & n.sym.name.s.escape
-  of nkCharLit..nkUInt64Lit: line.add " " & $n.intVal
+  of nkCharLit..nkInt64Lit: line.add " " & $n.intVal
+  of nkUIntLit..nkUInt64Lit: line.add " " & $cast[uint64](n.intVal)
   of nkFloatLit..nkFloat128Lit: line.add " " & $n.floatVal
   of nkStrLit..nkTripleStrLit: line.add " " & n.strVal.escape
   else: discard
