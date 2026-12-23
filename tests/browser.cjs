@@ -830,6 +830,20 @@ test('Nim runtime errors keep their stack trace after a warning', { skip: !nim }
   assert.doesNotMatch(text, /\x1b|errno: 29/);
 });
 
+test('runtime navigation preserves an unterminated stderr prefix', { skip: !nim }, async t => {
+  const page = await open(t, '#v=' + nim.id);
+  await setSource(page, 'stderr.write "some error: "\nraise newException(ValueError, "demo")');
+  await run(page, 1);
+  const trace = await page.textContent('.stderr');
+  assert.match(trace, /^some error: \/tmp\/main\.nim\(2\) +main\nError: unhandled exception: demo \[ValueError\]/);
+  assert.deepEqual(await page.locator('.stderr button.issue').allTextContents(), ['/tmp/main.nim(2)']);
+  assert.match(await page.textContent('#diagnostic span'), /2:1 Error: unhandled exception: demo/);
+  await page.click('.stderr button.issue');
+  const cursor = await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getCursor());
+  assert.deepEqual([cursor.line, cursor.ch], [1, 0]);
+  assert.equal(await page.textContent('.stderr'), trace);
+});
+
 test('runtime links prefer structured locations, then the innermost user frame', { skip: !nim }, async t => {
   const page = await open(t, '#v=' + nim.id);
   const cursor = () => page.evaluate(() => {

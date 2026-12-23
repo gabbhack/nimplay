@@ -208,7 +208,9 @@ export function runtimeLocation(stderr) {
     if (location) return { location, message, text: assertion[1], index: stderr.indexOf(assertion[1], exception) };
   }
   let frame;
-  for (const match of stderr.slice(0, exception).matchAll(/^\/tmp\/main\.nim\((\d+)\)(?=\s)/gm)) {
+  // The program may leave stderr mid-line. Match the location and the
+  // runtime's padding before the procedure name, not the preceding text.
+  for (const match of stderr.slice(0, exception).matchAll(/\/tmp\/main\.nim\((\d+)\)(?= +\S)/g)) {
     const location = position(+match[1], 1);
     if (location) frame = { location, message, text: match[0], index: match.index };
   }
