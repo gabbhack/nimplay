@@ -1,3 +1,5 @@
+import { createProject, readProject } from './project.js';
+
 const $ = selector => document.querySelector(selector);
 const prelude = 'when not declared(echo):\n  import std/syncio\n\n';
 const examples = {
@@ -13,6 +15,13 @@ for n in [3, 5, 10]:
   echo NimVersion
 else:
   echo "Nimony"
+`,
+  bigints: prelude + `# Open Packages, search for bigints and click Download.
+when declared(NimVersion):
+  import pkg/bigints
+  echo initBigInt(2).pow(100)
+else:
+  echo "Packages are available in Nim, not Nimony."
 `,
   typo: prelude + `let total = 42
 echo totl
@@ -38,30 +47,46 @@ export async function copy(text, message) {
   }
 }
 
-// Keep legacy URL-safe #b= links. Only read the URL on navigation, never on render.
-export function readLink() {
-  const params = new URLSearchParams(location.hash.slice(1));
-  let source = examples.squares;
-  if (params.has('b')) {
-    try {
-      const binary = atob(params.get('b').replace(/-/g, '+').replace(/_/g, '/'));
-      source = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(binary, c => c.charCodeAt(0)));
-    } catch {
-      notice('Invalid share link');
-      return null;
-    }
-  }
-  const formats = (params.get('f') || '').split(',');
-  const selected = (params.get('v') || '').split(',').map((id, i) => ({ id, format: formats[i] }));
-  return { source, selected };
+// Keep main.nim in the legacy URL-safe #b= field; only add a second
+// payload for extra modules. No user text or dependency code goes in a query.
+const linkLimit = 1900000; // Stay below Chromium's 2 MiB URL limit.
+function decode(value) {
+  const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(binary, c => c.charCodeAt(0)));
 }
 
-export function share(ids, formats) {
+function encode(value) {
   let binary = '';
-  for (const byte of new TextEncoder().encode(editor.getValue())) binary += String.fromCharCode(byte);
+  for (const byte of new TextEncoder().encode(value)) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+export function readLink() {
+  try {
+    if (location.hash.length > linkLimit) throw Error();
+    const params = new URLSearchParams(location.hash.slice(1));
+    const source = params.has('b') ? decode(params.get('b')) : examples.squares;
+    const modules = params.has('files') ? JSON.parse(decode(params.get('files'))) : [];
+    const files = readProject(source, modules);
+    const formats = (params.get('f') || '').split(',');
+    const selected = (params.get('v') || '').split(',').map((id, i) => ({ id, format: formats[i] }));
+    const packages = params.has('p') ? params.get('p').split(',') : params.has('b') ? [] : null;
+    if (packages && (packages.length > 32 || packages.some(name => !/^\w[\w.-]{0,127}$/.test(name)))) throw Error();
+    return { files, selected, packages };
+  } catch {
+    notice('Invalid share link');
+    return null;
+  }
+}
+
+export function share(ids, formats, packages) {
+  const { source, modules } = project.snapshot();
   const url = new URL(location.href);
-  url.hash = 'b=' + btoa(binary).replace(/\+/g, '-').replace(/\//g, '_') + '&v=' + ids.join(',');
+  url.hash = 'b=' + encode(source) + '&v=' + ids.join(',');
   if (formats.some(f => f !== 'run')) url.hash += '&f=' + formats.join(',');
+  if (modules.length) url.hash += '&files=' + encode(JSON.stringify(modules));
+  if (packages.length) url.hash += '&p=' + packages.join(',');
+  if (url.href.length > linkLimit) return notice('Project is too large for a share link.');
   copy(url.href, 'Link copied');
 }
 
@@ -132,6 +157,7 @@ export const editor = CodeMirror($('#editor'), {
     Up: () => move(-1), Down: () => move(1), Esc: () => { hints.hidden = true; },
   },
 });
+export const project = createProject(editor);
 indexWords();
 editor.on('change', (_, change) => {
   if (change.origin === 'setValue') return indexWords();
@@ -144,6 +170,7 @@ editor.on('inputRead', (_, change) => {
 for (const event of ['blur', 'cursorActivity', 'scroll']) editor.on(event, () => { hints.hidden = true; });
 new ResizeObserver(() => editor.refresh()).observe($('#editor'));
 $('#examples').onchange = e => {
+  project.show('main.nim');
   editor.setValue(examples[e.target.value]);
   e.target.value = '';
   editor.focus();
@@ -163,25 +190,31 @@ export function clearProblem() {
   diagnostic.hidden = true;
 }
 editor.on('change', clearProblem);
+editor.on('filesChanged', clearProblem);
+editor.on('swapDoc', () => {
+  clearProblem();
+  hints.hidden = true;
+  indexWords();
+});
 
 // Nim counts bytes in UTF-8. Reject invalid locations rather than letting
 // CodeMirror clamp them to an unrelated position in the editor.
-function position(line, column) {
-  if (!Number.isInteger(line) || line < 1 || line > editor.lineCount() ||
+function position(file, line, column) {
+  const doc = project.docs.get(file);
+  if (!doc || !Number.isInteger(line) || line < 1 || line > doc.lineCount() ||
       !Number.isInteger(column) || column < 1) return;
-  const bytes = new TextEncoder().encode(editor.getLine(line - 1));
+  const bytes = new TextEncoder().encode(doc.getLine(line - 1));
   const offset = column - 1;
   if (offset > bytes.length || (bytes[offset] & 0xc0) === 0x80) return;
   const ch = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes.subarray(0, offset)).length;
-  return { line, column, ch };
+  return { file, line, column, ch };
 }
 
 export function sourceLocation(issue, stderr) {
-  // Only the two engines' input paths, not other modules named main.nim.
-  if (/^(?:\/(?:tmp|src)\/)?main\.nim$/.test(issue.file)) {
-    const direct = position(issue.line, issue.column);
-    if (direct) return direct;
-  }
+  // Never link a package or standard module with the same basename.
+  const file = issue.file.replace(/^\/(?:tmp|src)\//, '');
+  const direct = position(file, issue.line, issue.column);
+  if (direct) return direct;
   if (issue.level !== 'Error') return;
   // Compile-time errors can be reported separately from the most-recent-call-last
   // trace. Don't use arbitrary filenames embedded in the exception message.
@@ -189,9 +222,9 @@ export function sourceLocation(issue, stderr) {
   if (trace < 0) return;
   const frames = stderr.slice(trace).split('\n');
   for (let i = frames.length - 1; i > 0; i--) {
-    const match = frames[i].match(/^\s*(?:\/tmp\/)?main\.nim\((\d+),\s*(\d+)\)(?:\s|$)/);
+    const match = frames[i].match(/^\s*(?:\/tmp\/)?([\w/]+\.nim)\((\d+),\s*(\d+)\)(?:\s|$)/);
     if (!match) continue;
-    const frame = position(+match[1], +match[2]);
+    const frame = position(match[1], +match[2], +match[3]);
     if (frame) return frame;
   }
 }
@@ -202,16 +235,16 @@ export function runtimeLocation(stderr) {
   const exception = stderr.lastIndexOf('Error: unhandled exception: ');
   if (exception < 0) return;
   const message = stderr.slice(exception).trim();
-  const assertion = /^Error: unhandled exception: (\/tmp\/main\.nim\((\d+), (\d+)\)).*\[AssertionDefect\]/.exec(message);
+  const assertion = /^Error: unhandled exception: (\/tmp\/([\w/]+\.nim)\((\d+), (\d+)\)).*\[AssertionDefect\]/.exec(message);
   if (assertion) {
-    const location = position(+assertion[2], +assertion[3]);
+    const location = position(assertion[2], +assertion[3], +assertion[4]);
     if (location) return { location, message, text: assertion[1], index: stderr.indexOf(assertion[1], exception) };
   }
   let frame;
   // The program may leave stderr mid-line. Match the location and the
   // runtime's padding before the procedure name, not the preceding text.
-  for (const match of stderr.slice(0, exception).matchAll(/\/tmp\/main\.nim\((\d+)\)(?= +\S)/g)) {
-    const location = position(+match[1], 1);
+  for (const match of stderr.slice(0, exception).matchAll(/\/tmp\/([\w/]+\.nim)\((\d+)\)(?= +\S)/g)) {
+    const location = position(match[1], +match[2], 1);
     if (location) frame = { location, message, text: match[0], index: match.index };
   }
   return frame;
@@ -220,6 +253,7 @@ export function runtimeLocation(stderr) {
 export function showProblem(name, issue, focus = false) {
   clearProblem();
   const { location, message: detail } = issue;
+  project.show(location.file);
   const line = location.line - 1, ch = location.ch;
   const text = editor.getLine(line);
   const from = { line, ch };
@@ -228,7 +262,7 @@ export function showProblem(name, issue, focus = false) {
   mark = editor.markText(from, to, { className: 'problem', title: detail });
   diagnostic.hidden = false;
   const [message, ...rest] = detail.split('\n');
-  diagnostic.querySelector('span').textContent = `${name} · ${location.line}:${location.column} ${message}`;
+  diagnostic.querySelector('span').textContent = `${name} · ${location.file}:${location.line}:${location.column} ${message}`;
   const fix = diagnostic.querySelector('button');
   fix.hidden = true;
   // Only offer the compiler's closest valid identifier. Never edit on run.
