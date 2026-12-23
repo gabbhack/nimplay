@@ -3,18 +3,24 @@
     "id": "2.4.4",
     "engine": "Nim",
     "version": "2.4.4",
+    "formats": [
+      "c",
+      "cpp",
+      "nif",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 102652,
-        "sha256": "c8338ce7c85732dad240f990fb1fbadb6920e60777e58bcf0c504441456aa3bf"
+        "size": 102668,
+        "sha256": "0c389fd43371318b4f045b73bcabbf4a34c20e118b5e68cceb85beccb1a5cd80"
       },
       "nim.data": {
         "size": 5308192,
         "sha256": "9272e4f50d2cefaff1af39d2daa3c91b9d1ab893cdc3651cc2077dd1ccb3dbe6"
       },
       "nim.wasm": {
-        "size": 6239767,
-        "sha256": "6a808ec44c65f971354be18e6971b442aaa0e45e09d1188de3d1a245e5994770"
+        "size": 6364794,
+        "sha256": "b1e595f8cef6aa27d17df557179aff0739125c14d71719c33c04eb025d961506"
       }
     }
   },
@@ -22,18 +28,24 @@
     "id": "2.4.2",
     "engine": "Nim",
     "version": "2.4.2",
+    "formats": [
+      "c",
+      "cpp",
+      "nif",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 102652,
-        "sha256": "ceb5fa88e8f47c4d99a97a7fc6eefbab3e0648134945f7b900844f9e3faa3d8b"
+        "size": 102668,
+        "sha256": "bbd5fdce8e7343706b338eddb0d735cfbef8033c4212d46f9391ddee5822c0cc"
       },
       "nim.data": {
         "size": 5297356,
         "sha256": "b1d8758e4a49101032cb0e308325b8cafc4e49f9e46a980115869fc46ba33abb"
       },
       "nim.wasm": {
-        "size": 6173780,
-        "sha256": "5b2d1a0448970f4cbd477e11194374b21e5f8de1c62467d8019b6b10be771c2f"
+        "size": 6293083,
+        "sha256": "65aabc1bafee0ce1cb675e8eeddc7d95406707ef4a855bd8972affeb8489c52a"
       }
     }
   },
@@ -41,18 +53,24 @@
     "id": "2.4.0",
     "engine": "Nim",
     "version": "2.4.0",
+    "formats": [
+      "c",
+      "cpp",
+      "nif",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 102580,
-        "sha256": "f0a94149da9cb5798ff37148423d5d087608e14e4c02cfb42dc7c84bb44dddbf"
+        "size": 102596,
+        "sha256": "3e544d3b3c87ae7d1688f910c2459240203f3fc506cfd43a500dc9517860d397"
       },
       "nim.data": {
         "size": 5286599,
         "sha256": "970d840f9b233fbdaa599e784c9ac19929b0c55a956c9c200d924d17e15838bf"
       },
       "nim.wasm": {
-        "size": 6150017,
-        "sha256": "3bde7678dbe25b4cf7c214e1476029651d2518338ed587e66a228e02835f3f88"
+        "size": 6268007,
+        "sha256": "badad67852c974edcf6a27547a126c3cdd9fd01ae6d2df002bff252834b1d59d"
       }
     }
   },
@@ -60,18 +78,23 @@
     "id": "2.2.16",
     "engine": "Nim",
     "version": "2.2.16",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 101103,
-        "sha256": "5bb7e4b7d03c1ec65988f9327dabae1ef46e255fce3a5d08180bb9e0520b9423"
+        "size": 101119,
+        "sha256": "27415fa732881a34bb008aff661d479e8695e22eb15176b0a557bed16fec0772"
       },
       "nim.data": {
         "size": 4973032,
         "sha256": "199cd73d19038f84682a59d357d2a4686d212bbbaf97c83558be9f0589832584"
       },
       "nim.wasm": {
-        "size": 5008948,
-        "sha256": "b4397959a9b9b98fd79933c9db94cd819e0756ce78a4d102ce0563f31f48237f"
+        "size": 5084287,
+        "sha256": "28e2b05ae5981c7b98e3f77cb25c3b01aeb29e51bef09cd9da4ae05060cbb529"
       }
     }
   },
@@ -79,18 +102,23 @@
     "id": "2.2.14",
     "engine": "Nim",
     "version": "2.2.14",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 101035,
-        "sha256": "7a60c11ad4a122f5d1f3936a33826859c51509cbdd28059600a9650dac63c1cf"
+        "size": 101051,
+        "sha256": "a7b4c4af8f5c42d859612a82506c533da77a3d4770178433534f2b907d5fb159"
       },
       "nim.data": {
         "size": 4956484,
         "sha256": "518d79562b66acb1a0c86e057c392e052b858895ba3612b566c4d5b8885ff114"
       },
       "nim.wasm": {
-        "size": 4986006,
-        "sha256": "6880bfefaf69d41313d6f54c2304e2af95157f0fe26d3c76cc62b81e595d4dd1"
+        "size": 5061331,
+        "sha256": "6ab9bb76f314d38bd16d829f112c6ae586ee6a2719417bd7bf52d9379572f95e"
       }
     }
   },
@@ -98,18 +126,23 @@
     "id": "2.2.12",
     "engine": "Nim",
     "version": "2.2.12",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 101031,
-        "sha256": "02bdd4631d5c2449198cba6c847acfa2c2e6224d66f50ae33939cc2fca74a0f8"
+        "size": 101047,
+        "sha256": "157caaa203f07e0a9d33db0171ae0266e8ce6dfb7166852056c130026179500d"
       },
       "nim.data": {
         "size": 4928250,
         "sha256": "def269caae8256825686bb319b2b9b2953defdea7669c7e076f9989ad0c7cf69"
       },
       "nim.wasm": {
-        "size": 4840544,
-        "sha256": "8f4a579150af323fdeab40ef39ecac9bd6620b34fe7cf83d00a2906096e31a34"
+        "size": 4914805,
+        "sha256": "d196f79350985093e72237ed0f7f780683fd00638b643374c52c99b4c413cb89"
       }
     }
   },
@@ -117,18 +150,23 @@
     "id": "2.2.10",
     "engine": "Nim",
     "version": "2.2.10",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 101035,
-        "sha256": "5474ba8ed02eed1aec499939fb83f4fbe61e7570bdd8371353666e76056cc550"
+        "size": 101051,
+        "sha256": "22c605c1dce549538088f9fab9202156c737cfcd432a5f237a92b6b80d298835"
       },
       "nim.data": {
         "size": 4904007,
         "sha256": "60ccf4d0535172dfd89da8773cb165f4405b5353517d779c34c9dd0c441c7af8"
       },
       "nim.wasm": {
-        "size": 4860545,
-        "sha256": "5a993c462b98c2145b3d14f12a326bd7008425af43c723a8f1a157399e0e2963"
+        "size": 4936547,
+        "sha256": "8ce5a157531f1dacf311ef26dcf74535e2353ea78b3595b280a53145d0a54ba2"
       }
     }
   },
@@ -136,18 +174,23 @@
     "id": "2.2.8",
     "engine": "Nim",
     "version": "2.2.8",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 101032,
-        "sha256": "af429cb1d8204f02f073fe4662252cdc662f5ed290f5f4f6cecf8ea8ab451f25"
+        "size": 101048,
+        "sha256": "60ca08d227bcdfb588c0fb765a0b621e2a8b24bbdc0a3b427042d91bbca4448d"
       },
       "nim.data": {
         "size": 4896491,
         "sha256": "27358dffca6b623541d8ab1598856e9098424b911916a626e682786774436fb3"
       },
       "nim.wasm": {
-        "size": 4832793,
-        "sha256": "b275da17adb42fddd58265a8a9ffab846b8db5786de5aa2057146cce6616f538"
+        "size": 4908933,
+        "sha256": "348de75ad2e1d9e3a61b73eb40f54018359c10ff7d003c1be6bcd28f3f0c80d0"
       }
     }
   },
@@ -155,18 +198,23 @@
     "id": "2.2.6",
     "engine": "Nim",
     "version": "2.2.6",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 100966,
-        "sha256": "b0f46f03f7ca6af7dd90db28eaf487a155bd0ebf23da5fa8ff0ad0b468d8ff0e"
+        "size": 100982,
+        "sha256": "832e7c971f761d6caa40c0986cd3d4d17ef0e11fe5ed9b3f18394b7c6452184c"
       },
       "nim.data": {
         "size": 4870793,
         "sha256": "4eb4481dda2ae0304b27607c52ed904a77bb78be82ca047d554113383c490dce"
       },
       "nim.wasm": {
-        "size": 4734880,
-        "sha256": "ef67d610e5e564113ad60fddf61664e5a76e949a52e26448ac801cc20dd812cd"
+        "size": 4803109,
+        "sha256": "c8d6d49903fa64006411529eef627b7efd49fb85094a54ea2fe09fb1a1ff7458"
       }
     }
   },
@@ -174,18 +222,23 @@
     "id": "2.2.4",
     "engine": "Nim",
     "version": "2.2.4",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 100701,
-        "sha256": "0abdee05e9ec9497c578ec92c6960941214862cdfc3c777d5d42c60014d9f815"
+        "size": 100717,
+        "sha256": "280302d2c0e88aae0d58a77575cb2265d31ce0188633bd5daf12c592cb5dd3af"
       },
       "nim.data": {
         "size": 4851201,
         "sha256": "3e2ea4c7a3ac270fb89add12130814b2e9efdda52d16083e5f4a7f457e246edf"
       },
       "nim.wasm": {
-        "size": 4713056,
-        "sha256": "84b44e54f869fb046fb077a1b4cd5b86d827ba56794c8cb536fcfe72af81329f"
+        "size": 4781602,
+        "sha256": "a948f0d2c8163eb3d743340c5894658e1a22f2eff288cb348daf800d929cb286"
       }
     }
   },
@@ -193,18 +246,23 @@
     "id": "2.2.2",
     "engine": "Nim",
     "version": "2.2.2",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 100705,
-        "sha256": "afc8d760bb88a459faddc691cf7f5037c8fabd70d4fea88fbf1cb892509487de"
+        "size": 100721,
+        "sha256": "938e9934e0043299de034b29573477e8f90f7cb8a25254cd0eddef367efd8f78"
       },
       "nim.data": {
         "size": 4843039,
         "sha256": "68c495d21ef559c1b5bf6c37f740bde66cddcbb9625b570e50b49ca3b0970d0f"
       },
       "nim.wasm": {
-        "size": 4693791,
-        "sha256": "a3bffea2f33ebc870a4ceb9ceda8eeab769d3b6ecd231e57c572df16db9061c6"
+        "size": 4762190,
+        "sha256": "df13144c0f19a2cb2084f98ff4e836199717419d887a5aaecb5bccddec9d1dae"
       }
     }
   },
@@ -212,18 +270,23 @@
     "id": "2.2.0",
     "engine": "Nim",
     "version": "2.2.0",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 100705,
-        "sha256": "e2048570a26484fc70620fd1d7b178ef0b325f5b2caeea48a3675ff291b6fc0e"
+        "size": 100721,
+        "sha256": "a1c2b1d59dbdb4a6fcd054036b9313bfb8efe1f717fe6ff302b15db61e93271c"
       },
       "nim.data": {
         "size": 4826350,
         "sha256": "7870f53b298f7626411808002a8c4c291d23e28896fa26805b989fc442782825"
       },
       "nim.wasm": {
-        "size": 4645740,
-        "sha256": "20eea36b409f0c665fab9ad21d008479798d436bd9c2282fcce8f118b1d3840f"
+        "size": 4715170,
+        "sha256": "288e29ad0ea3cf16f333081cb4454a604d71ed45d97403f5b083bc3893c5dddc"
       }
     }
   },
@@ -231,18 +294,23 @@
     "id": "2.0.16",
     "engine": "Nim",
     "version": "2.0.16",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 100569,
-        "sha256": "5ff5267ea639c3111a3c04bddadcc22d1ef302a3073efe3c814991f07c12428b"
+        "size": 100585,
+        "sha256": "234a00d47991594f873afac4b8d1ae3d48b9fddf59a65144ae65cf6613fca342"
       },
       "nim.data": {
         "size": 4779728,
         "sha256": "04a96c718a69c6760d3ef962f27ff6d2fa77333f1d1fb6e513fe861f64819924"
       },
       "nim.wasm": {
-        "size": 4469268,
-        "sha256": "66920675798d0800a57f9c34c6ca63530d9134977d235dadcdf96df97f2e844a"
+        "size": 4538561,
+        "sha256": "76cbe8202d7ba02c9a4c077faa6d78e55c4e6e3745142ec8343f16061e79f5de"
       }
     }
   },
@@ -250,18 +318,23 @@
     "id": "2.0.14",
     "engine": "Nim",
     "version": "2.0.14",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 100567,
-        "sha256": "0dbd894892bce9a371c4b38fa5b58b3a40aec3edf4dd6e85022553b040a7c7d5"
+        "size": 100583,
+        "sha256": "62c7d5146f30a2dd2a8d4bf61ab95132f99bbc09d07ecd3a734a655aac989011"
       },
       "nim.data": {
         "size": 4779270,
         "sha256": "c7b51507739e6dbc7da0a9a64f540cff02937242e9ddbdb601764a5b58d198c5"
       },
       "nim.wasm": {
-        "size": 4469421,
-        "sha256": "01ade3e4e166160ef3a1de433ddb3861d7a82e8e9fd87b825dedb2a0db9992c7"
+        "size": 4538698,
+        "sha256": "87a4b5b5a23c967bb7e20958186d7bef522567bd040727fd5500a05ea921d388"
       }
     }
   },
@@ -269,18 +342,23 @@
     "id": "2.0.12",
     "engine": "Nim",
     "version": "2.0.12",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 100569,
-        "sha256": "474bea98b272b791f505e3e05cfbc1de71bc76f0618d48574bb18793405ca66a"
+        "size": 100585,
+        "sha256": "a5ecc0886e8f7771de6cd244b0583f947694bfc1a451e1d10a745f4f5729e9e9"
       },
       "nim.data": {
         "size": 4779178,
         "sha256": "dcb78a4b1ec1c2ea8ef674b4cf945e52f7a2d45e4581a36810a010d8f236ad9b"
       },
       "nim.wasm": {
-        "size": 4465774,
-        "sha256": "aeb4f016825406bb92efafd635918cdab6d4145a050d3df155fab2b52f91cd80"
+        "size": 4535027,
+        "sha256": "bd73535e2713ece9230f52dba5333c0c69af728ae754ea34f06cacc33a582ca8"
       }
     }
   },
@@ -288,18 +366,23 @@
     "id": "2.0.10",
     "engine": "Nim",
     "version": "2.0.10",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 100569,
-        "sha256": "76cd46968e397b834745b63f1f53dbb4ac177121cf34f408b27b2d75253e61c2"
+        "size": 100585,
+        "sha256": "9a72cd2ddf2f87d2f155e4609f20733235ff7fd0d704fc50a8568194a239df18"
       },
       "nim.data": {
         "size": 4779162,
         "sha256": "d18ec9c0d14955e3bd2bda04a8aa9eb5fc569815eefa2e69854574e388246ad3"
       },
       "nim.wasm": {
-        "size": 4464591,
-        "sha256": "f0154c1eb68f7b4fbb6b8c0025c8ec20a7b5d04b44ebcd11076384cc7effe59b"
+        "size": 4533873,
+        "sha256": "8a42553a82d9efddbc8eba4bc7bdab04795d10c99292e5726e4260caa192718a"
       }
     }
   },
@@ -307,18 +390,23 @@
     "id": "2.0.8",
     "engine": "Nim",
     "version": "2.0.8",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 100564,
-        "sha256": "8ef4ab1ae72917acd5fa77ff9529e80ecc189d7681514f899719dcc9b418ea08"
+        "size": 100580,
+        "sha256": "90628c44bd3592947cdc73f61725cc38492ea0cfbf0bad4dcedf0f21b7d3ef37"
       },
       "nim.data": {
         "size": 4768308,
         "sha256": "9020ae196c5a3db080b0ea2a4f0145c4ec812409b7480e6fa8a5e55d72c1f2fb"
       },
       "nim.wasm": {
-        "size": 4448631,
-        "sha256": "edd6d736a1445a00163370394af3e3d75db910de230d2ce50cf72ccb7a2128f4"
+        "size": 4517903,
+        "sha256": "fe2b6dafe5a035288dd25e8f04e4d7f9bcc379b648e02bc5a0bd21f01abd19ec"
       }
     }
   },
@@ -326,18 +414,23 @@
     "id": "2.0.6",
     "engine": "Nim",
     "version": "2.0.6",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 100562,
-        "sha256": "1ae6da5d9f07ed605d8e7036ba02aa8e668f3859870d24723e3a1b7b51218c96"
+        "size": 100578,
+        "sha256": "9fea43241821a8812ace13a8b2ce94a469419c73bceefb3f93649c0ef50b0967"
       },
       "nim.data": {
         "size": 4768189,
         "sha256": "709eba7135b84feb190851ad3dffc1c03a00c5ac0473f05b4b74b2578d62bd49"
       },
       "nim.wasm": {
-        "size": 4447774,
-        "sha256": "0dd86c468c4877b719a602534ed05794f0c0efdee36d7cccfe77728ca3f5b773"
+        "size": 4517035,
+        "sha256": "40c028dd927e07dbf5690a1f19cbbb36b1993854461ca88d3c60be1562412696"
       }
     }
   },
@@ -345,18 +438,23 @@
     "id": "2.0.4",
     "engine": "Nim",
     "version": "2.0.4",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 100566,
-        "sha256": "2cfbe56f1aae5729c2318806deb7fce4dcd6090f63619ea47dc7e15e48520579"
+        "size": 100582,
+        "sha256": "06dc898a7608fb4090b25c0f9e9119f8e686f280ca414a4ad0c9bbb897f382b6"
       },
       "nim.data": {
         "size": 4789604,
         "sha256": "b815ffa294349482a225dddf74c17a99d23b6bca71f44093a70113d80db791df"
       },
       "nim.wasm": {
-        "size": 4433616,
-        "sha256": "123259bc56894871f7ccdd57f6b245206f238a1cabca89716be352f8845bb822"
+        "size": 4500287,
+        "sha256": "6047179d216e1bdb3ea0c2ac6282640660fb57b86a877159e62c59d79b032cdf"
       }
     }
   },
@@ -364,18 +462,23 @@
     "id": "2.0.2",
     "engine": "Nim",
     "version": "2.0.2",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 100566,
-        "sha256": "4bd51ae490069fcc22ccdc8ba4e6449ab30487e7736e40ed6e95945415813c20"
+        "size": 100582,
+        "sha256": "3aeeff04c7057bfc50be085420da394b837172c84b9d3b994a85242a0b83b976"
       },
       "nim.data": {
         "size": 4789566,
         "sha256": "ce8cc7fa6cdb0b275ae5033a3f6a5127b4701e57b5f8cece55472226f8a85fb1"
       },
       "nim.wasm": {
-        "size": 4414191,
-        "sha256": "b9f3845fb7211c0520f730e2e0e4cfba21f0f3a8668703f5ac9814fb4a9ce129"
+        "size": 4480874,
+        "sha256": "d628010c37dfb1787618d8eee3caa453e617f79fb64fd1f40a27bc1135247108"
       }
     }
   },
@@ -383,18 +486,23 @@
     "id": "2.0.0",
     "engine": "Nim",
     "version": "2.0.0",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 100566,
-        "sha256": "dd53c735accf620ecfead37825acb7697c1591bf7acfc7a91207bd194dda106b"
+        "size": 100582,
+        "sha256": "15fa3f9f664e9ac8347d6e5c3436715a253a308f0f3874fe07fb2c5eb350ed7a"
       },
       "nim.data": {
         "size": 4787171,
         "sha256": "8c29b18f8457a8ab2249ba9f94d171d4208f38713ed9202ee20a2bb3f9637d64"
       },
       "nim.wasm": {
-        "size": 4412012,
-        "sha256": "c73a41a86aea4d6ca3129b6cbbe3231498a8b4273e82a3edc3cc5240a589a7a2"
+        "size": 4479037,
+        "sha256": "185b7a5ed8d229c6ddf441b5ee5f08b60633ca569c2d351379b3c0bccc993e97"
       }
     }
   },
@@ -402,18 +510,23 @@
     "id": "1.6.20",
     "engine": "Nim",
     "version": "1.6.20",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 99558,
-        "sha256": "b5e81e8e7eb11eef8eae084712bb5eac059479597979466176131c95b6ff324b"
+        "size": 99574,
+        "sha256": "44e2fd7d7cd80bea946bca2a15d7f3295147229f0ea5b748d842996e6368394b"
       },
       "nim.data": {
         "size": 4955552,
         "sha256": "99712846d650c20f963c1246972313a4dcdc5bb9d3d586ce824382d5e415bdce"
       },
       "nim.wasm": {
-        "size": 2529641,
-        "sha256": "505da8bde31777c582149f5e003772edff6216be928d4542a859c52827270f55"
+        "size": 3698660,
+        "sha256": "5cdc9c9150e3445c4087d0e56afc783b56d68197a9f97d9b8e856d792791e48d"
       }
     }
   },
@@ -421,18 +534,23 @@
     "id": "1.6.18",
     "engine": "Nim",
     "version": "1.6.18",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 99558,
-        "sha256": "b585430a0554283fc38f5242c7035e1049fdd025380f145b8ce5311fe5b1b730"
+        "size": 99574,
+        "sha256": "232ee7115b7e85e83628d3167baac03adeda6adf01554ef34ecc1069dd4227c7"
       },
       "nim.data": {
         "size": 4955552,
         "sha256": "0f83c1a54fb8e8ad174ccfe1320aabefef02d6eeba3839c892bfb5e9bc5488fc"
       },
       "nim.wasm": {
-        "size": 2528308,
-        "sha256": "d24624b9efd263c80fb5b7f652541d635b49b92d2f5acc1750c66ffb9d68efdf"
+        "size": 3684720,
+        "sha256": "c1a33b5dd7cc1b1eaa6334e29a890c52a7091d6d03e5b3d65a0c9899e9b2a37a"
       }
     }
   },
@@ -440,18 +558,23 @@
     "id": "1.6.16",
     "engine": "Nim",
     "version": "1.6.16",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 99558,
-        "sha256": "d3236aca7811c81a6e571574a9ce471a0dbbae1069021c79104f8e90c7becc57"
+        "size": 99574,
+        "sha256": "af572c4915a095e163ce02bc573623e418e699c12bf84eabc21e8aac67082864"
       },
       "nim.data": {
         "size": 4955794,
         "sha256": "f7c3673484df15376a09840a2f96c7db5ddc39a58d1974268bdfacb069d136ae"
       },
       "nim.wasm": {
-        "size": 2526452,
-        "sha256": "2a78ee911d6e2c8467e6ca2d0c7de7ce6e535b76b1d42e4812ec041df0cbc458"
+        "size": 3680704,
+        "sha256": "65c8698c55b850d79f05bc162025122802227fea04fa179f3333b9f54266528a"
       }
     }
   },
@@ -459,18 +582,23 @@
     "id": "1.6.14",
     "engine": "Nim",
     "version": "1.6.14",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 99558,
-        "sha256": "02ea8e8d49ea57c9d92fd07b77ad842725fdb0e17c832f22602f091e3a52f91e"
+        "size": 99574,
+        "sha256": "e856bc7e3385710ec981fc52e919754ba86ae208e4f98a2920b4dc465331dc26"
       },
       "nim.data": {
         "size": 4952499,
         "sha256": "8eeed425013f97209e244526f4e72b27194c40afa497f925724f8b7075810238"
       },
       "nim.wasm": {
-        "size": 2513280,
-        "sha256": "83b64aadc04c1941c6f228c6c44312dd9a50db0358687f2626c6881b3ccd5ed5"
+        "size": 3664622,
+        "sha256": "61c181f081e8023f6c1220e279680d98706a37fc8529c14df0756b1fea987667"
       }
     }
   },
@@ -478,18 +606,23 @@
     "id": "1.6.12",
     "engine": "Nim",
     "version": "1.6.12",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 99558,
-        "sha256": "c01a1f5c3f495e4773e8736248cd7c58e59cfbbacc45ddfcfcdf7737644cd59f"
+        "size": 99574,
+        "sha256": "75ee0a24c8ed48d8c8b1a8c1cf65ae08c49a2873e82198129f5f06e994c83ca8"
       },
       "nim.data": {
         "size": 4948642,
         "sha256": "d631277da9fd1c2aeda77b1d7d3ed5179b9353bfd2f84f62954adb168008042f"
       },
       "nim.wasm": {
-        "size": 2483518,
-        "sha256": "327e16375e6ace754b769ad840be5ecb5de9479f5cde57cf2e04d264712e0d19"
+        "size": 3629824,
+        "sha256": "197ff264d72ce9dc09bc9ac941fa2e7e689fece10081f4b8838a3745e498e64e"
       }
     }
   },
@@ -497,18 +630,23 @@
     "id": "1.6.10",
     "engine": "Nim",
     "version": "1.6.10",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 103639,
-        "sha256": "e39911fb38390378c527dd46d1fd5020252db8431564832a19ab21a5cffaa343"
+        "size": 104192,
+        "sha256": "49d539c94d5d850cf6c0fc7c2c8f5ec8de0f71ec6c649cf79fcdd6dedb66a62c"
       },
       "nim.data": {
         "size": 4941815,
         "sha256": "3b446165499cfe90a0c799f44c9a21e78f29e5fec2141abb94401483d301afb6"
       },
       "nim.wasm": {
-        "size": 1999291,
-        "sha256": "243ea0d8245a4c2597d50cd0b35ab051e21af9993985a8147a79439797ffa403"
+        "size": 2717076,
+        "sha256": "cd7195efd97c09662f09254d3e42239bb15f9141f6868d16f8392b526f4faff5"
       }
     }
   },
@@ -516,18 +654,23 @@
     "id": "1.6.8",
     "engine": "Nim",
     "version": "1.6.8",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 103636,
-        "sha256": "0a6587645d6c9aea409e6bd4e7de77505d9bd140146ef1809781413d07ecd3b5"
+        "size": 104189,
+        "sha256": "27e9f297ed26d79cd608051e0cc38b374e38f12a8feb283500073e2f04f500e0"
       },
       "nim.data": {
         "size": 4939445,
         "sha256": "96a6ef38c7a239f592310fe1e0cc25768e8a8b47da465866d581e509a31cb920"
       },
       "nim.wasm": {
-        "size": 1987318,
-        "sha256": "cf86f72d416d05f2180aec0ff4c4cb12c396b692c7ed503a791aef81b12831f6"
+        "size": 2703994,
+        "sha256": "dd5412b7bb1a6cb44645654fb7f2b9046cf8d6fc87fe76a565d167111137e80c"
       }
     }
   },
@@ -535,18 +678,23 @@
     "id": "1.6.6",
     "engine": "Nim",
     "version": "1.6.6",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 103636,
-        "sha256": "4b6625ac96fede5aad2d47aec9b47528659a55a6d849a14de572b19a5e50dabc"
+        "size": 104189,
+        "sha256": "de13d39d622cb1354a790fd7ef23c1c965183750aea31550cbf6be11c2f9cb36"
       },
       "nim.data": {
         "size": 4937534,
         "sha256": "66f26685827cdeeed234bba1c833f21da049100dc586bd737e7c90c1883c2b8f"
       },
       "nim.wasm": {
-        "size": 1980388,
-        "sha256": "dde60975502eccb039a40f22d5bb214d56eb20f4112f86f5e11798cf73c95239"
+        "size": 2694638,
+        "sha256": "f259c742c9ec54722a5304ec78f94db672f1d1eda43c39274100abc0ae2671e9"
       }
     }
   },
@@ -554,18 +702,23 @@
     "id": "1.6.4",
     "engine": "Nim",
     "version": "1.6.4",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 103636,
-        "sha256": "9c3c78f355836639d5b3ee296facb2da97694b53eb9365acc0437bd6c16e79b0"
+        "size": 104189,
+        "sha256": "9e3f148dc2015dda749f061bdb3c312277fe8ab882065cad201fce58fa023c22"
       },
       "nim.data": {
         "size": 4920504,
         "sha256": "b6ed41c8372fb9395f602b4dbb2b88c1b51a197b51113a93132838672e51e9f4"
       },
       "nim.wasm": {
-        "size": 1912226,
-        "sha256": "64feed2bd2b9542b0148a37ae4cd886a51059d48128716ef8fb34c08ad2afcc8"
+        "size": 2605361,
+        "sha256": "dc2bba123919ba6bd210513632ae81104a3b56ac764ab3cddea06fac1a3b26a9"
       }
     }
   },
@@ -573,18 +726,23 @@
     "id": "1.6.2",
     "engine": "Nim",
     "version": "1.6.2",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 103636,
-        "sha256": "b4cef5f4ef116cfe413d61cba41b52f72f6e5ef992ac1b90aa6552020b058090"
+        "size": 104189,
+        "sha256": "25f41aeb16961f83f19563bfe9c2627495cb6c5168373f132e3487a857d5063f"
       },
       "nim.data": {
         "size": 4920118,
         "sha256": "78573370ac4a9716d1a1ab9064ab02160147b1d5c30fd6bd1fe9619ee0f641ba"
       },
       "nim.wasm": {
-        "size": 1919372,
-        "sha256": "5f1e25372452c26b86a85ad63de95a64f5e48d7b2a1437d29507adcdb83f935e"
+        "size": 2612427,
+        "sha256": "2ebee9a8ed0d0a8d82af6a2574c3868c422d572f51655cc95953e9df71fe340e"
       }
     }
   },
@@ -592,18 +750,23 @@
     "id": "1.6.0",
     "engine": "Nim",
     "version": "1.6.0",
+    "formats": [
+      "c",
+      "cpp",
+      "js"
+    ],
     "files": {
       "nim.js": {
-        "size": 103634,
-        "sha256": "fa257671e5d6329bcd47103d17e7a059e086de2f7d2017a7a52cf8bdfd55e74c"
+        "size": 104187,
+        "sha256": "259f27ad06264538cfb3764ebb504ac1ee91982312264897464645844bcea182"
       },
       "nim.data": {
         "size": 4917140,
         "sha256": "7e0a82c979ed1b14f642505c0614c7ef3d8f21eeda87e51ddbfc877259426971"
       },
       "nim.wasm": {
-        "size": 1918015,
-        "sha256": "0996e67b2993b437f7fb422766b2f7d5276b9e9d085e057b7be76a3d6e8c57a7"
+        "size": 2610001,
+        "sha256": "b0ae0538b791c2c87bd891836977bfcbcfdd94f40b73d75e570dfaedfaedce72"
       }
     }
   },
@@ -611,6 +774,13 @@
     "id": "nimony-0.6.5",
     "engine": "Nimony",
     "version": "0.6.5",
+    "formats": [
+      "c",
+      "cpp",
+      "llvm",
+      "nif",
+      "js"
+    ],
     "files": {
       "stdlib.gz": {
         "size": 1904415,
@@ -621,24 +791,24 @@
         "sha256": "0adfd07ab7f9cf9a95bf3111d373934146ebf797257b5b1afe0af2af9905651b"
       },
       "webparse.wasm": {
-        "size": 623597,
-        "sha256": "6fa102bcb053b9b924616339e51f780b5bf379ecfb22c32a52e7f6cae78f9306"
+        "size": 623598,
+        "sha256": "b9cdde545e7c77053b5c1a043ad85f2ba379715aa3991eb628c6da5d3b94a677"
       },
       "nimsem.js": {
         "size": 72047,
         "sha256": "5e6e75c3ac981916fb7e0fdd69c74fb798bbffa4fd4bfbf2548501dea328bf35"
       },
       "nimsem.wasm": {
-        "size": 2866686,
-        "sha256": "c72b046d26134b3e9820c3a7cde5aebe3bc2d82b9e6bd587873918681f52a860"
+        "size": 2866674,
+        "sha256": "0d64260bf03abe703aa8c3424e36e31efa23099639600001ff8048a507007154"
       },
       "shoggoth.js": {
         "size": 71427,
         "sha256": "4c508f2e1b6155339f2b904af1f9f734aac846bbd753cf50f479c1cb6db411a3"
       },
       "shoggoth.wasm": {
-        "size": 2201488,
-        "sha256": "720c585088daccbc4966b1f81c28f03f466998da536da1f4af41b4a7f5254277"
+        "size": 2201476,
+        "sha256": "2ee25dd8d96117e5f6c3552a2c56c886305aa6fba87822bdf52729cfa017e917"
       },
       "jorogumo.js": {
         "size": 64784,
@@ -646,7 +816,15 @@
       },
       "jorogumo.wasm": {
         "size": 602308,
-        "sha256": "4b7a58c39aa96fd98025f7d4233f3718c476717d84687a8e59d2be4baebfc5cc"
+        "sha256": "cd680b6002f556583e6dcec2a0f5cb1f77eb1864e7f0bc172f208fe4c8f1cfb3"
+      },
+      "lengc.js": {
+        "size": 64329,
+        "sha256": "43ef7e697bc953a7f7330ccaccf78bac711cf09113f0c339071b1e0506c1d67c"
+      },
+      "lengc.wasm": {
+        "size": 701281,
+        "sha256": "32b5ba931bb7c5decfdcb1232296e771fe8373d454c985e360750c33db3d3a83"
       }
     }
   }

@@ -2,18 +2,23 @@
   "id": "1.6.10",
   "engine": "Nim",
   "version": "1.6.10",
+  "formats": [
+    "c",
+    "cpp",
+    "js"
+  ],
   "files": {
     "nim.js": {
-      "size": 103639,
-      "sha256": "e39911fb38390378c527dd46d1fd5020252db8431564832a19ab21a5cffaa343"
+      "size": 104192,
+      "sha256": "49d539c94d5d850cf6c0fc7c2c8f5ec8de0f71ec6c649cf79fcdd6dedb66a62c"
     },
     "nim.data": {
       "size": 4941815,
       "sha256": "3b446165499cfe90a0c799f44c9a21e78f29e5fec2141abb94401483d301afb6"
     },
     "nim.wasm": {
-      "size": 1999291,
-      "sha256": "243ea0d8245a4c2597d50cd0b35ab051e21af9993985a8147a79439797ffa403"
+      "size": 2717076,
+      "sha256": "cd7195efd97c09662f09254d3e42239bb15f9141f6868d16f8392b526f4faff5"
     }
   }
 }
