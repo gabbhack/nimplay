@@ -1,0 +1,193 @@
+const { mkdtemp, mkdir, writeFile, readFile, rm } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const { zipSync, unzipSync } = require('fflate');
+
+async function reload(page) {
+  await page.reload();
+  await page.waitForSelector('#run:enabled');
+}
+
+async function download(page, selector) {
+  const saved = page.waitForEvent('download');
+  await page.click(selector);
+  return readFile(await (await saved).path());
+}
+
+module.exports = ({ test, assert, open, source, setSource, addFile }) => {
+  test('Projects: autosave on reload, named snapshots, cancelled replacements and opt-out', async t => {
+    const page = await open(t);
+    const original = await source(page);
+    await setSource(page, 'import lib/helper');
+    await addFile(page, 'lib/helper', 'echo "🌍"');
+    await reload(page);
+    assert.equal(await source(page), 'import lib/helper');
+    await page.getByText('lib/helper.nim', { exact: true }).click();
+    assert.equal(await source(page), 'echo "🌍"');
+    await page.click('#projects');
+    await page.fill('#project-name', 'Demo');
+    await page.click('#save-project');
+    await page.click('#close-projects');
+    await setSource(page, 'echo "later"');
+    await page.click('#projects');
+    await page.fill('#project-name', 'Demo');
+    page.once('dialog', d => d.dismiss());
+    await page.click('#save-project');
+    page.once('dialog', d => d.accept());
+    await page.getByRole('button', { name: 'Open Demo' }).click();
+    await page.getByText('lib/helper.nim', { exact: true }).click();
+    assert.equal(await source(page), 'echo "🌍"');
+    await page.click('#projects');
+    await page.uncheck('#autosave');
+    page.once('dialog', d => d.accept());
+    await page.getByRole('button', { name: 'Delete Demo' }).click();
+    assert.equal(await page.getByRole('button', { name: 'Open Demo' }).count(), 0);
+    await page.click('#close-projects');
+    await setSource(page, 'echo "private"');
+    await reload(page);
+    assert.equal(await source(page), original);
+    assert.ok(!await page.isChecked('#autosave'));
+    assert.ok(!await page.evaluate(() => JSON.stringify(localStorage).includes('private')));
+  });
+
+  test('Projects: restore drafts before a slow compiler catalog can overwrite new edits', async t => {
+    const page = await open(t);
+    await setSource(page, 'echo "draft"');
+    let resume;
+    const paused = new Promise(resolve => { resume = resolve; });
+    await page.route('**/compilers/index.json', async route => {
+      await paused;
+      await route.continue();
+    });
+    const requested = page.waitForRequest('**/compilers/index.json');
+    await page.reload({ waitUntil: 'commit' });
+    await requested;
+    try {
+      assert.equal(await source(page), 'echo "draft"');
+      await setSource(page, 'echo "new edits"');
+    } finally { resume(); }
+    await page.waitForSelector('#run:enabled');
+    assert.equal(await source(page), 'echo "new edits"');
+  });
+
+  test('Projects: settings do not consume the 8 MiB ZIP source allowance', async t => {
+    const page = await open(t);
+    await page.click('#projects');
+    await page.uncheck('#autosave');
+    const zip = zipSync({
+      'nimplay.json': Buffer.from(JSON.stringify({ flags: '', selected: [], packages: [] })),
+      'main.nim': Buffer.from('echo 1'),
+      'large.nim': Buffer.alloc(8 * 1024 * 1024 - 6, 32),
+    });
+    await page.setInputFiles('#project-file', { name: 'large.zip', mimeType: 'application/zip', buffer: Buffer.from(zip) });
+    await page.waitForSelector('#project-manager', { state: 'hidden' });
+    assert.equal(await source(page), 'echo 1');
+    await page.click('#projects');
+    assert.equal(unzipSync(await download(page, '#export-zip'))['large.nim'].length, 8 * 1024 * 1024 - 6);
+  });
+
+  test('Projects: opening and editing a shared link preserves the previous local draft', async t => {
+    const page = await open(t);
+    const base = page.url();
+    await setSource(page, 'echo "local"');
+    page.once('dialog', d => d.accept());
+    await page.goto(base + '#b=' + Buffer.from('echo "shared"').toString('base64url'));
+    await page.waitForFunction(() => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo "shared"');
+    await setSource(page, 'echo "edited"');
+    await reload(page);
+    assert.equal(await source(page), 'echo "edited"');
+    const fresh = await page.context().newPage();
+    await fresh.goto(base);
+    await fresh.waitForSelector('#run:enabled');
+    assert.equal(await source(fresh), 'echo "local"');
+  });
+
+  test('Projects: ZIP and JSON round-trip the files, package pins and compiler settings', async t => {
+    const page = await open(t, '#b=&flags=-d:demo');
+    const requests = [];
+    page.on('request', req => { if (req.url().startsWith('https:')) requests.push(req.url()); });
+    await page.click('#projects');
+    const state = JSON.parse(await download(page, '#export-json'));
+    state.source = 'import lib/helper';
+    state.modules = [['lib/helper.nim', 'echo "Hello 🌍"']];
+    state.packages = ['demo'];
+    state.locks = { demo: 'a'.repeat(40), common: 'b'.repeat(40) };
+    await page.setInputFiles('#project-file', {
+      name: 'project.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(state)),
+    });
+    await page.waitForSelector('#project-manager', { state: 'hidden' });
+    await page.click('#projects');
+    const zip = await download(page, '#export-zip');
+    const files = unzipSync(zip);
+    const read = name => Buffer.from(files[name]).toString();
+    assert.match(read('nimplay.nimble'), /requires "demo"/);
+    assert.match(read('nimplay.nimble'), /bin = @\["main"\]/);
+    assert.deepEqual(JSON.parse(read('nimplay.json')).locks, state.locks);
+    assert.equal(read('lib/helper.nim'), 'echo "Hello 🌍"');
+    await page.click('#close-projects');
+    await setSource(page, 'echo "later"');
+    await page.click('#projects');
+    const upload = buffer => page.setInputFiles('#project-file', { name: 'demo.zip', mimeType: 'application/zip', buffer });
+    await upload(Buffer.from(zipSync({ 'main.nim': Buffer.from('bad'), '../bad.nim': Buffer.from('') })));
+    await page.locator('#project-status').filter({ hasText: 'Invalid project path' }).waitFor();
+    assert.equal(await source(page), 'echo "later"');
+    page.once('dialog', d => d.accept());
+    await upload(zip);
+    await page.waitForSelector('#project-manager', { state: 'hidden' });
+    assert.equal(await source(page), state.source);
+    await page.click('#projects');
+    assert.deepEqual(JSON.parse(await download(page, '#export-json')), state);
+    assert.deepEqual(requests, []);
+  });
+
+  test('Projects: Chromium directory drop, file tree and keyboard-accessible folder picker', async t => {
+    const root = await mkdtemp(join(tmpdir(), 'nimplay-'));
+    t.after(() => rm(root, { force: true, recursive: true }));
+    await mkdir(join(root, 'lib'));
+    await writeFile(join(root, 'main.nim'), 'import lib/helper');
+    await writeFile(join(root, 'README.md'), 'ignored');
+    for (const name of ['helper', 'other', 'third', 'fourth', 'fifth']) {
+      await writeFile(join(root, 'lib', name + '.nim'), 'echo "' + name + '"');
+    }
+    const page = await open(t);
+    const client = await page.context().newCDPSession(page);
+    for (const type of ['dragEnter', 'dragOver', 'drop']) {
+      await client.send('Input.dispatchDragEvent', { type, x: 120, y: 180,
+        data: { items: [], files: [root], dragOperationsMask: 1 } });
+    }
+    await page.locator('#file-tabs button').filter({ hasText: '6 files' }).click();
+    await page.click('#file-tree [title="lib/helper.nim"]');
+    assert.equal(await source(page), 'echo "helper"');
+    await writeFile(join(root, 'main.nim'), 'echo "folder"');
+    await page.click('#projects');
+    await page.setInputFiles('#folder-file', root);
+    await page.waitForSelector('#project-manager', { state: 'hidden' });
+    assert.equal(await source(page), 'echo "folder"');
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.click('#file-tabs button');
+    assert.equal(await page.locator('#file-tree details').count(), 1);
+    assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
+  });
+  test('Share compresses project data and restores it without fetching external code', async t => {
+    const page = await open(t);
+    const text = '# Nim 🌍\n'.repeat(1000);
+    await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+    await setSource(page, text);
+    await addFile(page, 'lib/message', 'echo 42');
+    await page.click('#input');
+    await page.locator('#inputs textarea').first().fill('input');
+    await page.click('#share');
+    await page.getByText('Link copied', { exact: true }).waitFor();
+    const url = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+    assert.ok(url.hash.startsWith('#z=') && url.hash.length < 1000);
+    const recipient = await open(t, url.hash);
+    assert.equal(await source(recipient), text);
+    await recipient.getByText('lib/message.nim', { exact: true }).click();
+    assert.equal(await source(recipient), 'echo 42');
+    assert.equal(await recipient.locator('#inputs textarea').first().inputValue(), 'input');
+    await setSource(recipient, 'echo 43');
+    await recipient.goto(url.origin + '/#z=invalid');
+    await recipient.waitForURL(url.href);
+    assert.equal(await source(recipient), 'echo 43');
+  });
+};

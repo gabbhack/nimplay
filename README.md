@@ -4,7 +4,7 @@ Run a Nim project in a browser and compare its output or generated code
 across compiler versions. Forked from [PMunch's playground](https://github.com/PMunch/nim-playground-frontend/).
 The site is static: a compiler download contains no user code. The program and
 its output stay on the device. **Share** puts every project file, the selected
-package names, flags, compiler versions and output formats in the URL fragment.
+package names and resolved revisions, inputs, flags, compilers and formats in the URL fragment.
 Anyone with the link can read them. Opening a shared link in the same tab asks
 before discarding source or flag edits, including edits in inactive files.
 
@@ -67,7 +67,8 @@ before discarding source or flag edits, including edits in inactive files.
 **+** next to it to add a module. The lowercase `.nim` suffix is added if omitted.
 Module names can include directories, e.g. `lib/message.nim`. Each tab has
 its own cursor and undo history. Rename or delete an extra file from its tab;
-update any imports yourself. Examples replace only `main.nim`.
+update any imports yourself. At six files the tabs become a collapsible
+tree of folders and files. Quick examples replace only `main.nim`.
 
 For example, add these two files and call `echo greeting()` after
 `import lib/message` in `main.nim`:
@@ -86,12 +87,22 @@ proc greeting*(): string = "Hello, " & who
 - **Run** and **Generate** use one snapshot of all files and packages, even
   for queued panes. Changing any module marks earlier results outdated.
   The editor supports up to 64 `.nim` files with simple relative module paths.
-  Project files are not saved on reload. Copy a share link to keep them.
-- Share links keep the original `#b=` payload for `main.nim`, adding `files`
-  for extra sources, `p` for direct dependencies and `flags` for compiler
-  options. The limit is 1.9 million URL characters; some messaging clients
-  accept less. Old single-file links still work. No compiler, registry or
-  package request contains user code.
+- **Projects** saves a local draft by default. Turn off autosave to disable
+  both automatic saving and restoration. Older drafts remain in the list until
+  deleted. A shared link has its own draft in that history entry. Save a named
+  copy to keep a snapshot. All local copies depend on browser storage.
+- Drop a folder or ZIP with `main.nim` at its root, or open it in **Projects**.
+  Only UTF-8 Nim sources and `nimplay.json` are read. ZIPs can have a single
+  enclosing folder. Imports allow 4,096 entries, 8 MiB of sources and 4 MiB of settings.
+  **Export ZIP** includes those sources, a starter `.nimble` manifest and
+  `nimplay.json` with settings and package revisions. **Export JSON** includes
+  the source in one portable project file. Neither export includes installed
+  third-party code. ZIP or JSON imports are limited to 16 MiB.
+- **Share** keeps short and legacy links in `#b=` format. Longer projects can
+  use a gzip-compressed `#z=` fragment through CompressionStream. The URL
+  limit is 1.9 million characters and the expanded payload limit is 8 MiB.
+  Files, inputs and package requests are validated before replacing the editor.
+  No compiler, registry or package request contains user code.
 - Multi-file projects and third-party packages are for **Nim**, not the
   experimental Nimony backend. Nimony sees only `main.nim` and bundled modules.
 
@@ -112,11 +123,17 @@ echo initBigInt(2).pow(100)
 - Opening **Packages** fetches the registry. Search stays local. Neither
   running an `import` nor opening a share link downloads third-party code.
   On another device, open **Packages** and download the missing names listed
-  first. The link carries names, not package source or a version lockfile.
+  first. A share link or exported project pins the GitHub trees of resolved
+  direct and transitive dependencies. A conflicting version is excluded until
+  you explicitly **Replace** it. A package that has never been installed
+  travels by name only.
 - Install only packages you trust. NimPlay downloads `.nim` files from the
   default branches of registered GitHub repositories. The Git Trees API pins
   each download to one tree. If GitHub rate-limits the API, HTTPS and localhost
   can use jsDelivr instead, checking files against SHA-256 in its listing.
+  New CDN downloads pin the sorted source and manifest checksums. If that
+  listing changes, loading the pin stops. Reinstall older unpinned CDN copies
+  before sharing to record their checksums.
 - Literal top-level `srcDir` and `requires` declarations are read from the
   `.nimble` file. Computed values in these declarations stop the download
   rather than guessing a directory or a dependency name. Named dependencies
@@ -135,6 +152,13 @@ echo initBigInt(2).pow(100)
   restrictions as other Nim code.
 
 ## Examples and compiler flags
+
+**Examples → Tutorials** loads a complete project with suggested compilers,
+flags and dependencies. Read the **Lesson** for an explanation, expected output
+and a challenge. The **Nim vs Nimony** series compares language behavior side
+by side. Project lessons ask before discarding edits. Their Markdown supports
+paragraphs, inline code and bold text. Add examples under `public/examples/`
+and list them in `public/examples/index.js`.
 
 Try **Examples → Cellular automaton**, then set `-d:rule=90` in **Flags** and
 run again to see a different pattern. Other shared examples include an ASCII

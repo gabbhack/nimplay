@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="codemirror/lib/codemirror.css">
   <link rel="stylesheet" href="assets/styles.css?v=7">
   <link rel="stylesheet" href="assets/runtime.css">
+  <link rel="stylesheet" href="assets/projects.css">
+  <link rel="stylesheet" href="assets/examples.css">
   <script src="codemirror/lib/codemirror.js"></script>
   <script src="codemirror/mode/nim/nim.js"></script>
   <script type="module" src="assets/app.js?v=7"></script>
@@ -44,29 +46,9 @@
         <label class="picker">Examples<svg><use href="#down"/></svg>
           <select id="examples" aria-label="Load an example">
             <option value="" disabled selected>Examples</option>
-            <optgroup label="Nim &amp; Nimony">
-              <option value="squares">Sum of squares</option>
-              <option value="mandelbrot">ASCII Mandelbrot set</option>
-              <option value="automaton">Cellular automaton</option>
-              <option value="distance">Edit distance</option>
-              <option value="flags">Compiler flags</option>
-              <option value="version">Compiler version</option>
-              <option value="typo">Fix a typo</option>
-            </optgroup>
-            <optgroup label="Nimony only" data-engine="Nimony" disabled>
-              <option value="expressions">Sum types &amp; pattern matching</option>
-              <option value="errors">Catching ErrorCode values</option>
-              <option value="overflow">Detecting signed overflow</option>
-              <option value="itinerary">Nullable references</option>
-            </optgroup>
-            <optgroup label="Nim only" data-engine="Nim" disabled>
-              <option value="bigints">Big integers (Nim package)</option>
-              <option value="json">Planets from JSON</option>
-              <option value="wasm" data-formats="run c cpp nif">Sorting with WASI libc</option>
-            </optgroup>
-            <option value="blank">Empty file</option>
           </select>
         </label>
+        <button id="projects" aria-haspopup="dialog">Projects</button>
         <button id="flags" aria-haspopup="dialog">Flags</button>
         <button id="packages" aria-haspopup="dialog" disabled>Packages<span hidden></span></button>
         <div class="spacer"></div>
@@ -124,7 +106,7 @@
       <div id="package-transfer" hidden><span role="status"></span><button>Cancel</button></div>
     </div>
     <div id="package-list"></div>
-    <div class="package-note"><strong>Nim only.</strong> Downloads include named dependencies from the default branches on GitHub. Only install packages you trust.</div>
+    <div class="package-note"><strong>Nim only.</strong> Downloads include dependencies. Review revision conflicts before replacing packages. Only install packages you trust.</div>
   </dialog>
   <template id="package-row">
     <div class="entry">

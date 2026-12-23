@@ -268,3 +268,7 @@ footer, .package-note { color: var(--dim); padding: 10px 18px; border-top: 1px s
   .pane-tools .compiler { width: 103px; }
   .pane-tools button { min-width: 33px; }
 }
+@container (max-width: 425px) {
+  #smaller, #larger { display: none; }
+}
+#source .toolbar { flex-wrap: wrap; }

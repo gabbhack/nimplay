@@ -1799,6 +1799,7 @@ task test, "not an install dependency":
       return { type: 'blob', path, size: Buffer.byteLength(body) };
     });
     files.set(treeURL(repo), JSON.stringify({ sha: treeId, tree, truncated: false }));
+    files.set(treeURL(repo).replace('HEAD', treeId), files.get(treeURL(repo)));
   }
   await page.route(/^https:\/\/(?:api\.github\.com|raw\.githubusercontent\.com)\//, route => {
     const url = route.request().url();
@@ -2064,6 +2065,7 @@ test('Project: Share restores files, flags, output formats and explicit package 
     const link = new URL(await first.evaluate(() => navigator.clipboard.readText()));
     const params = new URLSearchParams(link.hash.slice(1));
     assert.equal(params.get('p'), 'greeting');
+    assert.deepEqual(JSON.parse(Buffer.from(params.get('r'), 'base64url')), { greeting: treeId, common: treeId });
     assert.equal(params.get('flags'), '-d:sharedProject');
     assert.equal(Buffer.from(params.get('b'), 'base64url').toString(), main);
     const page = await open(t, link.hash);
@@ -2199,7 +2201,7 @@ test('Packages: a shared root survives removing the package that downloaded it',
   await packageAction(page, 'other', 'Remove', 'Download');
   assert.equal(await page.textContent('#packages span'), '1');
   assert.ok(await pkgRow(page, 'common').getByText('Remove').isVisible());
-  assert.equal(requests.filter(url => url === treeURL('common')).length, 1);
+  assert.equal(requests.filter(url => url === treeURL('common').replace('HEAD', treeId)).length, 1);
   await page.click('#close-packages');
   await run(page);
   assert.equal(await page.textContent('.output'), 'Hello\n');
@@ -2501,3 +2503,6 @@ const helpers = { test, assert, open, run, waitForExit, source, setSource, addFi
 require('./runtime.cjs')(helpers);
 require('./explorers.cjs')(helpers);
 require('./formatter.cjs')(helpers);
+require('./projects.cjs')(helpers);
+require('./locks.cjs')(helpers);
+require('./examples.cjs')(helpers);
