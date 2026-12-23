@@ -15,8 +15,9 @@ link in the same tab asks before replacing unsaved edits.
   or just one if the browser reports at most 4 GiB of RAM, a mobile device or
   a coarse primary pointer. Queued runs can be stopped before they download.
 - **Diff** compares stdout line by line with the first pane, excluding stderr
-  and compiler messages. It marks missing lines and reports when either output
-  exceeds 4,096 lines. Editing the source marks old results as outdated.
+  and compiler messages. It labels missing and changed empty lines and reports
+  when either output exceeds 4,096 lines. **Copy output** copies the original
+  output without diff annotations. Editing the source marks old results as outdated.
 - Nothing is downloaded until you run or install a compiler. **Compilers**
   lists the installed packages, actual download progress, and removal controls.
   Sizes and progress count package bytes before HTTP compression, not network
@@ -24,16 +25,26 @@ link in the same tab asks before replacing unsaved edits.
   removed with the last installed Nim version. Nimony does not need it.
   HTTPS or localhost enables SHA-256 verification and Cache Storage.
   The cache is best-effort: the browser may evict packages under storage
-  pressure. Download them again if needed. No persistent storage permission is
-  requested. Tabs check Cache Storage before downloading and use Web Locks to
-  coordinate updates. A catalog digest in localStorage prevents older tabs
-  from pruning a newer deployment. Without these storage and locking APIs,
-  packages only last for the current page.
-  Source code and results are not saved to the compiler cache.
-- On small screens switch between **Code** and **Output**. Select a diagnostic
-  to return to the source location. Tab accepts a completion, Enter inserts a
-  newline and Ctrl+Space requests suggestions for the current word. Suggestions
-  use Nim keywords and words in the file, not a language server. Errors are
+  pressure. **Partial** packages count toward the cached total but are not
+  installed. Choose **Download** or **Run** to verify the cached files and
+  fetch only missing or damaged components. **Remove** clears the tab's copy
+  even if storage is unavailable. Files that could not be deleted stay in the
+  cached total until the manager confirms they are gone. Choose **Retry removal**
+  to delete the remaining files without downloading anything.
+  The manager refreshes when opened and listens for changes from
+  other tabs where supported. No persistent storage permission is requested.
+  Tabs check Cache Storage before downloading and use Web Locks to coordinate
+  updates. A catalog digest in localStorage prevents older tabs from pruning
+  a newer deployment. Without these storage and locking APIs, packages only
+  last for the current page. Source and results are never saved in this cache.
+- On small screens switch between **Code** and **Output**. Select a linked
+  diagnostic to return to its location in `main.nim`. For runtime errors in the
+  standard library, NimPlay uses the innermost valid `main.nim` stack frame if
+  there is no direct location. Native stack frames usually identify a line,
+  not a column. Errors without a user location remain plain text.
+  Tab accepts a completion, Enter inserts a newline and Ctrl+Space requests
+  suggestions for the current word. Suggestions use Nim keywords and words
+  in the file, not a language server. Errors are
   collected on run, not on each edit. Use **Examples → Fix a typo** to try a
   compiler-suggested replacement.
 
