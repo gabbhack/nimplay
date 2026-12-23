@@ -38,6 +38,7 @@ function outcome(result, compare) {
     return { value: 'Compilation failed', detail: reason };
   }
   if (compare === 'check') return { value: 'Passed' };
+  if (compare === 'wasm') return { value: 'Built' };
   // Compare cases individually. Concatenation can hide changes at case boundaries.
   if (compare === 'exit') {
     if (result.trap) return { value: 'Trap: ' + result.trap };
@@ -105,7 +106,8 @@ export function initRegression({ compilers, snapshot, issueLink, copy, notice })
         <label>From Nim<select id="regression-from" autofocus></select></label>
         <label>To Nim<select id="regression-to"></select></label>
         <label>Compare<select id="regression-compare">
-          <option value="check">Compilation</option>
+          <option value="check">Nim Check</option>
+          <option value="wasm">Compilation</option>
           <option value="exit">Exit code</option>
           <option value="stdout">stdout</option>
         </select></label>
@@ -144,6 +146,10 @@ export function initRegression({ compilers, snapshot, issueLink, copy, notice })
     }
   }
 
+  function outputFormat() {
+    return ['exit', 'stdout'].includes(compare.value) ? 'run' : compare.value;
+  }
+
   function refresh() {
     range = available.slice(from.selectedIndex, to.selectedIndex + 1);
     const binary = mode.value === 'binary';
@@ -151,12 +157,13 @@ export function initRegression({ compilers, snapshot, issueLink, copy, notice })
       'Binary search assumes a monotone change. It can miss a regression that later disappears.' :
       'Linear scan compares every version with the first.';
     help.append(' The first Nim pane supplies the flags.');
-    if (compare.value === 'check') help.append(' Compilation uses Nim Check.');
+    if (compare.value === 'check') help.append(' Check stops after semantic analysis.');
+    if (compare.value === 'wasm') help.append(' Compilation builds and links WASM without running it.');
     if (available.length < versions.length) help.append(' Only versions with Check are listed.');
     start.disabled = range.length < 2;
     size.textContent = available.length < 2 ? 'At least two Nim versions are required.' :
       start.disabled ? 'Choose an earlier start version.' :
-      estimate(range, compare.value === 'check' ? 'check' : 'run', binary);
+      estimate(range, outputFormat(), binary);
   }
 
   function running(active) {
@@ -221,7 +228,7 @@ export function initRegression({ compilers, snapshot, issueLink, copy, notice })
   async function search() {
     clear();
     running(true);
-    const binary = mode.value === 'binary', format = compare.value === 'check' ? 'check' : 'run';
+    const binary = mode.value === 'binary', format = outputFormat();
     const rows = [], comparison = compare.selectedOptions[0].textContent;
     const scan = current = { range, binary, comparison, rows };
     let compiler;
@@ -251,7 +258,7 @@ export function initRegression({ compilers, snapshot, issueLink, copy, notice })
 
   if (checks.length < 2) {
     compare.options[0].disabled = true;
-    compare.value = 'exit';
+    compare.value = 'wasm';
   }
   options();
   dialog.onchange = event => {

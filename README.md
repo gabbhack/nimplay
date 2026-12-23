@@ -35,7 +35,8 @@ including edits in inactive files.
   Sizes and progress count package bytes before HTTP compression, not network
   traffic. All Nim versions share one ~25 MB C toolchain, downloaded once and
   removed with the last installed Nim version. Generating C, C++, JS or NIF
-  only downloads the Nim frontend. Run or a full install adds the toolchain.
+  only downloads the Nim frontend. Run, WASM, WAT and full installs add the
+  toolchain. Nim Check never needs it.
   Nimony does not need it.
   HTTPS or localhost enables SHA-256 verification and Cache Storage.
   The cache is best-effort: the browser may evict packages under storage
@@ -210,8 +211,11 @@ echo initBigInt(2).pow(100)
   same tab. Each write uses the latest cache shared across tabs. If removal
   fails, use **Retry removal**; the package stays installed until the change is
   saved. To update a package, remove and download it again. The combined limit
-  is 32 packages, 512 source files and 8 MiB. Compilation uses the same WASI
-  restrictions as other Nim code.
+  is 32 packages, 512 source files and 8 MiB. If a recipient's cached
+  dependencies and unresolved pins exceed the package limit, the project
+  keeps its original pins and pauses package use. Choose **Omit** to narrow
+  the selection without uninstalling anything. Compilation uses the same
+  WASI restrictions as other Nim code.
 
 ## Examples and compiler flags
 
@@ -260,8 +264,10 @@ options or pragmas to Clang or the linker.
 Choose **Find regression** in Output, select an inclusive Nim version range and
 check the estimated download before starting. The scan freezes the project,
 input cases, installed dependencies and the effective flags of the first Nim
-pane. With only Nimony open it uses global flags. **Compilation** uses Nim
-Check. **Exit code** and **stdout** run the program and compare each case
+pane. With only Nimony open it uses global flags. **Nim Check** stops after
+semantic analysis. **Compilation** builds, links and validates the WASM module
+without starting it, catching errors such as a missing external symbol.
+**Exit code** and **stdout** run the program and compare each case
 separately. A failed compilation, a WebAssembly trap and a nonzero program
 exit are distinct outcomes. Non-UTF-8 stdout is shown as escaped bytes.
 
@@ -290,10 +296,11 @@ Review it before posting. NimPlay never submits the issue.
 
 ### WASM and input
 
-**Run** and **WAT** show the executable size and compilation time, excluding
-downloads. Select the size to inspect imports and exports. **Download WASM**
-saves the exact linked module. **WAT** uses the bundled WebAssembly Binary
-Toolkit to disassemble it without execution. Nim uses WASI for both modes.
+**Run**, **WASM** and **WAT** show the executable size and compilation time,
+excluding downloads. Select the size to inspect imports and exports.
+**Download WASM** saves the exact linked module. Choose **WASM** to build
+without starting the program. **WAT** also disassembles the module with the
+bundled WebAssembly Binary Toolkit. Nim uses WASI for all three modes.
 Nimony modules require the host imports shown in the inspector.
 
 **Input** supplies stdin for Nim. In **Test cases**, enter up to 16 inputs and
@@ -305,10 +312,10 @@ with the Share link.
 
 ## Generated code
 
-| Compiler | Output formats besides Run |
+| Compiler | Generated source and intermediate formats |
 | --- | --- |
 | Nim 1.6, 2.0, 2.2 | C, C++, JS |
-| Nim 2.4 | C, C++, NIF, JS |
+| Nim 2.4 and devel | C, C++, NIF, JS |
 | Nimony | C, C++, LLVM IR, NIF, JS |
 
 Generated code uses syntax highlighting, including in **Diff**. To compare

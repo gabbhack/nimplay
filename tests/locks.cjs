@@ -1,4 +1,4 @@
-module.exports = ({ test, assert, open, run, setSource, nim }) => {
+module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
   const pins = { greeting: 'a'.repeat(40), common: 'b'.repeat(40) };
   const previous = 'c'.repeat(40);
   const registry = 'https://raw.githubusercontent.com/nim-lang/packages/master/packages.json';
@@ -109,6 +109,31 @@ module.exports = ({ test, assert, open, run, setSource, nim }) => {
     await row(page, 'common').getByText('Download').click();
     await page.locator('#package-status.failed').filter({ hasText: 'Package limit' }).waitFor();
     assert.deepEqual(await state(page), { locks, names: ['absent0'], mounted: [] });
+  });
+
+  test('Locks: extra cached sources on another device cannot make a draft unreadable', async t => {
+    const page = await open(t);
+    await repositories(page);
+    await page.click('#packages');
+    const common = row(page, 'common');
+    await common.getByText('Download').click();
+    await common.getByText('Remove').waitFor();
+    await page.click('#close-packages');
+
+    // The sender pinned one complete 32-package graph but had no copy of common.
+    const locks = Object.fromEntries(Array.from({ length: 32 }, (_, i) => ['absent' + i, previous]));
+    await page.goto(page.url() + '#b=&p=absent0,common&r=' + Buffer.from(JSON.stringify(locks)).toString('base64url'));
+    await page.locator('#packages span').filter({ hasText: 'Over limit' }).waitFor();
+    assert.deepEqual(await state(page), { locks, names: ['absent0', 'common'], mounted: [] });
+    await setSource(page, 'echo 3');
+    await page.reload();
+    await page.waitForSelector('#run:enabled');
+    assert.equal(await source(page), 'echo 3');
+    assert.deepEqual((await state(page)).locks, locks);
+    await page.click('#packages');
+    await page.locator('#package-status').filter({ hasText: 'More than 32' }).waitFor();
+    await row(page, 'absent0').getByText('Omit').click();
+    assert.deepEqual(await state(page), { locks: { common: previous }, names: ['common'], mounted: ['common'] });
   });
 
   test('Locks: mismatched revisions require explicit replacement, including an installed dependency', async t => {

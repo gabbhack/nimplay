@@ -1,6 +1,24 @@
 const { readFile } = require('node:fs/promises');
 
 module.exports = ({ test, assert, open, run, setSource, nim, nimony }) => {
+  test('WASM builds a downloadable binary without executing the program or loading WABT', async t => {
+    const engines = [nim, nimony].filter(Boolean);
+    const page = await open(t, `#v=${engines.map(c => c.id)}&f=${engines.map(() => 'wasm')}`);
+    const requests = [];
+    page.on('request', request => requests.push(request.url()));
+    await setSource(page, 'when not declared(echo): import std/syncio\nvar items = [10, 20]\nvar i = 2\necho items[i]');
+    await run(page);
+    for (const pane of await page.locator('article').all()) {
+      const saved = page.waitForEvent('download');
+      await pane.locator('.download-wasm').click();
+      const bytes = await readFile(await (await saved).path());
+      assert.ok(WebAssembly.validate(bytes));
+      assert.equal(await pane.locator('.result').textContent(), `Built main.wasm (${bytes.length} bytes).\n`);
+      assert.doesNotMatch(await pane.locator('.wasm-bar span').textContent(), /Run/);
+    }
+    assert.ok(!requests.some(url => url.includes('/wabt/')));
+  });
+
   test('WAT disassembles the downloadable module without starting it', async t => {
     const engines = [nim, nimony].filter(Boolean);
     const page = await open(t, `#v=${engines.map(c => c.id)}&f=${engines.map(() => 'wat')}`);

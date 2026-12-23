@@ -164,7 +164,8 @@ async function compileNim(files, source, format, { defines, opt, checks, bounds 
   return { sources, header: fs.readFile('/nim/lib/nimbase.h') };
 }
 
-// Capture the exact linked bytes before instantiation. WAT never starts the program.
+// All three paths share linking and validation. Only Run starts the program.
+const linksWasm = format => ['run', 'wasm', 'wat'].includes(format);
 const runtime = {};
 let started;
 async function runWasm(bytes, format, execute) {
@@ -174,6 +175,10 @@ async function runWasm(bytes, format, execute) {
   runtime.wasm = new Blob([bytes], { type: 'application/wasm' });
   runtime.imports = WebAssembly.Module.imports(module);
   runtime.exports = WebAssembly.Module.exports(module);
+  if (format === 'wasm') {
+    generated = { output: `Built main.wasm (${bytes.byteLength} bytes).\n` };
+    return 0;
+  }
   if (format === 'wat') {
     importScripts('../compilers/wabt/wabt.js');
     const wabt = await self.WabtModule();
@@ -225,7 +230,7 @@ async function runCases(module, cases = []) {
 }
 
 async function runNim(files, source, format, options, project) {
-  const link = format === 'run' || format === 'wat';
+  const link = linksWasm(format);
   postMessage({ stage: link || format === 'check' ? 'Checking' : 'Compiling' });
   const result = await compileNim(files, source, link ? 'run' : format, options, project);
   if (!link) return result;
@@ -345,7 +350,7 @@ async function runNimony(files, source, format, { defines, opt, checks, bounds }
   if (format === 'js') {
     return stage('jorogumo', ['j', ...platform, '--browser', '-o:main.js', input], 'main.js');
   }
-  if (format !== 'run' && format !== 'wat') {
+  if (!linksWasm(format)) {
     const file = 'out/' + id + '.' + (format === 'llvm' ? 'll' : format);
     return stage('lengc', [format, ...platform, '--bits:32', '--compileOnly', '--isMain',
       '--nimcache:out', input], file);

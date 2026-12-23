@@ -10,7 +10,8 @@ const list = $('#package-list');
 let stored = new Map(), temporary = new Map(), installed = new Map();
 let index, loading, request, error, db, changed, retryRemoval;
 const entries = new Map();
-let roots = new Map(), locks = new Map();
+let roots = new Map(), locks = new Map(), overLimit = false;
+const limitMessage = 'More than 32 packages including unresolved pins. Omit a package to use this selection.';
 
 // Store one complete graph, including binary source blobs, in one transaction.
 // A private window or a full disk must not prevent use in the current tab.
@@ -76,7 +77,15 @@ function selectedPackages(selection = roots, graph = installed) {
   return packages;
 }
 
-export function packageSnapshot() { return selectedPackages().filter(pkg => !mismatch(pkg)); }
+function exceedsLimit(active) {
+  return new Set([...locks.keys(), ...active.map(pkg => pkg.name)]).size > 32;
+}
+
+export function packageSnapshot() {
+  // A recipient can have cached dependencies the sender did not have.
+  // Keep the original pins and withhold the graph until the user narrows it.
+  return overLimit ? [] : selectedPackages().filter(pkg => !mismatch(pkg));
+}
 
 function updateCount() {
   const badge = button.querySelector('span');
@@ -88,11 +97,12 @@ function updateCount() {
   if (!absent.length && !active.some(mismatch)) {
     for (const name of locks.keys()) if (!active.some(pkg => pkg.name === name)) locks.delete(name);
   }
+  overLimit = exceedsLimit(active);
   const conflicts = [...installed.values()].filter(pkg => locks.has(pkg.name) && mismatch(pkg)).map(pkg => pkg.name);
   badge.hidden = !roots.size;
-  badge.textContent = conflicts.length ? `${conflicts.length} mismatch${conflicts.length > 1 ? 'es' : ''}` :
+  badge.textContent = overLimit ? 'Over limit' : conflicts.length ? `${conflicts.length} mismatch${conflicts.length > 1 ? 'es' : ''}` :
     absent.length ? `${absent.length} missing` : active.length || '';
-  button.title = [conflicts.length && `Revision mismatch: ${conflicts.join(', ')}`,
+  button.title = overLimit ? limitMessage : [conflicts.length && `Revision mismatch: ${conflicts.join(', ')}`,
     absent.length && `Not downloaded: ${absent.map(name => label(name, roots.get(name))).join(', ')}`].filter(Boolean).join('\n') || 'Manage Nim packages';
   return absent.length + conflicts.length;
 }
@@ -175,7 +185,7 @@ function checkSelection(name, additions) {
   const graph = additions ? new Map([...installed, ...additions]) : installed;
   const active = selectedPackages(next, graph);
   if ([...next].every(key => graph.has(key)) && !active.some(mismatch)) return;
-  if (new Set([...locks.keys(), ...active.map(pkg => pkg.name)]).size > 32) {
+  if (exceedsLimit(active)) {
     throw Error('Package limit: 32 packages including unresolved pins.');
   }
 }
@@ -255,7 +265,7 @@ function row(item, active) {
     action.textContent = repo ? 'Download' : 'Unsupported';
     if (roots.has(name)) info.prepend('From shared link · ');
   }
-  if (!pkg || replace) {
+  if (!pkg || replace || overLimit) {
     const sha = locks.get(name);
     if (sha) {
       info.append(` · Pinned ${revisionLabel(sha)}`);
@@ -269,7 +279,8 @@ function row(item, active) {
       el.append(skip);
     }
   }
-  action.disabled = !!request || !repo || (required && !replace);
+  action.hidden = overLimit && roots.has(name);
+  action.disabled = overLimit || !!request || !repo || (required && !replace);
   action.onclick = () => change(source, replace);
   return el;
 }
@@ -287,8 +298,8 @@ function render() {
   }
   const pinned = [...requested, ...installed.values()].filter(matches);
   list.replaceChildren(...[...pinned, ...available.slice(0, 20)].map(item => row(item, active)));
-  status.classList.toggle('failed', !!error);
-  status.textContent = error || (loading ? 'Loading nim-lang/packages…' : !list.childElementCount ? 'No matching packages.' :
+  status.classList.toggle('failed', overLimit || !!error);
+  status.textContent = overLimit ? limitMessage : error || (loading ? 'Loading nim-lang/packages…' : !list.childElementCount ? 'No matching packages.' :
     `${installed.size} installed · ${available.length > 20 ? 'Showing first 20 of ' : ''}${available.length} available`);
   if (!index && !loading) {
     const retry = document.createElement('button');

@@ -21,7 +21,7 @@ const run = $('#run');
 const dialog = $('#compilers');
 const diff = $('#diff');
 const formatNames = { run: 'Run', c: 'C', cpp: 'C++', llvm: 'LLVM IR', nif: 'NIF', js: 'JS',
-  wat: 'WAT', check: 'Check', macro: 'Expand Macro', arc: 'Expand ARC', ast: 'AST', typed: 'Typed AST' };
+  wasm: 'WASM', wat: 'WAT', check: 'Check', macro: 'Expand Macro', arc: 'Expand ARC', ast: 'AST', typed: 'Typed AST' };
 const limit = 6;
 const input = initInput(() => { clearProblem(); revised(); });
 let cleanInputs = '[]';
@@ -623,7 +623,7 @@ function applyState(link) {
   setFlags(cleanFlags);
   savedLayout = null;
   project.reset(link.files);
-  if (selectPackages(link.packages ?? (embedded ? [] : null), link.locks)) notice('Open Packages to review missing or mismatched dependencies.');
+  if (selectPackages(link.packages ?? (embedded ? [] : null), link.locks)) notice('Open Packages to review unresolved dependencies.');
   selected = link.selected;
   if (compilers.length) loadPanes(selected);
   applying = false;
