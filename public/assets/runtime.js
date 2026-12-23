@@ -105,13 +105,13 @@ function caseResults(cases) {
   table.className = 'case-results';
   table.innerHTML = '<thead><tr><th>Input</th><th>Expected</th><th>Actual</th><th>Status</th></tr></thead><tbody></tbody>';
   const normalize = value => value.replace(/\r\n/g, '\n').replace(/\n$/, '');
-  for (const { input, expected, actual, code } of cases) {
+  for (const { input, expected, actual, code, escaped, trap } of cases) {
     const row = table.tBodies[0].insertRow();
     for (const value of [input, expected, actual]) row.insertCell().textContent = value;
-    const pass = !code && normalize(expected) === normalize(actual);
+    const pass = !code && !escaped && normalize(expected) === normalize(actual);
     const status = row.insertCell();
     status.className = pass ? 'pass' : 'fail';
-    status.textContent = code ? `Exit ${code}` : pass ? 'Pass' : 'Fail';
+    status.textContent = trap ? 'Trap' : code ? `Exit ${code}` : escaped ? 'Non-UTF-8' : pass ? 'Pass' : 'Fail';
   }
   return table;
 }
