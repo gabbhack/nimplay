@@ -150,6 +150,10 @@ let summit = (ref Stop)(name: "Summit", next: nil)
 let camp = (ref Stop)(name: "Base camp", next: summit)
 itinerary((ref Stop)(name: "Village", next: camp))
 `,
+  bigints: `# Open Packages, search for bigints and click Download.
+import pkg/bigints
+echo initBigInt(2).pow(100)
+`,
   json: `import std/json
 
 let nightSky = parseJson("""[

@@ -1,8 +1,9 @@
-import { catalog, mb, sizeOf, cacheChanges, refreshCache } from './compilers.js?v=4';
-import { examples } from './examples.js';
+import { catalog, mb, sizeOf, cacheChanges, refreshCache } from './compilers.js?v=6';
+import { examples } from './examples.js?v=6';
 import { normalizeFlags } from './flags.js';
 import { highlight } from './highlight.js';
-import { editor, sourceLocation, runtimeLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js?v=4';
+import { initPackages, selectPackages, packageNames, packageSnapshot } from './package-manager.js';
+import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, readLink, share, copy } from './editor.js?v=6';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];
@@ -77,7 +78,7 @@ flagDialog.querySelector('form').onsubmit = event => {
   flagDialog.close();
 };
 
-$('#share').onclick = () => share(panes.map(p => p.compiler.id), panes.map(p => p.format), flags);
+$('#share').onclick = () => share(panes.map(p => p.compiler.id), panes.map(p => p.format), flags, packageNames());
 function refreshDownloads() {
   // Keep the last known inventory if storage becomes unavailable.
   refreshCache(compilers).then(update).catch(() => {});
@@ -253,7 +254,7 @@ function addPane(compiler, format = 'run') {
   };
   el.querySelector('.single').onclick = () => {
     if (pane.compiler.stage) pane.compiler.request.abort();
-    else execute(pane, editor.getValue(), revision);
+    else execute(pane, snapshot(), revision);
   };
   el.querySelector('.copy').onclick = () => {
     // Don't copy Diff annotations into the program's output.
@@ -277,7 +278,9 @@ diff.onclick = () => {
 };
 
 function formatIssue(issue) {
-  return `${issue.file.split('/').pop()}:${issue.line}:${issue.column} ${issue.level}: ${issue.message}`;
+  const file = issue.file.startsWith('/packages/') ? issue.file.slice(1) :
+    issue.file.startsWith('/tmp/') ? issue.file.slice(5) : issue.file.split('/').pop();
+  return `${file}:${issue.line}:${issue.column} ${issue.level}: ${issue.message}`;
 }
 
 // Custom highlights paint text ranges without creating an inline box per
@@ -438,11 +441,18 @@ function revised() {
   update();
 }
 editor.on('change', revised);
-async function execute(pane, source, rev) {
+editor.on('filesChanged', revised);
+
+// Snapshot once before entering the run queue, not when each slot opens.
+function snapshot() {
+  return { ...project.snapshot(), flags, packages: packageSnapshot() };
+}
+
+async function execute(pane, { source, flags, modules, packages }, rev) {
   pane.result = null;
   clearProblem();
   const { compiler, format } = pane;
-  const result = await compiler.start(source, format, flags);
+  const result = await compiler.start(source, format, flags, { modules, packages });
   if (result) {
     if (rev === revision) {
       for (const issue of result.diagnostics) issue.location = sourceLocation(issue, result.stderr);
@@ -473,9 +483,9 @@ run.onclick = async () => {
   if (batch || panes.some(p => p.compiler.stage)) return stop();
   view('results');
   batch = new AbortController();
-  const source = editor.getValue(), rev = revision;
+  const input = snapshot(), rev = revision;
   try {
-    await Promise.all(panes.map(pane => execute(pane, source, rev)));
+    await Promise.all(panes.map(pane => execute(pane, input, rev)));
   } finally {
     if (!batch.signal.aborted && rev === revision) highlightError(panes);
     batch = null;
@@ -518,6 +528,7 @@ $('#examples').onchange = ({ target }) => {
     loadPanes(savedLayout);
     savedLayout = null;
   }
+  project.show('main.nim');
   editor.setValue(examples[target.value]);
   target.value = '';
   editor.focus();
@@ -530,7 +541,7 @@ function navigate() {
   const next = history.state?.nimplayPosition ?? (currentUrl ? position + 1 : 0);
   const link = readLink();
   const wouldDiscard = link && (
-    (!editor.isClean() && editor.getValue() !== link.source) ||
+    project.wouldDiscard(link.files) ||
     (flags !== cleanFlags && flags !== link.flags)
   );
   if (!link || (wouldDiscard && !confirm('Discard unsaved changes and open the shared code?'))) {
@@ -551,13 +562,13 @@ function navigate() {
   cleanFlags = link.flags;
   setFlags(cleanFlags);
   savedLayout = null;
-  editor.setValue(link.source);
-  editor.clearHistory();
-  editor.markClean();
+  project.reset(link.files);
+  if (selectPackages(link.packages)) notice('Open Packages to download the dependencies of this project.');
   selected = link.selected;
   if (compilers.length) loadPanes(selected);
   view('editor');
 }
+await initPackages(() => { clearProblem(); revised(); });
 window.addEventListener('hashchange', navigate);
 navigate();
 

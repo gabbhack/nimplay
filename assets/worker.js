@@ -88,7 +88,28 @@ function emit(fs, path) {
   return 0;
 }
 
-async function compileNim(files, source, format, { defines, opt, checks, bounds }) {
+// Never derive a tool argument or a path into the SDK from a shared file
+// name. Only Nim source files are mounted; /out belongs to the compiler.
+async function mountProject(fs, { modules = [], packages = [] }) {
+  function write(root, path, data) {
+    if (!/^(?:\w[\w.+-]*\/)*\w[\w.+-]*\.nim$/.test(path)) throw Error('Invalid Nim module path.');
+    const file = `${root}/${path}`;
+    fs.mkdirTree(file.slice(0, file.lastIndexOf('/')));
+    fs.writeFile(file, data);
+  }
+  for (const [path, text] of modules) {
+    if (path === 'main.nim') throw Error('Duplicate main.nim.');
+    write('/tmp', path, text);
+  }
+  for (const { name, files } of packages) {
+    if (!/^\w[\w.-]*$/.test(name)) throw Error('Invalid package name.');
+    for (const { path, data } of files) {
+      write('/packages/' + name, path, new Uint8Array(await data.arrayBuffer()));
+    }
+  }
+}
+
+async function compileNim(files, source, format, { defines, opt, checks, bounds }, project) {
   const nim = await factory(files, 'nim')({
     wasmBinary: files['nim.wasm'], thisProgram: '/nim/bin/nim',
     getPreloadedPackage: () => files['nim.data'],
@@ -100,6 +121,7 @@ async function compileNim(files, source, format, { defines, opt, checks, bounds 
   fs.symlink('/nim/bin/nim', '/proc/self/exe');
   fs.mkdir('/out');
   fs.writeFile('/tmp/main.nim', source);
+  await mountProject(fs, project);
   const args = [format, ...defines.map(d => 'define:' + d), 'opt:' + opt];
   if (checks !== undefined) args.push('checks:' + (checks ? 'on' : 'off'));
   if (bounds !== undefined) args.push('boundchecks:' + (bounds ? 'on' : 'off'));
@@ -126,9 +148,9 @@ async function compileNim(files, source, format, { defines, opt, checks, bounds 
   return { sources, header: fs.readFile('/nim/lib/nimbase.h') };
 }
 
-async function runNim(files, source, format, options) {
+async function runNim(files, source, format, options, project) {
   postMessage({ stage: format === 'run' ? 'Checking' : 'Compiling' });
-  const result = await compileNim(files, source, format, options);
+  const result = await compileNim(files, source, format, options, project);
   if (format !== 'run') return result;
   const { sources, header } = result;
   postMessage({ stage: 'Compiling' });
@@ -278,10 +300,10 @@ self.onmessage = async ({ data: { job } }) => {
     postMessage({ code: 1, output: '', stderr: 'Incompatible compiler client. Reload the page.\n', diagnostics: [] });
     return;
   }
-  const { engine, files, source, format, options } = job;
+  const { engine, files, source, format, options, project = {} } = job;
   let code = 1, failure = '';
   try {
-    code = await (engine === 'Nimony' ? runNimony : runNim)(files, source, format, options);
+    code = await (engine === 'Nimony' ? runNimony : runNim)(files, source, format, options, project);
   } catch (error) {
     if (error.name === 'ExitStatus') code = error.status;
     else if (error.message !== '') failure = (error.message || String(error)) + '\n';

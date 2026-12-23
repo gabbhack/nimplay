@@ -7,10 +7,10 @@
   <title>Nim Playground</title>
   <link rel="icon" href="assets/logo_bw.png">
   <link rel="stylesheet" href="codemirror/lib/codemirror.css">
-  <link rel="stylesheet" href="assets/styles.css?v=4">
+  <link rel="stylesheet" href="assets/styles.css?v=6">
   <script src="codemirror/lib/codemirror.js"></script>
   <script src="codemirror/mode/nim/nim.js"></script>
-  <script type="module" src="assets/app.js?v=4"></script>
+  <script type="module" src="assets/app.js?v=6"></script>
 </head>
 <body data-view="editor">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -39,7 +39,6 @@
   <main>
     <section id="source" aria-label="Source code">
       <div class="toolbar">
-        <strong class="filename">main.nim</strong>
         <label class="picker">Examples<svg><use href="#down"/></svg>
           <select id="examples" aria-label="Load an example">
             <option value="" disabled selected>Examples</option>
@@ -59,6 +58,7 @@
               <option value="itinerary">Nullable references</option>
             </optgroup>
             <optgroup label="Nim only" data-engine="Nim" disabled>
+              <option value="bigints">Big integers (Nim package)</option>
               <option value="json">Planets from JSON</option>
               <option value="wasm" data-formats="run c cpp nif">Sorting with WASI libc</option>
             </optgroup>
@@ -66,9 +66,17 @@
           </select>
         </label>
         <button id="flags" aria-haspopup="dialog">Flags</button>
+        <button id="packages" aria-haspopup="dialog" disabled>Packages<span hidden></span></button>
         <div class="spacer"></div>
         <button id="smaller" title="Decrease font size" aria-label="Decrease font size">A−</button>
         <button id="larger" title="Increase font size" aria-label="Increase font size">A+</button>
+      </div>
+      <div id="files">
+        <div id="file-tabs" role="group" aria-label="Project files"></div>
+        <button id="add-file" aria-label="New file" title="New file" aria-haspopup="dialog"><svg><use href="#plus"/></svg></button>
+        <div class="spacer"></div>
+        <button id="rename-file" hidden aria-haspopup="dialog">Rename</button>
+        <button id="delete-file" hidden aria-label="Delete file" title="Delete file"><svg><use href="#close"/></svg></button>
       </div>
       <div id="editor"></div>
       <div id="hints" hidden></div>
@@ -91,6 +99,35 @@
     <div id="inventory"></div>
     <footer></footer>
   </dialog>
+  <dialog id="file-dialog" aria-labelledby="file-title">
+    <form>
+      <div class="toolbar"><h2 id="file-title">New file</h2></div>
+      <div class="package-info">
+        <label for="file-name">File name</label>
+        <input id="file-name" placeholder="helpers.nim" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" aria-describedby="file-error" required autofocus>
+        <div id="file-error" role="alert"></div>
+        Nim modules can also use paths like <code>lib/helpers.nim</code>. Nimony only compiles <code>main.nim</code>.
+      </div>
+      <div class="file-actions"><button type="button" id="cancel-file">Cancel</button><button id="save-file">Create</button></div>
+    </form>
+  </dialog>
+  <dialog id="package-manager" aria-labelledby="package-title">
+    <div class="toolbar"><h2 id="package-title">Packages</h2><div class="spacer"></div>
+      <button id="close-packages" aria-label="Close"><svg><use href="#close"/></svg></button>
+    </div>
+    <div class="package-info">
+      <input id="package-search" type="search" aria-label="Search nim-lang/packages" placeholder="Search nim-lang/packages" autocomplete="off" spellcheck="false" autofocus>
+      <div id="package-status" role="status"></div>
+      <div id="package-transfer" hidden><span role="status"></span><button>Cancel</button></div>
+    </div>
+    <div id="package-list"></div>
+    <div class="package-note"><strong>Nim only.</strong> Downloads include named dependencies from the default branches on GitHub. Only install packages you trust.</div>
+  </dialog>
+  <template id="package-row">
+    <div class="entry">
+      <div><strong></strong><span></span><a target="_blank" rel="noopener noreferrer"></a></div><button></button>
+    </div>
+  </template>
   <dialog id="flag-settings" aria-labelledby="flag-title">
     <form>
       <div class="toolbar"><h2 id="flag-title">Compiler flags</h2></div>
