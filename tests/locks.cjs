@@ -6,9 +6,9 @@ module.exports = ({ test, assert, open, run, setSource, nim }) => {
   const headers = { 'access-control-allow-origin': '*' };
   const row = (page, name) => page.locator('#package-list .entry').filter({ has: page.getByText(name, { exact: true }) });
   const select = (page, locks = pins) => page.evaluate(async locks =>
-    (await import('./assets/package-manager.js')).selectPackages(['greeting'], locks), locks);
+    (await import('./assets/package-manager.js?v=8')).selectPackages(['greeting'], locks), locks);
   const state = page => page.evaluate(async () => {
-    const { packageLocks, packageNames, packageSnapshot } = await import('./assets/package-manager.js');
+    const { packageLocks, packageNames, packageSnapshot } = await import('./assets/package-manager.js?v=8');
     return { locks: packageLocks(), names: packageNames(), mounted: packageSnapshot().map(pkg => pkg.name) };
   });
 
@@ -57,6 +57,48 @@ module.exports = ({ test, assert, open, run, setSource, nim }) => {
     await page.click('#close-packages');
     await run(page);
     assert.equal(await page.textContent('.output'), pins.common + '\n');
+  });
+
+  test('Locks: Directory tags and commits travel with their resolved trees to a fresh device', async t => {
+    const page = await open(t);
+    const requests = await repositories(page);
+    const refs = { greeting: 'v1.2.3', common: 'd'.repeat(40) };
+    const names = Object.entries(refs).map(([name, ref]) => name + '@' + ref);
+    // The dependency commit and tag resolve to tree IDs distinct from both refs.
+    for (const [name, ref] of Object.entries(refs)) {
+      await page.route(tree(name, ref), route => route.fallback({ url: tree(name, pins[name]) }));
+    }
+    await page.goto(page.url() + '#b=&p=' + names.join(','));
+    await page.getByText('2 missing', { exact: true }).waitFor();
+    async function share() {
+      await page.evaluate(() => {
+        window.shared = null;
+        navigator.clipboard.writeText = async url => { window.shared = url; };
+      });
+      await page.click('#share');
+      return (await page.waitForFunction(() => window.shared)).jsonValue();
+    }
+    const before = new URLSearchParams(new URL(await share()).hash.slice(1));
+    assert.equal(before.get('p'), names.join(','));
+    assert.equal(before.has('r'), false);
+    assert.deepEqual(requests, []);
+    async function install(target) {
+      await target.click('#packages');
+      const greeting = row(target, names[0]);
+      await greeting.getByText('Download').click();
+      await greeting.getByText('Remove').waitFor();
+      await target.click('#close-packages');
+      assert.deepEqual(await state(target), { locks: pins, names, mounted: ['greeting', 'common'] });
+    }
+    await install(page);
+    const other = await open(t);
+    const reads = await repositories(other);
+    await other.goto(await share());
+    await other.getByText('2 missing', { exact: true }).waitFor();
+    assert.deepEqual(await state(other), { locks: pins, names, mounted: [] });
+    assert.deepEqual(reads, []);
+    await install(other);
+    assert.deepEqual(reads.filter(url => url.includes('/git/trees/')), [tree('greeting', pins.greeting), tree('common', pins.common)]);
   });
 
   test('Locks: adding packages preserves the limit for unresolved pins', async t => {
@@ -179,7 +221,7 @@ module.exports = ({ test, assert, open, run, setSource, nim }) => {
     for (const bad of [null, [], { '../bad': previous }, { greeting: 'HEAD' }, { greeting: [previous] }, { greeting: 'cdn-' + previous },
       Object.fromEntries(Array.from({ length: 33 }, (_, i) => ['lib' + i, previous]))]) {
       await assert.rejects(page.evaluate(async locks =>
-        (await import('./assets/package-manager.js')).validateLocks(locks), bad), /Invalid package revisions/);
+        (await import('./assets/package-manager.js?v=8')).validateLocks(locks), bad), /Invalid package revisions/);
     }
     await page.click('#packages');
     const url = tree('greeting', pins.greeting);

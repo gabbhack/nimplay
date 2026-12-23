@@ -6,8 +6,8 @@ import { formatDocument } from './format.js';
 import { highlight } from './highlight.js';
 import { initProjects } from './projects.js';
 import { readLink, validateState, shareURL } from './share.js';
-import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js';
-import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js?v=7';
+import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js?v=8';
+import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js?v=9';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];
@@ -621,6 +621,7 @@ function loadPanes(layout) {
   for (const item of layout) {
     addPane(compilers.find(c => c.id === item.id), item.format, item);
   }
+  if (!panes.length && packageNames().length) addPane(compilers.find(c => c.engine === 'Nim'));
   if (!panes.length) {
     addPane(compilers[0]);
     addPane(compilers.find(c => c.engine !== compilers[0].engine));
