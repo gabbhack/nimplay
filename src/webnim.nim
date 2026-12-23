@@ -62,6 +62,9 @@ proc configureOptions(conf: ConfigRef) =
       # sends the resolved optimization and check switches after the defines.
       processSwitch(pair[0], pair[1], passCmd1, unknownLineInfo, conf)
     else: quit("Unsupported compiler option")
+  # Nim's default nim.cfg also defines release for danger. We don't load it
+  # here, and replaying the release switch would undo explicit --opt overrides.
+  if conf.isDefined("danger"): defineSymbol(conf.symbols, "release")
 
 proc generate(format: string) =
   let run = format == "run"

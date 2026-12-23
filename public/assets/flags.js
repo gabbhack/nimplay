@@ -9,9 +9,11 @@ export function parseFlags(text) {
     const define = flag.match(/^(?:-d|--define)[:=]([a-z]\w*(?:\.\w+)*)(?:[:=]([\w.+-]+))?$/i);
     if (define) {
       let [, name, value] = define;
-      if (/^(release|danger)$/i.test(name)) {
-        if (value) throw Error(`Use -d:${name} without a value.`);
-        name = name.toLowerCase();
+      // Nim's specialDefine uses cmpIgnoreStyle. Keep unrelated names intact.
+      const normalized = name.replaceAll('_', '').toLowerCase();
+      if (normalized === 'release' || normalized === 'danger') {
+        if (value) throw Error(`Use -d:${normalized} without a value.`);
+        name = normalized;
         opt = 'speed';
         if (name === 'danger') { checks = false; bounds = false; }
       }

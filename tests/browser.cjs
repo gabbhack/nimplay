@@ -418,12 +418,27 @@ test('examples: return to a single older Nim pane after trying Nimony', { skip: 
   assert.equal(await page.inputValue('.format'), 'run');
 });
 
+test('examples: WASI temporarily switches JS to Run without losing the original format', { skip: !nim }, async t => {
+  const page = await open(t, `#v=${nim.id}&f=js`);
+  assert.equal(await page.inputValue('.format'), 'js');
+  await page.selectOption('#examples', 'wasm');
+  assert.equal(await page.inputValue('.format'), 'run');
+  await run(page);
+  assert.match(await page.textContent('.output'), /After:  \[-11, -4, 0, 3, 5, 42\]/);
+  await page.selectOption('#examples', 'json');
+  assert.equal(await page.inputValue('.format'), 'js');
+  await page.selectOption('#examples', 'wasm');
+  await page.selectOption('#examples', 'squares');
+  assert.equal(await page.inputValue('.format'), 'js');
+});
+
 test('flags: validate edits, run a configurable example and share flags alongside formats', async t => {
   const page = await open(t);
   await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
   await page.selectOption('#examples', 'automaton');
   await page.click('#flags');
-  for (const invalid of ['--passC:-O3', '--opt:turbo', '-d:danger=false', '-d:x=' + 'a'.repeat(512)]) {
+  for (const invalid of ['--passC:-O3', '--opt:turbo', '-d:danger=false', '-d:d_anger=false',
+    '--define:R_eLeAse:0', '-d:x=' + 'a'.repeat(512)]) {
     await page.fill('#compiler-flags', invalid);
     await page.click('#apply-flags');
     assert.ok(await page.isVisible('#flag-error'));
@@ -473,7 +488,15 @@ test('flags: Nim switches reach the compiler and Clang, including later override
     const compiler = (await catalog(() => {})).find(c => c.engine === 'Nim');
     const results = [];
     for (const flags of ['-d:release', '--opt:size --checks:off', '-d:danger --opt:none --boundChecks:on']) {
-      const result = await compiler.start(`{.emit: """
+      // A store through a differently typed pointer must invalidate a[] even at -O3 and -Os.
+      const result = await compiler.start(`proc store(a: ptr uint32, b: ptr float32): uint32 {.noinline.} =
+  a[] = 1
+  b[] = 0.0'f32
+  result = a[]
+
+var x: uint32
+echo store(addr x, cast[ptr float32](addr x)), " ", x
+{.emit: """
 int optimization(void) {
 #if defined(__OPTIMIZE_SIZE__)
   return 2;
@@ -491,8 +514,31 @@ echo defined(release), " ", defined(danger), " ", compileOption("boundChecks"), 
     }
     return results;
   });
-  assert.deepEqual(results, ['1 true false\ntrue false true true\n', '2 false true\nfalse false false false\n',
-    '0 false false\nfalse true true false\n']);
+  assert.deepEqual(results, [
+    '0 0\n1 true false\ntrue false true true\n',
+    '0 0\n2 false true\nfalse false false false\n',
+    '0 0\n0 false false\ntrue true true false\n',
+  ]);
+});
+
+test('flags: normalize Danger like Nim but imply release only on Nim', async t => {
+  const page = await open(t, '#flags=-d:d_AnGeR');
+  await page.selectOption('#examples', 'flags');
+  await run(page);
+  const panes = await page.locator('article').all();
+  for (const pane of panes) {
+    const id = await pane.locator('.compiler').inputValue();
+    const engine = packages.find(p => p.id === id).engine;
+    const output = await pane.locator('.output').textContent();
+    assert.match(output, /danger: true/);
+    if (engine === 'Nim') {
+      assert.match(output, /release: true/);
+      assert.match(output, /Optimize for speed: true/);
+      assert.match(output, /Bounds checks: false/);
+    } else {
+      assert.match(output, /release: false/);
+    }
+  }
 });
 
 test('flags: optimize Nimony and apply defines to generated code on both engines', async t => {
@@ -507,7 +553,7 @@ test('flags: optimize Nimony and apply defines to generated code on both engines
       if (!compiler) continue;
       const stages = new Set();
       compiler.update = () => stages.add(compiler.stage);
-      const flags = '-d:release --define:pilot=Ada';
+      const flags = '-d:r_eleasE --define:pilot=Ada';
       const source = examples.flags + `
 when not defined(release) or pilot != "Ada":
   {.error: "missing compiler flags".}`;
@@ -1129,6 +1175,28 @@ test('cancelling Back and Forward keeps both share links, the draft and the hist
     await page[move]();
     await page.waitForURL(to);
     await page.waitForFunction(value => document.querySelector('.CodeMirror').CodeMirror.getValue() === value, expected);
+  }
+});
+
+test('Back and Forward ask before discarding flag-only edits', async t => {
+  const first = url + '#flags=-d:pilot=First', second = url + '#flags=-d:pilot=Second';
+  const page = await open(t, '#flags=-d:pilot=First');
+  await page.goto(second);
+  await page.waitForFunction(() => document.querySelector('#flags').title === '-d:pilot=Second');
+  for (const [move, from, to, expected] of [
+    ['goBack', second, first, '-d:pilot=First'], ['goForward', first, second, '-d:pilot=Second'],
+  ]) {
+    await page.click('#flags');
+    await page.fill('#compiler-flags', '-d:pilot=Changed');
+    await page.click('#apply-flags');
+    page.once('dialog', dialog => dialog.dismiss());
+    await page[move]();
+    await page.waitForURL(from);
+    assert.equal(await page.getAttribute('#flags', 'title'), '-d:pilot=Changed');
+    page.once('dialog', dialog => dialog.accept());
+    await page[move]();
+    await page.waitForURL(to);
+    await page.waitForFunction(value => document.querySelector('#flags').title === value, expected);
   }
 });
 
