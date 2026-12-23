@@ -2131,6 +2131,7 @@ test('Project: Share restores files, flags, output formats and explicit package 
     const link = new URL(await first.evaluate(() => navigator.clipboard.readText()));
     const params = new URLSearchParams(link.hash.slice(1));
     assert.equal(params.get('p'), 'greeting');
+    assert.deepEqual(JSON.parse(Buffer.from(params.get('r'), 'base64url')), { greeting: treeId, common: treeId });
     assert.equal(params.get('flags'), '-d:sharedProject');
     assert.equal(Buffer.from(params.get('b'), 'base64url').toString(), main);
     const page = await open(t, link.hash);
@@ -2186,6 +2187,12 @@ test('Project: malformed links never replace a draft or trigger downloads', asyn
     await page.waitForURL(url + '#b=');
     assert.equal(await source(page), 'echo "draft"');
   }
+  const pins = Buffer.from(JSON.stringify({ pkg: 'cdn-' + 'a'.repeat(64) })).toString('base64url');
+  for (const hash of [`v=2.4.4&r=${pins}`, `p=pkg&r=${pins}&r=${pins}`, `p=pkg@v1&r=${pins}`]) {
+    await page.goto(url + '#' + hash);
+    await page.waitForURL(url + '#b=');
+    assert.equal(await source(page), 'echo "draft"');
+  }
   assert.deepEqual(prompts, []); // invalid links must not even offer to discard the draft
 });
 
@@ -2234,7 +2241,8 @@ test('runtime navigation skips the /tmp/ component inside an installed package p
 async function packageTab(first) {
   const page = await first.context().newPage();
   await mockPackages(page);
-  await page.goto(url);
+  // Inspect the installed graph, independently of the last autosaved project.
+  await page.goto(url + '#v=' + packages[0].id);
   await page.click('#packages');
   // Installed rows can appear before the registry finishes loading.
   await pkgRow(page, 'unsupported').waitFor();
@@ -2269,7 +2277,7 @@ test('Packages: a shared root survives removing the package that downloaded it',
   await packageAction(page, 'other', 'Remove', 'Download');
   assert.equal(await page.textContent('#packages span'), '1');
   assert.ok(await pkgRow(page, 'common').getByText('Remove').isVisible());
-  assert.equal(requests.filter(url => url === treeURL('common')).length, 1);
+  assert.equal(requests.filter(url => url === treeURL('common', treeId)).length, 1);
   await page.click('#close-packages');
   await run(page);
   assert.equal(await page.textContent('.output'), 'Hello\n');
@@ -2588,3 +2596,6 @@ const helpers = { test, assert, open, run, waitForExit, source, setSource, addFi
 require('./runtime.cjs')(helpers);
 require('./explorers.cjs')(helpers);
 require('./formatter.cjs')(helpers);
+require('./projects.cjs')(helpers);
+require('./locks.cjs')(helpers);
+require('./examples.cjs')(helpers);

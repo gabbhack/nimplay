@@ -15,8 +15,8 @@ function checkName(name, docs) {
 
 // Validate the entire untrusted fragment before replacing any open document.
 export function readProject(source, modules) {
+  if (typeof source !== 'string' || !Array.isArray(modules)) throw Error('Invalid project.');
   const files = new Map([[main, source]]);
-  if (!Array.isArray(modules)) throw Error('Invalid project.');
   for (const pair of modules) {
     if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[1] !== 'string') throw Error('Invalid module.');
     checkName(pair[0], files);
@@ -33,27 +33,76 @@ export function createProject(editor) {
   const error = $('#file-error');
   let current = main, renaming = null, structureChanged = false;
 
+  const tree = document.createElement('dialog');
+  tree.id = 'file-tree';
+  tree.setAttribute('aria-label', 'Project files');
+  tree.innerHTML = `<div class="toolbar"><h2>Project files</h2><div class="spacer"></div>
+    <button aria-label="Close"><svg><use href="#close"/></svg></button></div><div class="tree"></div>`;
+  document.body.append(tree);
+  tree.querySelector('button').onclick = () => tree.close();
+  const browse = document.createElement('button');
+  browse.setAttribute('aria-haspopup', 'dialog');
+  browse.onclick = () => {
+    show(current);
+    tree.showModal();
+    buttons.get(current).focus();
+  };
+  const buttons = new Map();
+
   function revealTab() {
-    tabs.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    buttons.get(current)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   new ResizeObserver(revealTab).observe(tabs);
 
   function show(name, focus = false) {
     current = name;
     if (editor.getDoc() !== docs.get(name)) editor.swapDoc(docs.get(name));
-    for (const tab of tabs.children) tab.setAttribute('aria-pressed', tab.textContent === name);
+    for (const [path, tab] of buttons) tab.setAttribute('aria-pressed', path === name);
+    browse.textContent = `▾ ${docs.size} files · ${name}`;
+    browse.title = `Browse project files · ${name}`;
+    for (let folder = buttons.get(name).parentElement; folder.tagName === 'DETAILS'; folder = folder.parentElement) {
+      folder.open = true;
+    }
     $('#rename-file').hidden = $('#delete-file').hidden = name === main;
     revealTab();
     if (focus) editor.focus();
   }
 
   function refresh(name, changed = true) {
+    tree.close();
     tabs.replaceChildren();
+    buttons.clear();
+    const list = tree.querySelector('.tree');
+    list.replaceChildren();
+    const folders = new Map(), grouped = docs.size > 5;
+    if (grouped) tabs.append(browse);
     for (const path of docs.keys()) {
+      let parent = tabs, filename = path;
+      if (grouped) {
+        parent = list;
+        const parts = path.split('/');
+        filename = parts.pop();
+        let prefix = '';
+        for (const part of parts) {
+          prefix += part + '/';
+          if (!folders.has(prefix)) {
+            const dir = document.createElement('details');
+            const label = document.createElement('summary');
+            label.textContent = part;
+            dir.append(label);
+            dir.open = true;
+            parent.append(dir);
+            folders.set(prefix, dir);
+          }
+          parent = folders.get(prefix);
+        }
+      }
       const tab = document.createElement('button');
-      tab.textContent = tab.title = path;
-      tab.onclick = () => show(path, true);
-      tabs.append(tab);
+      tab.textContent = filename;
+      tab.title = path;
+      tab.onclick = () => { tree.close(); show(path, true); };
+      buttons.set(path, tab);
+      parent.append(tab);
     }
     structureChanged = changed;
     show(name, changed);
@@ -113,5 +162,5 @@ export function createProject(editor) {
     return { source: docs.get(main).getValue(), modules };
   }
   refresh(main, false);
-  return { docs, snapshot, show, reset, wouldDiscard };
+  return { docs, get current() { return current; }, snapshot, show, reset, wouldDiscard };
 }
