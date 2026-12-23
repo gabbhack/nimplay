@@ -1736,7 +1736,7 @@ test('Run repairs only the evicted component without a manager refresh or a retr
 // Only the third-party network is stubbed. Real Nim workers must find the
 // downloaded modules (including a relative import and a transitive package).
 const registryURL = 'https://raw.githubusercontent.com/nim-lang/packages/master/packages.json';
-const treeURL = repo => `https://api.github.com/repos/example/${repo}/git/trees/HEAD?recursive=1`;
+const treeURL = (repo, ref = 'HEAD') => `https://api.github.com/repos/example/${repo}/git/trees/${ref}?recursive=1`;
 const treeId = 'c'.repeat(40);
 const rawURL = (repo, path) => `https://raw.githubusercontent.com/example/${repo}/${treeId}/${path}`;
 const cors = { 'access-control-allow-origin': '*' };
@@ -1798,8 +1798,9 @@ task test, "not an install dependency":
       files.set(rawURL(repo, path), body);
       return { type: 'blob', path, size: Buffer.byteLength(body) };
     });
-    files.set(treeURL(repo), JSON.stringify({ sha: treeId, tree, truncated: false }));
-    files.set(treeURL(repo).replace('HEAD', treeId), files.get(treeURL(repo)));
+    for (const ref of ['HEAD', 'v1.2.3-rc.1', treeId]) {
+      files.set(treeURL(repo, ref), JSON.stringify({ sha: treeId, tree, truncated: false }));
+    }
   }
   await page.route(/^https:\/\/(?:api\.github\.com|raw\.githubusercontent\.com)\//, route => {
     const url = route.request().url();
@@ -1810,6 +1811,71 @@ task test, "not an install dependency":
 }
 
 const pkgRow = (page, name) => page.locator('#package-list .entry').filter({ has: page.getByText(name, { exact: true }) });
+
+test('Packages: Directory tags and commits survive Share and apply to dependencies on explicit download',
+  { skip: !nim }, async t => {
+    const code = Buffer.from('import greeting\necho hello()').toString('base64url');
+    const specs = `greeting@v1.2.3-rc.1,common@${treeId},sample`;
+    const page = await open(t, '#b=');
+    const requests = await mockPackages(page);
+    await page.goto(url + `#b=${code}&p=${encodeURIComponent(specs)}`);
+    await page.getByText('3 missing', { exact: true }).waitFor();
+    assert.equal(await page.locator('.compiler').count(), 1);
+    assert.equal(await page.inputValue('.compiler'), nim.id);
+    assert.deepEqual(requests, []);
+    assert.deepEqual(await cachedFiles(page), []);
+    await page.click('#packages');
+    await pkgRow(page, 'greeting@v1.2.3-rc.1').getByText('Download').waitFor();
+    assert.deepEqual(requests, [registryURL]);
+    await packageAction(page, 'greeting@v1.2.3-rc.1', 'Download', 'Remove');
+    await packageAction(page, 'sample', 'Download', 'Remove');
+    assert.deepEqual(requests.filter(r => r.includes('/git/trees/')),
+      [treeURL('demo', 'v1.2.3-rc.1'), treeURL('common', treeId), treeURL('sample')]);
+    assert.ok(await pkgRow(page, 'common@' + treeId).getByText('Remove').isVisible());
+    await page.click('#close-packages');
+    await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+    await page.click('#share');
+    await page.getByText('Link copied', { exact: true }).waitFor();
+    const link = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+    assert.equal(new URLSearchParams(link.hash.slice(1)).get('p'), specs);
+    requests.length = 0;
+    await page.reload();
+    await page.waitForSelector('#run:enabled');
+    assert.equal(await page.textContent('#packages span'), '3');
+    await run(page);
+    assert.equal(await page.textContent('.output'), 'Hello 🌍\n');
+    // The unversioned sample already resolved to this exact commit.
+    await page.goto(url + '#b=&p=sample@' + treeId);
+    await page.waitForFunction(() => document.querySelector('#packages span').textContent === '1');
+    assert.deepEqual(requests, []);
+  });
+
+test('Packages: a mismatched cached dependency stays out of the project until explicitly replaced',
+  { skip: !nim }, async t => {
+    const page = await open(t);
+    const requests = await mockPackages(page);
+    await page.click('#packages');
+    await packageAction(page, 'other', 'Download', 'Remove');
+    await page.click('#close-packages');
+    requests.length = 0;
+    const code = Buffer.from('import other\necho word').toString('base64url');
+    await page.goto(url + `#b=${code}&p=other,common@v1.2.3-rc.1`);
+    await page.getByText('1 missing', { exact: true }).waitFor();
+    await run(page, 1);
+    assert.match(await page.textContent('.output'), /cannot open file: common/);
+    assert.deepEqual(requests, []);
+    await page.click('#packages');
+    const row = pkgRow(page, 'common@v1.2.3-rc.1');
+    await page.route(treeURL('common', 'v1.2.3-rc.1'), route =>
+      route.fulfill({ status: 403, headers: cors }), { times: 1 });
+    await row.getByText('Replace').click();
+    await page.locator('#package-status.failed').filter({ hasText: 'HTTP 403' }).waitFor();
+    assert.equal(await page.textContent('#packages span'), '1 missing');
+    await packageAction(page, 'common@v1.2.3-rc.1', 'Replace', 'Remove');
+    await page.click('#close-packages');
+    await run(page);
+    assert.equal(await page.textContent('.output'), 'Hello\n');
+  });
 
 test('Packages: explicit download, imports across Nim panes, cache and shared dependency removal',
   { skip: !nim }, async t => {
@@ -2115,9 +2181,18 @@ test('Project: malformed links never replace a draft or trigger downloads', asyn
     await page.waitForURL(url + '#b=');
     assert.equal(await source(page), 'echo "draft"');
   }
-  await page.goto(url + '#b=&p=https://example.com/unsafe');
-  await page.waitForURL(url + '#b=');
-  assert.equal(await source(page), 'echo "draft"');
+  for (const p of ['https://example.com/unsafe', 'pkg@', 'pkg@HEAD', 'pkg@../1', 'pkg@1%2F2', 'pkg@1@2',
+    'pkg@1,pkg@2', 'pkg@1&p=pkg@2', 'pkg@1..2', 'pkg@' + '1'.repeat(129), Array(33).fill('pkg').join(',')]) {
+    await page.goto(url + '#b=&p=' + p);
+    await page.waitForURL(url + '#b=');
+    assert.equal(await source(page), 'echo "draft"');
+  }
+  const pins = Buffer.from(JSON.stringify({ pkg: 'cdn-' + 'a'.repeat(64) })).toString('base64url');
+  for (const hash of [`v=2.4.4&r=${pins}`, `p=pkg&r=${pins}&r=${pins}`, `p=pkg@v1&r=${pins}`]) {
+    await page.goto(url + '#' + hash);
+    await page.waitForURL(url + '#b=');
+    assert.equal(await source(page), 'echo "draft"');
+  }
   assert.deepEqual(prompts, []); // invalid links must not even offer to discard the draft
 });
 
@@ -2202,7 +2277,7 @@ test('Packages: a shared root survives removing the package that downloaded it',
   await packageAction(page, 'other', 'Remove', 'Download');
   assert.equal(await page.textContent('#packages span'), '1');
   assert.ok(await pkgRow(page, 'common').getByText('Remove').isVisible());
-  assert.equal(requests.filter(url => url === treeURL('common').replace('HEAD', treeId)).length, 1);
+  assert.equal(requests.filter(url => url === treeURL('common', treeId)).length, 1);
   await page.click('#close-packages');
   await run(page);
   assert.equal(await page.textContent('.output'), 'Hello\n');
@@ -2275,6 +2350,23 @@ test('Packages: another tab installing a direct dependency wins over a stale tra
   const c = await packageTab(a);
   assert.equal(await c.textContent('#packages span'), '1');
   assert.ok(await pkgRow(c, 'common').getByText('Remove').isVisible());
+});
+
+test('Packages: a version downloaded by another tab needs explicit replacement', async t => {
+  const first = await open(t, '#b=&p=common@v1.2.3-rc.1');
+  await mockPackages(first);
+  await first.click('#packages');
+  const second = await packageTab(first);
+  await packageAction(second, 'common', 'Download', 'Remove');
+  await packageAction(first, 'common@v1.2.3-rc.1', 'Download', 'Replace');
+  assert.equal(await first.textContent('#packages span'), '1 missing');
+  const fresh = await packageTab(first);
+  assert.ok(await pkgRow(fresh, 'common').getByText('Remove').isVisible());
+  await packageAction(first, 'common@v1.2.3-rc.1', 'Replace', 'Remove');
+  await pkgRow(second, 'common').getByText('Remove').click();
+  await second.locator('#package-status.failed').filter({ hasText: 'common changed in another tab' }).waitFor();
+  const after = await packageTab(first);
+  assert.ok(await pkgRow(after, 'common@v1.2.3-rc.1').getByText('Remove').isVisible());
 });
 
 test('Packages: retry fetches a dependency removed by a different tab during download', async t => {
