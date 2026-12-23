@@ -201,8 +201,11 @@ echo initBigInt(2).pow(100)
   same tab. Each write uses the latest cache shared across tabs. If removal
   fails, use **Retry removal**; the package stays installed until the change is
   saved. To update a package, remove and download it again. The combined limit
-  is 32 packages, 512 source files and 8 MiB. Compilation uses the same WASI
-  restrictions as other Nim code.
+  is 32 packages, 512 source files and 8 MiB. If a recipient's cached
+  dependencies and unresolved pins exceed the package limit, the project
+  keeps its original pins and pauses package use. Choose **Omit** to narrow
+  the selection without uninstalling anything. Compilation uses the same
+  WASI restrictions as other Nim code.
 
 ## Examples and compiler flags
 

@@ -622,7 +622,7 @@ function applyState(link) {
   setFlags(cleanFlags);
   savedLayout = null;
   project.reset(link.files);
-  if (selectPackages(link.packages ?? (embedded ? [] : null), link.locks)) notice('Open Packages to review missing or mismatched dependencies.');
+  if (selectPackages(link.packages ?? (embedded ? [] : null), link.locks)) notice('Open Packages to review unresolved dependencies.');
   selected = link.selected;
   if (compilers.length) loadPanes(selected);
   applying = false;
