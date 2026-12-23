@@ -1846,7 +1846,8 @@ async function packageTab(first) {
   await mockPackages(page);
   await page.goto(url);
   await page.click('#packages');
-  await pkgRow(page, 'sample').waitFor();
+  // Installed rows can appear before the registry finishes loading.
+  await pkgRow(page, 'unsupported').waitFor();
   return page;
 }
 
@@ -1855,6 +1856,37 @@ async function packageAction(page, name, action, expected) {
   await row.getByRole('button', { name: action, exact: true }).click();
   await row.getByRole('button', { name: expected, exact: true }).waitFor();
 }
+
+test('Packages: a shared root survives removing the package that downloaded it', { skip: !nim }, async t => {
+  const first = await open(t, '#v=' + nim.id);
+  await first.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+  await mockPackages(first);
+  await first.click('#packages');
+  await packageAction(first, 'common', 'Download', 'Remove');
+  await packageAction(first, 'other', 'Download', 'Remove'); // requires common
+  await first.click('#close-packages');
+  await setSource(first, 'import pkg/common\necho word');
+  await first.click('#share');
+  await first.getByText('Link copied', { exact: true }).waitFor();
+  const link = new URL(await first.evaluate(() => navigator.clipboard.readText()));
+  assert.equal(new URLSearchParams(link.hash.slice(1)).get('p'), 'common,other');
+
+  const page = await open(t, link.hash);
+  const requests = await mockPackages(page);
+  await page.click('#packages');
+  await packageAction(page, 'other', 'Download', 'Remove');
+  assert.equal(await page.textContent('#packages span'), '2');
+  await packageAction(page, 'other', 'Remove', 'Download');
+  assert.equal(await page.textContent('#packages span'), '1');
+  assert.ok(await pkgRow(page, 'common').getByText('Remove').isVisible());
+  assert.equal(requests.filter(url => url === treeURL('common')).length, 1);
+  await page.click('#close-packages');
+  await run(page);
+  assert.equal(await page.textContent('.output'), 'Hello\n');
+  const fresh = await packageTab(page);
+  assert.match(await pkgRow(fresh, 'common').textContent(), /Installed/);
+  assert.ok(await pkgRow(fresh, 'other').getByText('Download').isVisible());
+});
 
 test('Packages: stale tabs merge installs and collect shared dependencies only after the last removal', async t => {
   const a = await open(t);
@@ -1953,6 +1985,31 @@ async function abortNextPackageWrite(page) {
     };
   });
 }
+
+test('Packages: reuse tab-only dependencies without persisting an incomplete graph', async t => {
+  const page = await open(t);
+  const requests = await mockPackages(page);
+  await page.click('#packages');
+  await abortNextPackageWrite(page);
+  await packageAction(page, 'common', 'Download', 'Remove');
+  assert.match(await pkgRow(page, 'common').textContent(), /This tab only/);
+  await page.route(treeURL('common'), route => {
+    requests.push(route.request().url());
+    return route.fulfill({ status: 503, headers: cors });
+  });
+  await packageAction(page, 'other', 'Download', 'Remove');
+  assert.equal(requests.filter(url => url === treeURL('common')).length, 1);
+  assert.match(await pkgRow(page, 'other').textContent(), /This tab only/);
+  assert.match(await pkgRow(page, 'common').textContent(), /Required by other/);
+  // Recovered storage can persist an independent installation, but neither
+  // the tab-only dependency nor its dependent should leak into IndexedDB.
+  await packageAction(page, 'sample', 'Download', 'Remove');
+  const fresh = await packageTab(page);
+  assert.match(await fresh.textContent('#package-status'), /^1 installed/);
+  assert.ok(await pkgRow(fresh, 'sample').getByText('Remove').isVisible());
+  await packageAction(page, 'other', 'Remove', 'Download');
+  assert.ok(await pkgRow(page, 'common').getByText('Remove').isVisible());
+});
 
 test('Packages: failed removal keeps the persisted graph and offers retry after a tab-only install', async t => {
   const page = await open(t);
