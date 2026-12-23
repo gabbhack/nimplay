@@ -88,7 +88,7 @@ function emit(fs, path) {
   return 0;
 }
 
-async function compileNim(files, source, format) {
+async function compileNim(files, source, format, { defines, opt, checks, bounds }) {
   const nim = await factory(files, 'nim')({
     wasmBinary: files['nim.wasm'], thisProgram: '/nim/bin/nim',
     getPreloadedPackage: () => files['nim.data'],
@@ -100,7 +100,10 @@ async function compileNim(files, source, format) {
   fs.symlink('/nim/bin/nim', '/proc/self/exe');
   fs.mkdir('/out');
   fs.writeFile('/tmp/main.nim', source);
-  const code = nim.callMain([format]);
+  const args = [format, ...defines.map(d => 'define:' + d), 'opt:' + opt];
+  if (checks !== undefined) args.push('checks:' + (checks ? 'on' : 'off'));
+  args.push('boundchecks:' + (bounds ? 'on' : 'off'));
+  const code = nim.callMain(args);
   // Emscripten can convert a thrown write callback to EIO and keep going.
   if (bytesWritten > maxBytes) throw Error(limitMessage);
   if (code) throw Error(diagnostics.length || bytesWritten ? '' : `Nim exited with code ${code}`);
@@ -123,9 +126,9 @@ async function compileNim(files, source, format) {
   return { sources, header: fs.readFile('/nim/lib/nimbase.h') };
 }
 
-async function runNim(files, source, format) {
+async function runNim(files, source, format, options) {
   postMessage({ stage: format === 'run' ? 'Checking' : 'Compiling' });
-  const result = await compileNim(files, source, format);
+  const result = await compileNim(files, source, format, options);
   if (format !== 'run') return result;
   const { sources, header } = result;
   postMessage({ stage: 'Compiling' });
@@ -135,7 +138,7 @@ async function runNim(files, source, format) {
   sources.push(new Uint8Array(files['wasi_main.c']));
   const clang = await WebAssembly.compile(await unpack(files['clang.wasm.gz']));
   const lld = await WebAssembly.compile(await unpack(files['lld.wasm.gz']));
-  const program = await self.nimWasi.build(clang, lld, sysroot, sources, stderr.write);
+  const program = await self.nimWasi.build(clang, lld, sysroot, sources, stderr.write, options.opt);
   postMessage({ stage: 'Running' });
   return self.nimWasi.run(program, stdout.write, stderr.write);
 }
@@ -165,7 +168,7 @@ function compilerMessage(text) {
   }
 }
 
-async function runNimony(files, source, format) {
+async function runNimony(files, source, format, { defines, opt, checks, bounds }) {
   const raw = await unpack(files['stdlib.gz']);
   const std = library(new Uint8Array(raw));
   const modules = new Map();
@@ -203,14 +206,19 @@ async function runNimony(files, source, format) {
     // Dead-code elimination emits a .c.nif for every reachable module.
     if (!results) results = fs.readdir('out').filter(f => f.endsWith('.c.nif')).map(f => 'out/' + f);
     for (const file of results) artifacts[file] = fs.readFile(file);
+    return results;
   }
 
   const lowered = file => file.endsWith('.x.nif');
   const checked = file => !lowered(file);
+  // Bare --flags disables both checks. A trailing colon would consume the next argument.
+  const modes = (bounds ? 'b' : '') + (checks === false ? '' : 'r');
+  const flags = modes ? '--flags:' + modes : '--flags';
   postMessage({ stage: 'Checking' });
   await stage('webparse', [], [id + '.p.nif']);
   const check = ['--base:.', '--cpu:wasm32', '--os:standalone', '--bits:32',
-    '--define:nimNativeAlloc', '--nimcache:.', '--stdcachedir:/std', 'm', '--isMain',
+    '--define:nimNativeAlloc', ...defines.map(d => '--define:' + d), flags,
+    '--nimcache:.', '--stdcachedir:/std', 'm', '--isMain',
     id + '.p.nif'];
   if (format === 'nif') return stage('nimsem', check, id + '.s.nif', checked);
   await stage('nimsem', check, [id + '.s.nif', id + '.s.idx.nif'], checked);
@@ -218,11 +226,19 @@ async function runNimony(files, source, format) {
   postMessage({ stage: 'Compiling' });
   const target = ['--bits:32', '--cpu:le', '--outdir:out'];
   await stage('shoggoth', ['c', ...target, '--os:Standalone', '--stdcachedir:/std',
-    '--flags:br', '--isMain', '--app:console', id + '.s.nif'], ['out/' + id + '.x.nif'], checked);
+    flags, '--isMain', '--app:console', id + '.s.nif'], ['out/' + id + '.x.nif'], checked);
   const libs = std.map(([file]) => file).filter(lowered);
-  await stage('shoggoth', ['d', ...target, 'out/' + id + '.x.nif', ...libs],
+  const inputs = await stage('shoggoth', ['d', ...target, 'out/' + id + '.x.nif', ...libs],
     null, lowered);
-  const input = 'out/' + id + '.c.nif';
+  let input = 'out/' + id + '.c.nif';
+  if (opt !== 'none') {
+    postMessage({ stage: 'Optimizing' });
+    // Optimize all reachable modules together. Keep the originals in out/
+    // for cross-module inlining; emit the optimized siblings in ./.
+    await stage('shoggoth', ['opt', '--cpu:wasm32', '--bits:32', '--outdir:.', ...inputs],
+      inputs.map(file => file.slice('out/'.length)));
+    input = id + '.c.nif';
+  }
   const platform = ['--plat:standalone', '--plat:wasm32'];
   if (format === 'js') {
     return stage('jorogumo', ['j', ...platform, '--browser', '-o:main.js', input], 'main.js');
@@ -258,14 +274,14 @@ async function runNimony(files, source, format) {
 
 self.onmessage = async ({ data: { job } }) => {
   // Never let a malformed request fall back to Run mode.
-  if (!job?.format) {
+  if (!job?.format || !job.options) {
     postMessage({ code: 1, output: '', stderr: 'Incompatible compiler client. Reload the page.\n', diagnostics: [] });
     return;
   }
-  const { engine, files, source, format } = job;
+  const { engine, files, source, format, options } = job;
   let code = 1, failure = '';
   try {
-    code = await (engine === 'Nimony' ? runNimony : runNim)(files, source, format);
+    code = await (engine === 'Nimony' ? runNimony : runNim)(files, source, format, options);
   } catch (error) {
     if (error.name === 'ExitStatus') code = error.status;
     else if (error.message !== '') failure = (error.message || String(error)) + '\n';
