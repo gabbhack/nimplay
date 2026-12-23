@@ -72,7 +72,9 @@ when NimVersion == "${range[1].id}": {.error: "temporary failure".}`;
 
   test('Find regression: binary search checks the boundary, warns about reversals and reports skipped versions',
     { skip: checks.length < 4 }, async t => {
-      const range = checks.slice(0, 7).reverse();
+      const devel = checks.find(pkg => pkg.id === 'devel');
+      const range = checks.filter(pkg => pkg !== devel).slice(0, devel ? 6 : 7).reverse();
+      if (devel) range.push(devel);
       const page = await open(t);
       await setSource(page, `when NimVersion != "${range[0].id}": {.error: "changed".}`);
       await selectRange(page, range);
@@ -86,7 +88,9 @@ when NimVersion == "${range[1].id}": {.error: "temporary failure".}`;
       const { text, url } = await report(page);
       for (const id of checked) assert.ok(text.includes('Nim ' + id));
       if (range.length > 6) {
-        assert.equal(new URLSearchParams(url.hash.slice(1)).get('v'), checked.slice(0, 2).join(','));
+        const params = new URLSearchParams(url.hash.slice(1));
+        assert.equal(params.get('v'), checked.slice(0, 2).join(','));
+        assert.ok(!params.has('o'), 'Stable releases must not inherit the devel revision');
       }
       await setSource(page, `when NimVersion == "${range[1].id}": {.error: "temporary".}`);
       assert.match(await scan(page), /Endpoints match.*skipped/);

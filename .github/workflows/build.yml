@@ -5,6 +5,8 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * *'
 
 permissions:
   contents: read
@@ -19,21 +21,43 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        series: ['1.6', '2.0', '2.2', '2.4', nimony]
+        series: ['1.6', '2.0', '2.2', '2.4', nimony, devel, nimony-head]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve development compiler before looking up its cache
+        id: upstream
+        if: matrix.series == 'devel' || matrix.series == 'nimony-head'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ref=Nim/commits/devel
+          if [[ '${{ matrix.series }}' == nimony-head ]]; then ref=nimony/commits/HEAD; fi
+          sha=$(gh api "repos/nim-lang/$ref" --jq .sha)
+          [[ $sha =~ ^[0-9a-f]{40}$ ]]
+          echo "Building $ref at $sha"
+          echo "revision=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         id: packages
         with:
           path: public/compilers
-          key: wasm-${{ matrix.series }}-${{ hashFiles('tools/**', 'src/**', 'nim.cfg', '.github/workflows/build.yml') }}
+          key: wasm-${{ matrix.series }}-${{ steps.upstream.outputs.revision }}-${{ hashFiles('tools/**', 'src/**', 'nim.cfg', '.github/workflows/build.yml') }}
       - uses: mymindstorm/setup-emsdk@v14
         if: steps.packages.outputs.cache-hit != 'true'
         with:
           version: 4.0.22
       - name: Build compiler packages
         if: steps.packages.outputs.cache-hit != 'true'
-        run: tools/build-series.sh "${{ matrix.series }}" --no-index
+        env:
+          REVISION: ${{ steps.upstream.outputs.revision }}
+          GH_TOKEN: ${{ matrix.series == 'devel' && github.token || '' }}
+        run: |
+          case '${{ matrix.series }}' in
+            devel) NIM_DEVEL_REVISION="${REVISION:?}" tools/build-series.sh devel --no-index ;;
+            nimony-head) tools/build-series.sh nimony --no-index --revision "${REVISION:?}" ;;
+            *) tools/build-series.sh "${{ matrix.series }}" --no-index ;;
+          esac
       - uses: actions/upload-artifact@v4
         with:
           name: compilers-${{ matrix.series }}

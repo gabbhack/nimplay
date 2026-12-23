@@ -209,13 +209,15 @@ class Component {
 }
 
 class Compiler {
-  constructor({ id, engine, version, formats = [], files }, update, store) {
+  constructor({ id, engine, version, revision, formats = [], files }, update, store) {
     this.store = store;
     this.installation = this;
     this.id = id;
     this.engine = engine;
     this.formats = [...formats, 'wat'];
-    this.name = `${engine} ${version}`;
+    this.revision = revision;
+    this.name = revision ? (engine === 'Nim' ? 'Nim devel' : 'Nimony HEAD') : `${engine} ${version}`;
+    this.label = revision ? `${this.name} · ${version} · ${revision.slice(0, 7)}` : this.name;
     this.files = Object.entries(files).map(([name, meta]) => {
       const url = new URL(`${meta.folder || id}/${name}?v=${meta.sha256}`, base).href;
       if (!store.files.has(url)) store.files.set(url, new Component(name, url, meta, update));

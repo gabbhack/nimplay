@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import tarfile
 
 from common import BUILD, ROOT, fetch, pack
 
@@ -13,10 +14,18 @@ TOOLS = ['nifler/webparse', 'nimony/nimsem', 'lengc/shoggoth/shoggoth', 'jorogum
 IMPORTS = 'syncio, strutils, math, algorithm, options, tables, sequtils, sets'
 
 
-def prepare_sources():
-    archive = BUILD / f'nimony-{COMMIT}.tar.gz'
-    fetch(f'https://codeload.github.com/nim-lang/nimony/tar.gz/{COMMIT}', archive,
-          '09aae515e36fd0a8afbc0e3c3cb9f263fee097a140dc59828692c7f954acb781')
+def prepare_sources(revision):
+    commit = revision or COMMIT
+    url = f'https://codeload.github.com/nim-lang/nimony/tar.gz/{commit}'
+    if revision:
+        archive = BUILD / 'nimony-head.tar.gz'
+        subprocess.run(['curl', '-fsSL', '--retry', '3', url, '-o', archive], check=True)
+        with tarfile.open(archive) as source:
+            if source.pax_headers.get('comment') != revision:
+                raise SystemExit('Unexpected Nimony archive revision')
+    else:
+        archive = BUILD / f'nimony-{COMMIT}.tar.gz'
+        fetch(url, archive, '09aae515e36fd0a8afbc0e3c3cb9f263fee097a140dc59828692c7f954acb781')
     shutil.rmtree(SOURCE, ignore_errors=True)
     BIN.mkdir(parents=True)
     subprocess.run(['tar', 'xzf', archive, '--strip-components=1', '-C', SOURCE], check=True)
@@ -62,12 +71,12 @@ def prepare_library(dest):
     return version
 
 
-def build(compile_wasm, describe):
+def build(compile_wasm, describe, revision=None):
     BUILD.mkdir(exist_ok=True)
-    prepare_sources()
+    prepare_sources(revision)
     library = BUILD / 'stdlib.gz'
     version = prepare_library(library)
-    folder = ROOT / 'public/compilers' / f'nimony-{version}'
+    folder = ROOT / 'public/compilers' / ('nimony-head' if revision else f'nimony-{version}')
     folder.mkdir(parents=True, exist_ok=True)
     shutil.copy(library, folder / library.name)
     shutil.copy(SOURCE / 'license.txt', folder)
@@ -76,4 +85,4 @@ def build(compile_wasm, describe):
         name = Path(tool).name
         compile_wasm(SOURCE / 'src' / (tool + '.nim'), folder / (name + '.js'))
         files.extend([name + '.js', name + '.wasm'])
-    describe(folder, 'Nimony', version, files, ['c', 'cpp', 'llvm', 'nif', 'js', 'check'])
+    describe(folder, 'Nimony', version, files, ['c', 'cpp', 'llvm', 'nif', 'js', 'check'], revision=revision)

@@ -37,7 +37,7 @@ module.exports = ({ test, open, packages }) => {
       const seen = new Set();
       for (const { id, formats } of nim) {
         for (const format of ['ast', 'typed', 'macro', 'arc', 'check']) assert.ok(formats.includes(format), id);
-        const series = id.slice(0, id.lastIndexOf('.'));
+        const series = id.includes('.') ? id.slice(0, id.lastIndexOf('.')) : id;
         if (seen.has(series)) continue;
         seen.add(series);
         const reports = await page.evaluate(async id => {
