@@ -1,8 +1,9 @@
 import { readProject } from './project.js';
 import { normalizeFlags } from './flags.js';
-import { validateLocks } from './package-manager.js';
+import { validateLocks } from './package-manager.js?v=8';
 import { validateInputs } from './runtime.js';
 
+const packageRef = /^(?:[vV]?\d+(?:\.\d+)*(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?|[a-f0-9]{40})$/;
 const linkLimit = 1900000;
 const payloadLimit = 8 * 1024 * 1024;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -26,9 +27,17 @@ const decodeJSON = value => JSON.parse(decoder.decode(bytes(value)));
 // before any open document, compiler selection or dependency is replaced.
 export function validateState({ source, modules, selected, flags, packages, locks = {}, inputs }) {
   const files = readProject(source, modules);
-  if (!Array.isArray(packages) || packages.length > 32 ||
-      packages.some(name => typeof name !== 'string' || !/^\w[\w.-]{0,127}$/.test(name))) {
-    throw Error('Invalid package selection.');
+  validateLocks(locks);
+  if (!Array.isArray(packages) || packages.length > 32) throw Error('Invalid package selection.');
+  const refs = new Map();
+  for (const spec of packages) {
+    if (typeof spec !== 'string') throw Error('Invalid package selection.');
+    const [name, ref, extra] = spec.split('@', 3);
+    if (!/^\w[\w.-]{0,127}$/.test(name) || extra !== undefined) throw Error('Invalid package selection.');
+    if (ref !== undefined && (ref.length > 128 || !packageRef.test(ref))) throw Error('Invalid package version.');
+    if (ref && Object.hasOwn(locks, name) && locks[name].startsWith('cdn-')) throw Error('A Git ref cannot use a jsDelivr pin.');
+    if (refs.has(name) && refs.get(name) !== ref) throw Error('Conflicting package versions.');
+    refs.set(name, ref);
   }
   if (typeof flags !== 'string' || !Array.isArray(selected) || selected.length > 6) throw Error('Invalid configuration.');
   flags = normalizeFlags(flags);
@@ -41,7 +50,7 @@ export function validateState({ source, modules, selected, flags, packages, lock
     if (inherit && flags && local) normalizeFlags(flags + ' ' + local);
     return { id, format, flags: local, inherit, target, revision };
   });
-  return { files, selected, packages, flags, locks: validateLocks(locks), inputs: validateInputs(inputs) };
+  return { files, selected, packages, flags, locks, inputs: validateInputs(inputs) };
 }
 
 async function unpack(value) {
@@ -64,6 +73,10 @@ async function unpack(value) {
 export async function readLink(hash, fallback) {
   if (hash.length > linkLimit) throw Error('Share link is too large.');
   const params = new URLSearchParams(hash.slice(1));
+  // Pins belong to the shared selection, never to the recipient's local packages.
+  if (params.getAll('p').length > 1 || params.getAll('r').length > 1 || (params.has('r') && !params.has('p'))) {
+    throw Error('Invalid package selection.');
+  }
   if (params.has('z') && ['b', 'files', 'i'].some(key => params.has(key))) throw Error('Conflicting project data.');
   const payload = params.has('z') ? await unpack(params.get('z')) : {
     source: params.has('b') ? decoder.decode(bytes(params.get('b'))) : fallback,
@@ -77,7 +90,7 @@ export async function readLink(hash, fallback) {
   const selected = ids.map((id, i) => ({ ...options[i], id, format: formats[i] || 'run' }));
   const state = validateState({
     ...payload, selected, flags: params.get('flags') || '',
-    packages: params.has('p') ? params.get('p').split(',') : [],
+    packages: params.has('p') ? params.get('p').split(',', 33) : [],
     locks: params.has('r') ? decodeJSON(params.get('r')) : {},
   });
   if (!params.has('b') && !params.has('z') && !params.has('p')) state.packages = null;
