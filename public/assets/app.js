@@ -4,6 +4,8 @@ import { normalizeFlags } from './flags.js';
 import { initInput, renderRuntime } from './runtime.js';
 import { formatDocument } from './format.js';
 import { highlight } from './highlight.js';
+import { initDiff, clearHighlights, renderDiff } from './diff.js';
+import { initRegression } from './regression.js';
 import { initProjects } from './projects.js';
 import { readLink, validateState, shareURL } from './share.js';
 import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js?v=8';
@@ -20,7 +22,7 @@ const formatNames = { run: 'Run', c: 'C', cpp: 'C++', llvm: 'LLVM IR', nif: 'NIF
 const limit = 6;
 const input = initInput(() => { clearProblem(); revised(); });
 let cleanInputs = '[]';
-let compilers = [], revision = 0, batch, frame, projects, applying;
+let compilers = [], revision = 0, batch, frame, projects, applying, closeRegression;
 
 function view(name) {
   document.body.dataset.view = name;
@@ -175,8 +177,9 @@ function current(pane, result) {
 }
 
 function comparable(first, result) {
-  return result && result.revision === first.revision && result.format === first.format &&
-    (first.format === 'run' || (!first.code && !result.code && first.escaped === result.escaped));
+  return result && !first.truncated && !result.truncated && result.revision === first.revision &&
+    result.format === first.format && first.escaped === result.escaped &&
+    (first.format === 'run' || (!first.code && !result.code));
 }
 
 function update() {
@@ -374,6 +377,7 @@ $('#compare').onclick = () => {
   $('#panes').lastChild.scrollIntoView({ block: 'nearest' });
 };
 
+initDiff(panes, update);
 diff.onclick = () => {
   diff.setAttribute('aria-pressed', diff.getAttribute('aria-pressed') !== 'true');
   update();
@@ -383,84 +387,6 @@ function formatIssue(issue) {
   const file = issue.file.startsWith('/packages/') ? issue.file.slice(1) :
     issue.file.startsWith('/tmp/') ? issue.file.slice(5) : issue.file.split('/').pop();
   return `${file}:${issue.line}:${issue.column} ${issue.level}: ${issue.message}`;
-}
-
-// Custom highlights paint text ranges without creating an inline box per
-// change. Keep marks for short diffs and browsers without this API.
-const highlights = CSS.highlights && window.StaticRange && window.Highlight?.prototype.add && new Highlight();
-if (highlights) CSS.highlights.set('diff', highlights);
-
-function clearHighlights(pane) {
-  pane.highlight?.disconnect();
-  pane.highlight = null;
-  if (!pane.ranges) return;
-  for (const range of pane.ranges) highlights.delete(range);
-  pane.ranges = null;
-}
-
-// Reuse the laid-out text when switching highlights on or off. Only the
-// missing/empty line labels (or a change of result) require new text.
-function plainText(output, text) {
-  if (output.childNodes.length !== 1 || output.firstChild.data !== text) output.textContent = text;
-  return output.firstChild;
-}
-
-function renderDiff(pane, reference) {
-  const output = pane.stdout, text = pane.result.output;
-  if (reference === null || reference === text) return plainText(output, text);
-  // Bound DOM work by line count, not string length. Keep line endings so a
-  // final newline isn't counted as an extra blank line.
-  const maxLines = 4096;
-  const split = value => value ? value.split(/(?<=\n)/, maxLines + 1) : [];
-  const base = split(reference), lines = split(text);
-  const count = Math.max(base.length, lines.length);
-  if (count > maxLines) {
-    const note = document.createElement('div');
-    note.className = 'diff-note';
-    note.textContent = `Diff unavailable: more than ${maxLines} lines.`;
-    output.replaceChildren(note, text);
-    return;
-  }
-  // Keep contiguous changes in one range, excluding the final newline.
-  let display = '', change;
-  const changes = [];
-  for (let i = 0; i < count; i++) {
-    const line = lines[i];
-    if (line === base[i]) {
-      change = null;
-      display += line;
-      continue;
-    }
-    if (!change) {
-      change = { start: display.length };
-      changes.push(change);
-    }
-    display += line === undefined ? 'Missing line' : line === '\n' ? 'Empty line' : line.replace(/\n$/, '');
-    change.end = display.length;
-    if (i + 1 < count || line?.endsWith('\n')) display += '\n';
-  }
-  // Syntax highlighting replaces text nodes as code scrolls. Keep marks for
-  // generated code so StaticRanges never point at detached text nodes.
-  if (highlights && changes.length > 64 && pane.result.format === 'run') {
-    const node = plainText(output, display);
-    pane.ranges = changes.map(({ start, end }) => {
-      const range = new StaticRange({ startContainer: node, startOffset: start, endContainer: node, endOffset: end });
-      highlights.add(range);
-      return range;
-    });
-    return;
-  }
-  const fragment = document.createDocumentFragment();
-  let offset = 0;
-  for (const { start, end } of changes) {
-    if (offset < start) fragment.append(display.slice(offset, start));
-    const mark = document.createElement('mark');
-    mark.textContent = display.slice(start, end);
-    fragment.append(mark);
-    offset = end;
-  }
-  if (offset < display.length) fragment.append(display.slice(offset));
-  output.replaceChildren(fragment);
 }
 
 function nifDownload(result) {
@@ -532,6 +458,7 @@ function renderMessages(pane, result) {
     content.append(log);
   }
   if (result.nif) content.append(nifDownload(result));
+  else if (result.escaped) content.append('Non-UTF-8 stdout. Showing escaped bytes.');
   return content;
 }
 
@@ -546,6 +473,11 @@ editor.on('filesChanged', revised);
 // Snapshot once before entering the run queue, not when each slot opens.
 function snapshot() {
   return { ...project.snapshot(), flags, packages: packageSnapshot(), cases: input.snapshot() };
+}
+
+function regressionFlags() {
+  const pane = panes.find(p => p.compiler.engine === 'Nim');
+  return pane ? effective(pane) : flags;
 }
 
 async function execute(pane, { source, flags, modules, packages, cases }, rev) {
@@ -658,6 +590,7 @@ function wouldDiscard(link) {
 }
 
 function applyState(link) {
+  closeRegression?.();
   applying = true;
   stop();
   flagDialog.close();
@@ -728,6 +661,13 @@ try {
     group.disabled = !compilers.some(c => c.engine === group.dataset.engine);
   }
   loadPanes(selected);
+  closeRegression = initRegression({
+    compilers, copy, notice,
+    snapshot: () => ({ ...snapshot(), flags: regressionFlags() }),
+    issueLink: (ids, format) => shareURL({
+      ...getState(), flags: regressionFlags(), selected: ids.map(id => ({ id, format })),
+    }),
+  });
 } catch (error) {
   $('#panes').textContent = $('#inventory').textContent = error.message;
   view('results');

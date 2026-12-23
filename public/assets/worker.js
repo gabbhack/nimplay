@@ -28,6 +28,7 @@ function stream() {
       length += bytes.byteLength;
     },
     text: () => decoder.decode(data.subarray(0, length)),
+    preview: () => preview(data.subarray(0, length)),
   };
 }
 const stdout = stream(), stderr = stream();
@@ -55,13 +56,12 @@ async function unpack(data) {
   return new Response(zipped.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
-// NIF literals may contain arbitrary bytes, and .indexat counts bytes. Never
-// reconstruct the download from the preview, even for valid UTF-8.
-function readNif(bytes) {
-  const nif = new Blob([bytes], { type: 'application/octet-stream' });
+// NIF and stdout can contain arbitrary bytes. Replacement characters would
+// make different byte streams look identical to a comparison.
+function preview(bytes) {
   try {
     const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-    return { nif, output: strict.decode(bytes) };
+    return { output: strict.decode(bytes) };
   } catch (error) {
     if (!(error instanceof TypeError)) throw error;
   }
@@ -75,7 +75,7 @@ function readNif(bytes) {
   for (let i = 0; i < bytes.length; i += 8192) {
     output += Array.from(bytes.subarray(i, i + 8192), byte => escapes[byte]).join('');
   }
-  return { nif, output, escaped: true };
+  return { output, escaped: true };
 }
 
 // Generated files can include the entire JS runtime. Keep them separate
@@ -84,7 +84,9 @@ let generated;
 function emit(fs, path) {
   if (fs.stat(path).size > 2 * 1024 * 1024) throw Error('Generated code exceeds 2 MiB');
   const bytes = fs.readFile(path);
-  generated = path.endsWith('.nif') ? readNif(bytes) : { output: decoder.decode(bytes) };
+  generated = path.endsWith('.nif') ?
+    { ...preview(bytes), nif: new Blob([bytes], { type: 'application/octet-stream' }) } :
+    { output: decoder.decode(bytes) };
   return 0;
 }
 
@@ -189,7 +191,10 @@ async function runWasm(bytes, format, execute) {
   postMessage({ stage: 'Running' });
   const start = performance.now();
   try { return await execute(module); }
-  finally { runtime.runMs = performance.now() - start; }
+  catch (error) {
+    runtime.trap = error.message || String(error);
+    throw error;
+  } finally { runtime.runMs = performance.now() - start; }
 }
 
 async function runCases(module, cases = []) {
@@ -200,18 +205,21 @@ async function runCases(module, cases = []) {
   let exit = 0;
   for (const { input, expected } of cases) {
     const out = stream();
-    let code = 1;
+    let code = 1, trap;
     try {
       code = await self.nimWasi.run(module, out.write, stderr.write, encoder.encode(input));
     } catch (error) {
       if (bytesWritten > maxBytes) throw error;
-      logLine(`Case ${runtime.cases.length + 1}: ${error.message}`);
+      trap = error.message || String(error);
+      logLine(`Case ${runtime.cases.length + 1}: ${trap}`);
     }
     exit ||= code;
-    runtime.cases.push({ input, expected, actual: out.text(), code });
+    const { output: actual, escaped } = out.preview();
+    runtime.cases.push({ input, expected, actual, code, escaped, trap });
   }
   // Keep case boundaries and exit codes in Diff and Copy, even without newlines.
-  const lines = runtime.cases.map(({ actual, code }, i) => `Case ${i + 1} · Exit ${code} · ${JSON.stringify(actual)}`);
+  const lines = runtime.cases.map(({ actual, code, escaped, trap }, i) =>
+    `Case ${i + 1} · ${trap ? 'Trap' : 'Exit ' + code} · ${escaped ? 'Bytes ' : ''}${JSON.stringify(actual)}`);
   generated = { output: lines.join('\n') };
   return exit;
 }
@@ -394,7 +402,7 @@ self.onmessage = async ({ data: { job } }) => {
   if (bytesWritten > maxBytes) {
     postMessage({ format, truncated: true, compiled: runtime.compiled, code: 1, output: '', stderr: limitMessage + '\n', diagnostics: [] });
   } else {
-    const result = generated ?? { output: stdout.text() };
+    const result = generated ?? stdout.preview();
     postMessage({ format, code, ...result, ...runtime, stderr: stderr.text() + failure, diagnostics });
   }
 };
