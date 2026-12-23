@@ -1,33 +1,8 @@
 import { createProject, readProject } from './project.js';
+import { examples } from './examples.js?v=6';
+import { normalizeFlags } from './flags.js';
 
 const $ = selector => document.querySelector(selector);
-const prelude = 'when not declared(echo):\n  import std/syncio\n\n';
-const examples = {
-  squares: prelude + `proc sumSquares(n: int): int =
-  result = 0
-  for i in 1..n:
-    result += i * i
-
-for n in [3, 5, 10]:
-  echo n, " -> ", sumSquares(n)
-`,
-  version: prelude + `when declared(NimVersion):
-  echo NimVersion
-else:
-  echo "Nimony"
-`,
-  bigints: prelude + `# Open Packages, search for bigints and click Download.
-when declared(NimVersion):
-  import pkg/bigints
-  echo initBigInt(2).pow(100)
-else:
-  echo "Packages are available in Nim, not Nimony."
-`,
-  typo: prelude + `let total = 42
-echo totl
-`,
-  blank: '',
-};
 
 let noticeTimer;
 export function notice(text) {
@@ -72,18 +47,24 @@ export function readLink() {
     const selected = (params.get('v') || '').split(',').map((id, i) => ({ id, format: formats[i] }));
     const packages = params.has('p') ? params.get('p').split(',') : params.has('b') ? [] : null;
     if (packages && (packages.length > 32 || packages.some(name => !/^\w[\w.-]{0,127}$/.test(name)))) throw Error();
-    return { files, selected, packages };
+    let flags;
+    try { flags = normalizeFlags(params.get('flags') || ''); } catch (error) {
+      notice(error.message);
+      return null;
+    }
+    return { files, selected, packages, flags };
   } catch {
     notice('Invalid share link');
     return null;
   }
 }
 
-export function share(ids, formats, packages) {
+export function share(ids, formats, flags, packages) {
   const { source, modules } = project.snapshot();
   const url = new URL(location.href);
   url.hash = 'b=' + encode(source) + '&v=' + ids.join(',');
   if (formats.some(f => f !== 'run')) url.hash += '&f=' + formats.join(',');
+  if (flags) url.hash += '&flags=' + encodeURIComponent(flags);
   if (modules.length) url.hash += '&files=' + encode(JSON.stringify(modules));
   if (packages.length) url.hash += '&p=' + packages.join(',');
   if (url.href.length > linkLimit) return notice('Project is too large for a share link.');
@@ -169,12 +150,6 @@ editor.on('inputRead', (_, change) => {
 });
 for (const event of ['blur', 'cursorActivity', 'scroll']) editor.on(event, () => { hints.hidden = true; });
 new ResizeObserver(() => editor.refresh()).observe($('#editor'));
-$('#examples').onchange = e => {
-  project.show('main.nim');
-  editor.setValue(examples[e.target.value]);
-  e.target.value = '';
-  editor.focus();
-};
 function resize(step) {
   const size = parseFloat(getComputedStyle($('#editor')).fontSize);
   $('#editor').style.fontSize = Math.min(32, Math.max(11, size + step)) + 'px';
