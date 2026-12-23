@@ -1786,7 +1786,7 @@ test('Project: Share restores files, output formats and explicit package request
     const helper = 'import greeting\nproc greet*(): string = hello() & " ✓"';
     await setSource(first, main);
     await addFile(first, 'lib/example.nim', helper);
-    await addFile(first, 'empty.nim', '');
+    await addFile(first, 'Tools/Empty.nim', '');
     await run(first);
     await first.click('#share');
     await first.getByText('Link copied', { exact: true }).waitFor();
@@ -1798,7 +1798,7 @@ test('Project: Share restores files, output formats and explicit package request
     assert.equal(await source(page), main);
     assert.equal(await page.inputValue('.format'), 'js');
     assert.equal(await page.inputValue('.compiler'), nim.id);
-    assert.deepEqual(await page.locator('#file-tabs button').allTextContents(), ['main.nim', 'lib/example.nim', 'empty.nim']);
+    assert.deepEqual(await page.locator('#file-tabs button').allTextContents(), ['main.nim', 'lib/example.nim', 'Tools/Empty.nim']);
     await fileTab(page, 'lib/example.nim').click();
     assert.equal(await source(page), helper);
     assert.equal(await page.textContent('#packages span'), '1 missing');
@@ -1831,7 +1831,12 @@ test('Project: Share restores files, output formats and explicit package request
 test('Project: malformed links never replace a draft or trigger downloads', async t => {
   const page = await open(t, '#b=');
   await addFile(page, 'safe', 'echo "draft"');
-  for (const files of [[['../other.nim', '']], [['main.nim', '']], [['a.nim', ''], ['a.nim', '']], [['a.nim', 1]]]) {
+  const prompts = [];
+  page.on('dialog', dialog => { prompts.push(dialog.message()); return dialog.dismiss(); });
+  for (const files of [
+    [['../other.nim', '']], [['main.nim', '']], [['a.nim', ''], ['a.nim', '']], [['a.nim', 1]],
+    [['Unused.NIM', '']], [['Tools/Valid.nim', ''], ['Tools/Unused.Nim', '']],
+  ]) {
     await page.goto(url + '#b=&files=' + Buffer.from(JSON.stringify(files)).toString('base64url'));
     await page.waitForURL(url + '#b=');
     assert.equal(await source(page), 'echo "draft"');
@@ -1839,6 +1844,7 @@ test('Project: malformed links never replace a draft or trigger downloads', asyn
   await page.goto(url + '#b=&p=https://example.com/unsafe');
   await page.waitForURL(url + '#b=');
   assert.equal(await source(page), 'echo "draft"');
+  assert.deepEqual(prompts, []); // invalid links must not even offer to discard the draft
 });
 
 test('Packages: pkg/ never resolves to a same-named local module', { skip: !nim }, async t => {
