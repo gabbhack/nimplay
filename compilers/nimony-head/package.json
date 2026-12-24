@@ -12,8 +12,8 @@
   ],
   "files": {
     "stdlib.gz": {
-      "size": 1919949,
-      "sha256": "a8c1855a4ebd307cfa637fe1656372c9444c39ea7b0efc18811d56dd98809c99"
+      "size": 1920390,
+      "sha256": "0643e9e19bb7c32e9e927996f2ec71c6b17e6bd2a35f95c528a3035ee32f9101"
     },
     "webparse.js": {
       "size": 66608,
@@ -21,15 +21,15 @@
     },
     "webparse.wasm": {
       "size": 624729,
-      "sha256": "aa03428b0da9ada354ee6fb59e7eba2cc97976459a1312c994f5ba830ffd42bf"
+      "sha256": "b42eb5bf956c8cbf086be277e72ac887f50f42b568fbc4c13992a74daa72b600"
     },
     "nimsem.js": {
       "size": 72047,
       "sha256": "5e6e75c3ac981916fb7e0fdd69c74fb798bbffa4fd4bfbf2548501dea328bf35"
     },
     "nimsem.wasm": {
-      "size": 2869876,
-      "sha256": "a659bfd1ad860c9a6ffc1589e068eb65e7cd5deb20b4c5f7532b0a8753188264"
+      "size": 2871467,
+      "sha256": "c5a4747202693ed6cd9eecb0dfefdaafc050078762d98c32e6414924a00bfcaa"
     },
     "shoggoth.js": {
       "size": 71427,
@@ -37,24 +37,24 @@
     },
     "shoggoth.wasm": {
       "size": 2219949,
-      "sha256": "478796e468b69442187ab264588accf116ae930d1560672d942be3fbc3a4b753"
+      "sha256": "3a08f2c7cca1b2963f1b757e205bc1b710386d14e09a2ded39d0c31919df87a3"
     },
     "jorogumo.js": {
       "size": 64784,
       "sha256": "97b756be91c1325da75120ee3f1059de9d91ec53e1161363ba636b5cd33380a4"
     },
     "jorogumo.wasm": {
-      "size": 604159,
-      "sha256": "0cef175231b56973736412f7e76b9d7392b4a2e968c4dd8774f6ff81a2e0642a"
+      "size": 604160,
+      "sha256": "d8ce9cbf09e358f8fef8fb622d224a39dec16ed2c13138b52c7b27bc141f5ce3"
     },
     "lengc.js": {
       "size": 64329,
       "sha256": "43ef7e697bc953a7f7330ccaccf78bac711cf09113f0c339071b1e0506c1d67c"
     },
     "lengc.wasm": {
-      "size": 702051,
-      "sha256": "706718d1b0b58fb25e3a8628629f35a55e8cad5f485eac23d915a2e8a633acef"
+      "size": 702052,
+      "sha256": "4f2106d8d322525f03fdd83d7ac85f1f2f4441d957cc70933b8b606e08f11ef8"
     }
   },
-  "revision": "423291d5429c216a3d6586ee3b1a35b5a5040353"
+  "revision": "868c6cae204c940e0e68a88d7f8bd80787ca2cdc"
 }
