@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isReply } from '../../web/src/infrastructure/worker-replies.ts';
+import { isReply, type WorkerResult } from '../../web/src/infrastructure/worker-replies.ts';
 import { parseFlags } from '../../web/src/domain/flags.ts';
 import { isJob, type Job } from '../../web/src/workers/requests.ts';
 import { protocol } from '../../web/src/workers/protocol.ts';
@@ -14,13 +14,32 @@ void test('worker replies require a known version, event type and payload', () =
     output: '',
     stderr: '',
     diagnostics: [],
-  };
+  } satisfies WorkerResult;
   assert.ok(isReply(valid));
   const testCase = { input: '', expected: '', actual: '', code: 0, escaped: true };
   const symbol = { name: 'write', kind: 'function' };
-  assert.ok(
-    isReply({ ...valid, cases: [testCase], wasm: new Blob(), imports: [{ ...symbol, module: 'wasi' }] }),
-  );
+  const full = {
+    ...valid,
+    cases: [testCase],
+    compiled: true,
+    truncated: false,
+    escaped: false,
+    trap: '',
+    linux: false,
+    bridgeWarning: '',
+    inputIgnored: true,
+    compileMs: 1.5,
+    runMs: 2,
+    wasm: new Blob(),
+    nif: new Blob(),
+    imports: [{ ...symbol, module: 'wasi' }],
+    exports: [symbol],
+  } satisfies Required<WorkerResult>;
+  assert.ok(isReply(full));
+  for (const [field, value] of Object.entries(full)) {
+    const invalid = typeof value === 'string' ? false : typeof value === 'boolean' ? 1 : 'wrong type';
+    assert.ok(!isReply({ ...full, [field]: invalid }), field);
+  }
   for (const invalid of [
     { code: Number.MAX_SAFE_INTEGER + 1 },
     { diagnostics: Array<unknown>(1) },
@@ -30,8 +49,6 @@ void test('worker replies require a known version, event type and payload', () =
     { exports: [{ ...symbol, name: null }] },
     { cases: [{ ...testCase, code: 0.5 }] },
     { cases: [{ ...testCase, escaped: 'yes' }] },
-    { bridgeWarning: false },
-    { compiled: 1 },
   ])
     assert.ok(!isReply({ ...valid, ...invalid }));
   assert.ok(!isReply({ ...valid, version: 0 }));
