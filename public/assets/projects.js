@@ -1,3 +1,5 @@
+import { readSettings } from '../../web/src/infrastructure/share.ts';
+
 const $ = selector => document.querySelector(selector);
 const projectPrefix = 'nimplay:project:', draftPrefix = 'nimplay:draft:';
 const latest = 'nimplay:lastDraft', preference = 'nimplay:autosave';
@@ -104,7 +106,7 @@ async function readFiles(files) {
   if (!contents.has(prefix + 'main.nim') || !paths.every(path => path.startsWith(prefix))) {
     throw Error('Include main.nim at the root of the project.');
   }
-  const settings = contents.has(prefix + config) ? JSON.parse(contents.get(prefix + config)) :
+  const settings = contents.has(prefix + config) ? readSettings(JSON.parse(contents.get(prefix + config))) :
     { packages: [], locks: {}, flags: '', selected: [] };
   const modules = paths.filter(path => path !== prefix + 'main.nim' && path !== prefix + config)
     .map(path => [path.slice(prefix.length), contents.get(path)]);

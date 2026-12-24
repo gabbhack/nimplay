@@ -1,15 +1,4 @@
-const maxCases = 16, maxLength = 16384;
-
-// One plain stdin entry, or a list of tests (including expected empty output).
-export function validateInputs(cases = []) {
-  const valid = value => typeof value === 'string' && value.length <= maxLength;
-  if (!Array.isArray(cases) || cases.length > maxCases ||
-      cases.some(item => !valid(item?.input) ||
-        !(valid(item.expected) || (cases.length === 1 && item.expected === undefined)))) {
-    throw Error('Invalid input or test cases.');
-  }
-  return cases;
-}
+import { maxCases, maxLength } from '../../web/src/domain/project.ts';
 
 export function initInput(revised) {
   const button = document.querySelector('#input');
