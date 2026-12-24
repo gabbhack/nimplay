@@ -1,65 +1,12 @@
-// Exercise the actual generated packages, not mocked compiler responses.
-const { test, before, after } = require('node:test');
-const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
-const { spawn } = require('node:child_process');
-const { once } = require('node:events');
+const { before } = require('node:test');
 const { readFile } = require('node:fs/promises');
+const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { createHash } = require('node:crypto');
-const { readFileSync } = require('node:fs');
-const packages = require('../public/compilers/index.json');
-const nim = packages.find(p => p.engine === 'Nim');
-const nimony = packages.find(p => p.engine === 'Nimony');
-let server, browser, url;
-
-before(async () => {
-  server = spawn('python3', ['-u', '-m', 'http.server', '0', '--bind', '127.0.0.1'], {
-    cwd: resolve(__dirname, '../public'), stdio: ['ignore', 'pipe', 'ignore'],
-  });
-  const [message] = await once(server.stdout, 'data');
-  url = 'http://127.0.0.1:' + message.toString().match(/port (\d+)/)[1] + '/';
-  browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
-});
-after(async () => { server?.kill(); await browser?.close(); });
-
-async function open(t, fragment = '', { memory, touch = false } = {}) {
-  const context = await browser.newContext({ hasTouch: touch });
-  const page = await context.newPage();
-  if (memory || touch) await page.addInitScript(value => {
-    Object.defineProperty(navigator, 'deviceMemory', { value });
-  }, memory);
-  const errors = [];
-  page.on('pageerror', e => errors.push(e.message));
-  t.after(async () => { await page.context().close(); assert.deepEqual(errors, []); });
-  page.setDefaultTimeout(15000);
-  await page.goto(url + fragment);
-  await page.waitForSelector('#run:enabled');
-  return page;
-}
-
-async function waitForExit(page, code) {
-  // Six panes can mean six serial compilations. Keep the normal timeout
-  // for each new result, regardless of which worker finishes next.
-  const states = page.locator('.state');
-  const count = await states.count();
-  assert.ok(count);
-  const done = states.filter({ hasText: new RegExp(`^Exit ${code}$`) });
-  for (let i = 0; i < count; i++) await done.nth(i).waitFor({ state: 'attached' });
-}
-
-async function run(page, code = 0) {
-  await page.click('#run');
-  await waitForExit(page, code);
-}
-
-function setSource(page, text) {
-  return page.evaluate(text => document.querySelector('.CodeMirror').CodeMirror.setValue(text), text);
-}
-
-function source(page) {
-  return page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue());
-}
+const helpers = require('./fixtures.cjs');
+const { root, test, assert, open, run, waitForExit, source, setSource, addFile, fileTab, nim, nimony, packages } = helpers;
+let url;
+before(() => { url = helpers.url; });
 
 // A fresh worker for every invocation, including the second (invalid) source.
 async function checkCompilers(t, linux) {
@@ -1569,7 +1516,7 @@ test('an old catalog cannot prune a new deployment after WASI changes', { skip: 
   const current = await old.context().newPage();
   // Serve a second real SDK revision in this tab only, keeping the other
   // seven files identical so deleting even known URLs would break it.
-  const js = readFileSync(resolve(__dirname, '../public/compilers/wasi/wasi.js'), 'utf8') + '\n// new build\n';
+  const js = readFileSync(resolve(root, 'compilers/wasi/wasi.js'), 'utf8') + '\n// new build\n';
   const sha256 = createHash('sha256').update(js).digest('hex');
   const entries = structuredClone(packages);
   for (const pkg of entries) {
@@ -2169,15 +2116,6 @@ test('Packages: rate-limited GitHub falls back to verified CDN files, even witho
   assert.match(await row.textContent(), /This tab only .*jsDelivr/);
 });
 
-const fileTab = (page, name) => page.locator('#file-tabs').getByText(name, { exact: true });
-async function addFile(page, name, content) {
-  await page.click('#add-file');
-  await page.fill('#file-name', name);
-  await page.click('#save-file');
-  await page.waitForSelector('#file-dialog', { state: 'hidden' });
-  await setSource(page, content);
-}
-
 test('Project: create, rename and delete; imports, undo and navigation across files', { skip: !nim }, async t => {
   const page = await open(t, '#b=&v=' + nim.id);
   await setSource(page, 'import lib/greet\necho greeting()');
@@ -2730,7 +2668,6 @@ test('flags: restored layouts stay shareable and outdated fixes cannot edit a mo
     assert.ok(await page.isHidden('#diagnostic'));
   });
 
-const helpers = { test, assert, open, run, waitForExit, source, setSource, addFile, fileTab, nim, nimony, packages };
 require('./runtime.cjs')(helpers);
 require('./explorers.cjs')(helpers);
 require('./formatter.cjs')(helpers);
