@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import { runtime } from '../application/runtime.ts';
 import type { CompilerSpec, CompilerFile } from '../domain/compiler.ts';
 import { CompilerTask, asError, mb } from '../application/run-job.ts';
 import type { RunInput } from '../workers/protocol.ts';
@@ -52,6 +53,9 @@ export async function catalog(update: Update) {
     store.cache = null;
     for (const file of store.files.values()) file.cached = false;
   }
+  // A cold ManagedRuntime may start a later fiber before the first caller.
+  // Initialize it before exposing any jobs to keep admission in click order.
+  await runtime.runtime();
   return store.items;
 }
 
