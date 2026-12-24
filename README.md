@@ -254,9 +254,10 @@ preset or enter space-separated options (up to 512 characters). **Default**
 clears the field. Later options override earlier ones, so `-d:release --opt:size`
 keeps the `release` symbol but optimizes for size.
 
-To see which settings change, open **Examples → Compiler flags**, duplicate the
-pane and set `-d:release -d:pilot=Ada` in the second pane only. Select **Run all**,
-then **Diff**.
+[Start with one Nim 2.4.4 pane](https://nimplay.eu.org/#v=2.4.4) to reproduce the comparison below.
+Choose **Examples → Compiler flags**, open **Lesson**, then select **Duplicate pane**.
+In the second pane, open **Flags**, enter `-d:release -d:pilot=Ada` and click **Apply**.
+Select **Run all** (**Download & run** on first use), then **Diff**.
 
 ![Diff highlights the changed pilot, release setting and optimization in two Nim 2.4.4 runs](screenshots/compare.png)
 

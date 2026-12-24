@@ -428,7 +428,7 @@ echo countProcessors(), " ", resultValue`;
       'the final drawing must still include the new brush stroke');
   });
 
-  test('Linux: display startup still times out before Xwayland is ready', async t => {
+  test('Linux: the display startup deadline includes loading the worker', async t => {
     const page = await open(t);
     await page.selectOption('#examples', 'linux-sdl');
     await page.clock.install();
@@ -440,6 +440,30 @@ echo countProcessors(), " ", resultValue`;
     await page.locator('.state').filter({ hasText: 'Failed' }).waitFor();
     assert.match(await page.textContent('.output'), /Execution timed out/);
     assert.ok(await page.locator('.output canvas').isHidden());
+  });
+
+  test('Linux: the display startup deadline stays active until Xwayland reports Running', async t => {
+    const page = await open(t);
+    await page.selectOption('#examples', 'linux-sdl');
+    await page.clock.install();
+    // Withhold only the readiness signal. Even a real SDL frame must not
+    // disarm the watchdog while the pane is still at Starting display.
+    await page.evaluate(() => {
+      window.Worker = class extends Worker {
+        constructor(...args) {
+          super(...args);
+          this.addEventListener('message', event => {
+            if (event.data.stage === 'Running') event.stopImmediatePropagation();
+          });
+        }
+      };
+    });
+    const canvas = await runDisplay(page);
+    await page.locator('.state').filter({ hasText: 'Starting display' }).waitFor();
+    await page.clock.fastForward(31000);
+    await page.locator('.state').filter({ hasText: 'Failed' }).waitFor();
+    assert.match(await page.textContent('.output'), /Execution timed out/);
+    assert.ok(await canvas.isHidden());
   });
 
   test('Linux: Stop releases the only slot after an unlimited display run with stdin', async t => {
