@@ -175,11 +175,23 @@ export function initProjects({ getState, loadState, notice }) {
     }
     timer = setTimeout(flush, 350);
   }
-  function openedLink() {
+  function readDraft(initial) {
+    if (!autosave.checked) return;
+    try {
+      if (localStorage.getItem(preference) === 'off') return;
+      const id = history.state?.nimplayDraft || (initial && !location.hash && localStorage.getItem(latest));
+      if (!id || !id.startsWith(draftPrefix)) return;
+      const text = localStorage.getItem(id);
+      if (text) return { id, text };
+    } catch (error) { report(error); }
+  }
+  function openedLink(draft) {
     clearTimeout(timer);
-    timer = key = saved = pendingImport = null;
+    timer = pendingImport = null;
+    key = draft?.id;
+    saved = draft?.text;
     url = location.href;
-    if (history.state?.nimplayDraft) history.replaceState({ ...history.state, nimplayDraft: null }, '');
+    if (key && history.state?.nimplayDraft !== key) history.replaceState({ ...history.state, nimplayDraft: key }, '');
     dialog.close();
   }
   function open(state, draft) {
@@ -294,16 +306,6 @@ export function initProjects({ getState, loadState, notice }) {
 
   try {
     autosave.checked = localStorage.getItem(preference) !== 'off';
-    if (autosave.checked) {
-      const id = history.state?.nimplayDraft || (!location.hash && localStorage.getItem(latest));
-      if (id && id.startsWith(draftPrefix)) {
-        const text = localStorage.getItem(id);
-        if (text && loadState(JSON.parse(text), true) !== false) {
-          key = id;
-          saved = text;
-        }
-      }
-    }
   } catch (error) { report(error); }
-  return { changed, flush, openedLink };
+  return { changed, flush, openedLink, readDraft };
 }
