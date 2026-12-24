@@ -136,6 +136,44 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     assert.deepEqual(await state(page), expected);
   });
 
+  test('Locks: partial selections still pin the exact cached packages they mount', async t => {
+    const page = await open(t);
+    await repositories(page);
+    await page.click('#packages');
+    await row(page, 'greeting').getByText('Download').click();
+    await row(page, 'greeting').getByText('Remove').waitFor();
+    const other = await page.context().newPage();
+    await other.goto(page.url() + '#b=&p=greeting,missing');
+    await other.waitForSelector('#run:enabled');
+    assert.deepEqual(await state(other), {
+      locks: { greeting: previous, common: previous }, names: ['greeting', 'missing'], mounted: ['greeting', 'common'],
+    });
+  });
+
+  for (const locked of [false, true]) {
+    test(`Locks: a cached dependency cannot satisfy an unresolved alias ${locked ? 'pin' : 'version'}`, async t => {
+      const first = await open(t);
+      await repositories(first);
+      await first.click('#packages');
+      await row(first, 'greeting').getByText('Download').click();
+      await row(first, 'greeting').getByText('Remove').waitFor();
+      const locks = locked ? { greeting: previous, OldCommon: pins.common } : {};
+      const page = await first.context().newPage();
+      const requests = await repositories(page);
+      const pinsParam = Buffer.from(JSON.stringify(locks)).toString('base64url');
+      await page.goto(first.url() + '#b=&p=greeting,OldCommon@v2&r=' + pinsParam);
+      await page.waitForSelector('#run:enabled');
+      assert.deepEqual((await state(page)).mounted, ['greeting']);
+      assert.deepEqual(requests, []);
+      await page.click('#packages');
+      await row(page, 'OldCommon@v2').getByText('Replace').waitFor();
+      assert.deepEqual((await state(page)).mounted, ['greeting']);
+      await row(page, 'OldCommon@v2').getByText('Replace').click();
+      await row(page, 'OldCommon@v2').getByText('Remove').waitFor();
+      assert.equal((await state(page)).locks.common, pins.common);
+    });
+  }
+
   test('Locks: conflicting aliases block installation until an explicit Omit', async t => {
     const page = await open(t, '#b=&p=greeting,OldCommon@v2,common@v1');
     const requests = await repositories(page);

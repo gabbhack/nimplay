@@ -275,15 +275,17 @@ export function projectGraph(graph, roots, locks, registryLoaded) {
     }
     for (const child of pkg.dependencies) needed.add(child);
   }
-  const unresolved = !registryLoaded && roots.size && (!complete || [...locks.keys()].some(name => !needed.has(name)));
-  const pins = new Map(complete && !unresolved ? [] : locks);
+  const pendingPins = !registryLoaded && roots.size && [...locks.keys()].some(name => !needed.has(name));
+  const pins = new Map(complete && !pendingPins ? [] : locks);
   const overLimit = new Set([...pins.keys(), ...active.map(pkg => pkg.name)]).size > packageLimit;
-  if (!overLimit && !unresolved) {
-    for (const pkg of active) {
-      if (pkg.sha && !mismatch(pkg, roots, locks)) pins.set(pkg.name, pkg.sha);
-    }
-  }
-  return { active, pins, overLimit };
+  // An unknown versioned name may be an alias of a cached dependency.
+  // Mount only explicit roots and verified pins until the user opens Packages.
+  const unknownRef = !registryLoaded && ([...roots].some(([name, ref]) => ref && !graph.has(name)) ||
+    [...locks.keys()].some(name => !graph.has(name)));
+  const mounted = overLimit ? [] : active.filter(pkg => !mismatch(pkg, roots, locks) &&
+    (!unknownRef || roots.has(pkg.name) || locks.has(pkg.name)));
+  for (const pkg of mounted) if (pkg.sha) pins.set(pkg.name, pkg.sha);
+  return { active, pins, mounted, overLimit };
 }
 
 // Read manifests and metadata for every dependency before fetching file bodies.
