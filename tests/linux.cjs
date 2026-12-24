@@ -684,7 +684,7 @@ SDL_Quit()`);
     const page = await open(t, '#v=' + nim.id);
     const canvas = page.locator('.output canvas');
     await canvas.evaluate(async el => {
-      const { devices } = await import(window.workspace || './assets/linux.js');
+      const { devices } = await import(window.workspace);
       const io = devices(el.parentElement, { display: true });
       window.changes = [];
       io.connect({ postMessage({ button, down }) { if (button) changes.push([button, down]); } });
@@ -766,7 +766,7 @@ quit(7)`);
   test('Linux: enforce the combined output limit even in a set of test cases', async t => {
     const page = await open(t);
     const results = await page.evaluate(async id => {
-      const { catalog } = await import(window.workspace || './assets/compilers.js');
+      const { catalog } = await import(window.workspace);
       const compiler = (await catalog(() => {})).find(p => p.id === id);
       const linux = { mode: 'single' }, cases = [{ input: '', expected: '' }, { input: '', expected: '' }];
       const results = [];
