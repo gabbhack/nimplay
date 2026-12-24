@@ -10,13 +10,12 @@ import { initDiff, clearHighlights, renderDiff } from './diff.js';
 import { initRegression } from './regression.js';
 import { initNavigation } from './navigation.js';
 import { initCommands, embedded } from './commands.js';
-import { initProjects } from './projects.js';
 import { captureProject, toPortableState, toRunInput } from '../../web/src/domain/project.ts';
 import { readLink, validateState, shareURL } from '../../web/src/infrastructure/share.ts';
 import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from '../../web/src/ui/Packages.svelte';
 import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js';
 
-export async function start({ compilersView }) {
+export async function start({ compilersView, projectsView }) {
 const $ = selector => document.querySelector(selector);
 const panes = [];
 const run = $('#run');
@@ -683,7 +682,10 @@ async function navigate() {
   applyState(link);
 }
 await initPackages(() => { clearProblem(); revised(); });
-if (!embedded) projects = initProjects({ getState, loadState, notice });
+if (!embedded) {
+  projects = projectsView.init({ getState, loadState, notice });
+  $('#projects').onclick = projectsView.open;
+}
 window.addEventListener('hashchange', navigate);
 await navigate();
 
