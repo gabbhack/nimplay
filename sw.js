@@ -1,4 +1,4 @@
-const revision = "d9ac0097e30846aa97202270dd84619591b174f93d9564f376b6a519e28072a4";
+const revision = "86f205907e5d67ee51a4bde7cf65667ad42f47f08fd0db88db18c137f8591324";
 const files = {
   "assets/app.js": "sha256-8CXV5srhekNCvJmdbnz+RKQFgxJj9UA6s2eT6QRgLQw=",
   "assets/commands.css": "sha256-0Yc6LmG10i/RlYZi3BKYjxGA0PYLdJDsG9Qf70jW+VQ=",
@@ -35,7 +35,7 @@ const files = {
   "codemirror/lib/codemirror.js": "sha256-MPeU9kCKQXIWqWPyrop9zKnUxogpSMNJLDaDesSXruA=",
   "codemirror/mode/nim/nim.js": "sha256-+AlplApO/LtUI3OIUtBwmIG1hyFWeCiZ2Se95ki8mug=",
   "compilers/fflate.js": "sha256-t8pEULGVWaHVDrOBrc7pS4JElnS+TNF3idm+un5hIqE=",
-  "compilers/index.json": "sha256-TasC+KpBMPwLX3U2kkn1s6wHcqUKxjkVofa6EALLSOU=",
+  "compilers/index.json": "sha256-0cm1+XQ0uyO4A7tc9U+Ipa7g0Qjlq9Z9/z2eeoUM1/w=",
   "compilers/wabt/wabt.js": "sha256-zs8Gq1xlw7fAW6/mAbu6YaReSTmInFxRNR6IF6wG9I0=",
   "examples/basics/index.js": "sha256-sMA7WCFrf1D1pe5rL8xw45rkhTurMzC6zMMQlBfoo9Y=",
   "examples/generics/index.js": "sha256-nip0E/Gu3de0LI+ziYq2GxEer+K45F/wLcU6+nsvb10=",
