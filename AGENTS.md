@@ -6,7 +6,8 @@ Read [MIGRATION_PLAN.md](MIGRATION_PLAN.md) for the task order and acceptance cr
 
 `web/src/pages/index.astro` builds the static site in `dist/`. `web/src/ui/Playground.svelte` mounts the controls and loads the client through Vite.
 
-- `web/src/ui/Playground.svelte` and `Pane.svelte` own the layout and keyed results. `app.ts` coordinates commands and navigation. `editor.ts` and `project.ts` manage CodeMirror and per-file documents.
+- `web/src/ui/{workspace,panes,inputs}.svelte.ts` own reactive workspace, pane and input state. `Playground.svelte`, `Pane.svelte`, `Output.svelte` and `Inputs.svelte` render it. `ExamplePicker.svelte` and `Lesson.svelte` handle examples and tutorial notes.
+- `web/src/ui/app.ts` wires commands and startup. `history.ts` tracks project restoration, the saved settings and navigation. `execution.ts` coordinates runs. Keep direct DOM work for CodeMirror in `editor.ts` and `project.ts`, large output in `output.ts` and `diff.ts`, and Linux devices in `linux.ts`.
 - `web/src/ui/{Packages,Compilers,Projects,Regression,Flags}.svelte` own their dialogs. `web/src/ui/package-selection.svelte.ts` tracks project pins and mounted packages. `web/src/examples/` contains the bundled examples.
 - `web/src/domain/` owns project snapshots, flags, package resolution and Nimble literals. `web/src/infrastructure/` owns share links, schemas, HTTP and storage. `web/src/application/packages.ts` coordinates installation for `Packages.svelte`.
 - `web/src/application/{run-job,scheduler}.ts` own FIFO jobs. `web/src/infrastructure/{compiler-cache,worker-client}.ts` own shared downloads and worker lifetimes. Protocol and classic workers live in `web/src/workers/`.
@@ -29,7 +30,8 @@ Migrate one behavior at a time. Keep one implementation and one owner per state 
 
 - Keep user code and output in the browser. Never run code or download dependencies on link open. Never execute Nimble scripts. Require approval for unregistered repositories.
 - Keep project pins independent of the shared cache. Never substitute HEAD for a requested ref. Commit graph changes atomically; keep network waits outside IndexedDB transactions.
-- Capture one snapshot before queuing. Preserve FIFO, SMP slot costs and independent Stop. Cancelling one pane must not abort another pane's shared download.
+- Capture one snapshot before queuing. Preserve FIFO, SMP slot costs and independent Stop. Cancelling one pane must not abort another pane's shared download. Run must work without the library browser index.
+- Enable sharing only after project restoration, even if the catalog is unavailable. Preserve the requested development revision when duplicating or saving a pane.
 - Isolate runs and test cases. Keep build inputs out of runtime files. Never silently change generation to execution.
 - Preserve `#b=`, `#z=`, Nim Directory links, ZIP/JSON, drafts and offline use. Disable draft restoration and autosave in `?embed=1`.
 
@@ -37,7 +39,7 @@ Migrate one behavior at a time. Keep one implementation and one owner per state 
 
 Run from the repository root with Node 24.20+ and Python 3.10+. Use `npm ci` for a clean install. Install Chromium with `npx playwright install chromium` or set `CHROMIUM` to its executable.
 
-Browser tests require `public/compilers/index.json` and matching artifacts. Reuse compatible builds. Build missing or changed bridges with `python3 tools/build.py nim` or `python3 tools/build.py nimony`. Refresh the catalog with `python3 tools/build.py index` after changing packages or SDK inputs. This does not rebuild compiler bridges.
+Browser tests require `public/compilers/index.json` and matching artifacts. Reuse compatible builds. Build missing or changed bridges with `python3 tools/build.py nim` or `python3 tools/build.py nimony`. Refresh the catalog with `python3 tools/build.py index` after changing compiler packages, SDK inputs or the display worker protocol. This does not rebuild compiler bridges.
 
 ```sh
 # Focused example; adjust the pattern to the changed behavior.
