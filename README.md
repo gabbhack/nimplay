@@ -27,9 +27,9 @@ selections, pins or pane settings. Reverting those edits clears the prompt.
   compile without running it. **Compare** adds a pane (up to six). Use
   **Duplicate pane** to keep the same version, format, runtime and flag settings.
   Each pane can be stopped independently, even during a shared download.
-  If a saved compiler or format is unavailable, choose a supported one in
-  that pane or remove the pane before starting a batch. Opening or editing
-  the project preserves the original selection until you change it.
+  Switching compilers keeps the selected output format. If the compiler or
+  format is unavailable, choose a supported one in that pane or remove the
+  pane before starting a batch.
 - Ctrl/Cmd+Enter or the main button processes the same snapshot in every pane,
   using each pane's selection. Individual and batch jobs share one queue per
   tab. Two jobs can proceed at once, or just one if the browser reports at most
