@@ -50,8 +50,8 @@ when NimVersion == "${range[1].id}": {.error: "temporary failure".}`;
       assert.ok(await page.isDisabled('#regression-start'));
       await page.selectOption('#regression-to', range.at(-1).id);
       const size = range
-        .flatMap((c) => Object.values(c.files))
-        .reduce((n, f) => n + (f.folder ? 0 : f.size), 0);
+        .flatMap((c) => Object.entries(c.files))
+        .reduce((n, [name, f]) => n + (f.folder || name === 'stdlib.json' ? 0 : f.size), 0);
       assert.ok((await page.textContent('#regression-size')).includes((size / 1e6).toFixed(1) + ' MB'));
       await page.click('#regression-start');
       await setSource(page, 'echo "later edit"');

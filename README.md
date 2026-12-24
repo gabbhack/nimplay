@@ -51,6 +51,8 @@ tab asks before discarding source or flag edits, including edits in inactive fil
   counts only what this project needs. Linux layers have their own removal
   controls and stay cached across Nim versions. Generating C, C++, JS or NIF
   and Nim Check only download the Nim frontend. Nimony remains independent.
+  Nim can still run when the library index is unavailable. Use **Download**
+  or **Verify** to restore the index for **Browse standard library**.
   HTTPS or localhost enables SHA-256 verification and Cache Storage.
   The cache is best-effort: the browser may evict packages under storage
   pressure. **Partial** packages count toward the cached total but are not
@@ -154,8 +156,8 @@ proc greeting*(): string = "Hello, " & who
 - **Run** and **Generate** use one snapshot of all files and packages, even
   for queued panes. Changing any module marks earlier results outdated.
   The editor supports up to 64 `.nim` files with simple relative module paths.
-- **Projects** saves a local draft by default. Turn off autosave to disable
-  both automatic saving and restoration. Older drafts remain in the list until
+- **Projects** saves a local draft by default. Turning off autosave disables
+  automatic saving and restoration across tabs. Older drafts remain in the list until
   deleted. Back, Forward and Reload restore each history entry’s own draft.
   Opening the same shared link in a new tab starts with the shared code.
   Save a named copy to keep a snapshot. All local copies depend on browser storage.

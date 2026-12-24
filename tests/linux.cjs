@@ -218,14 +218,14 @@ module.exports = ({
       assert.match(await row.innerText(), new RegExp(status));
       assert.doesNotMatch(await row.innerText(), /503|Retry/);
       if (file === 'nim.wasm') {
-        // Download must now install the missing SDK, not retry just the frontend.
+        // Download now installs the missing SDK and library index.
         const requested = trackPackageDownloads(page);
         await row.getByText('Download', { exact: true }).click();
         await row.getByText(/Downloaded/).waitFor();
         assert.deepEqual(
           requested.sort(),
           Object.keys(nim.files)
-            .filter((f) => nim.files[f].folder)
+            .filter((f) => nim.files[f].folder || f === 'stdlib.json')
             .sort(),
         );
       }
@@ -273,7 +273,7 @@ module.exports = ({
     assert.deepEqual(
       requested.sort(),
       Object.keys(nim.files)
-        .filter((f) => !nim.files[f].folder)
+        .filter((f) => !nim.files[f].folder && f !== 'stdlib.json')
         .sort(),
     );
     assert.match(await rows.first().innerText(), /Partial/);
@@ -302,7 +302,7 @@ module.exports = ({
     assert.deepEqual(
       requested.sort(),
       Object.keys(nim.files)
-        .filter((f) => nim.files[f].folder)
+        .filter((f) => nim.files[f].folder || f === 'stdlib.json')
         .sort(),
     );
   });
