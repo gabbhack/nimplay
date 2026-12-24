@@ -1,5 +1,3 @@
-import * as Context from 'effect/Context';
-import * as Effect from 'effect/Effect';
 import { packageLimit } from '../domain/selection.ts';
 import {
   install,
@@ -14,27 +12,14 @@ import {
   PackageFailure,
   type Registry,
   type PackageEntry,
+  type PackageNode,
   type InstalledGraph,
   type Roots,
   type Pins,
 } from '../domain/packages.ts';
 import type { Metadata } from '../domain/package-resources.ts';
-import type { registry, sources } from '../infrastructure/package-files.ts';
+import type { sources } from '../infrastructure/package-files.ts';
 import type { PackageStorage } from '../infrastructure/package-storage.ts';
-
-export const RegistryService = Context.GenericTag<typeof registry>('PackageRegistry');
-export const Transport = Context.GenericTag<typeof sources>('PackageTransport');
-export const Storage = Context.GenericTag<PackageStorage>('PackageStorage');
-
-export const initialPackages = Effect.map(Storage, (db) => {
-  // Transfer ownership so the runtime cannot retain removed package blobs.
-  const initial = db.initial;
-  db.initial = new Map();
-  return { stored: initial, storageWarning: db.warning ?? '' };
-});
-export const loadRegistry = Effect.flatMap(RegistryService, (load) =>
-  Effect.tryPromise({ try: (signal) => load(signal), catch: failure }),
-);
 
 interface Selection {
   roots: Roots;
@@ -45,6 +30,9 @@ interface Cache {
   temporary: InstalledGraph;
 }
 interface Change extends Selection, Cache {
+  signal: AbortSignal;
+  commit: PackageStorage['commit'];
+  sources: typeof sources;
   installed: InstalledGraph;
   index: Registry | undefined;
   item: PackageEntry;
@@ -67,17 +55,15 @@ function packageFailure(name: string, error: unknown) {
 }
 
 // Read manifests and metadata for every dependency before fetching file bodies.
-async function resolvePackages(
-  { index, installed, item, progress, roots, locks, approve }: Change,
-  sources: typeof Transport.Service,
-  signal: AbortSignal,
-) {
+async function resolvePackages(change: Change) {
+  const { index, installed, item, progress, roots, locks, approve, signal, sources } = change;
   if (!index) throw new PackageFailure('Open Packages and load the registry before downloading.', 'Retry');
   const additions: InstalledGraph<Metadata> = new Map();
   const downloads = [];
   const pending = new Set([item]),
     external = externalIndex(installed, roots, locks);
   for (const dep of pending) {
+    signal.throwIfAborted();
     const { name, repo } = dep;
     const ref = roots.get(name),
       revision = locks.get(name);
@@ -89,6 +75,7 @@ async function resolvePackages(
     try {
       progress(`Reading ${name}…`);
       const { sha, requires, files, size, root, read, skipped } = await sources(dep, signal, revision, ref);
+      signal.throwIfAborted();
       const dependencies = [],
         unlisted = [];
       for (const request of requires) {
@@ -143,14 +130,13 @@ function checkPlan(graph: InstalledGraph<unknown>, selection: Selection, registr
 }
 
 async function commit(
-  storage: PackageStorage,
   change: Change,
   plan: Selection,
-  signal: AbortSignal,
   additions?: InstalledGraph,
 ): Promise<Cache & Selection> {
   const {
     item: { name },
+    signal,
     stored,
     installed,
     temporary,
@@ -158,6 +144,7 @@ async function commit(
     locks,
     replace,
   } = change;
+  signal.throwIfAborted();
   const previous = installed.get(name);
   const local = additions ? temporary : remove(temporary, name, roots);
   if (!additions && !stored.has(name)) return { stored, temporary: local, ...plan };
@@ -172,7 +159,7 @@ async function commit(
   let committed = plan;
   const next =
     !tabOnly &&
-    (await storage.commit((latest) => {
+    (await change.commit((latest) => {
       try {
         const current = compatiblePackages(latest).get(name);
         if (
@@ -199,6 +186,7 @@ async function commit(
         throw Object.assign(failure(error), { latest });
       }
     }, signal));
+  signal.throwIfAborted();
   if (next) return { stored: next, temporary: local, ...committed };
   if (!additions)
     throw new PackageFailure(`Could not remove ${name} from storage. Retry removal.`, 'RetryRemoval');
@@ -213,77 +201,71 @@ async function commit(
   };
 }
 
-export function changePackage(change: Change) {
-  return Effect.gen(function* () {
-    const db = yield* Storage;
-    const {
-      item: { name },
-      installed,
-      roots,
-      locks,
-      replace,
-      progress,
-    } = change;
+export async function changePackage(change: Change): Promise<(Cache & Selection) | PackageFailure> {
+  const {
+    signal,
+    item: { name },
+    installed,
+    roots,
+    locks,
+    replace,
+    progress,
+  } = change;
+  try {
+    signal.throwIfAborted();
     const cached = installed.get(name);
     const selected = new Map(roots);
     if (roots.has(name) && cached && !replace) {
       selected.delete(name);
-      const cache = yield* Effect.tryPromise({
-        try: (signal) => commit(db, change, { roots: selected, locks }, signal),
-        catch: failure,
-      });
+      const cache = await commit(change, { roots: selected, locks });
       const graph = compatiblePackages(new Map([...cache.temporary, ...cache.stored]));
       return { ...cache, locks: projectGraph(graph, cache.roots, cache.locks, !!change.index).pins };
     }
     if (!replace && !selected.has(name)) selected.set(name, cached?.ref);
     if (selected.size > packageLimit)
-      return yield* Effect.fail(new PackageFailure(`Package limit: ${packageLimit} packages.`, 'Omit'));
+      throw new PackageFailure(`Package limit: ${packageLimit} packages.`, 'Omit');
     if (cached && !replace) {
-      const pins = yield* Effect.try({
-        try: () => checkPlan(installed, { roots: selected, locks }, !!change.index),
-        catch: failure,
-      });
+      const pins = checkPlan(installed, { roots: selected, locks }, !!change.index);
       return { stored: change.stored, temporary: change.temporary, roots: selected, locks: pins };
     }
-    const transport = yield* Transport;
-    const { additions, downloads } = yield* Effect.tryPromise({
-      try: (signal) => resolvePackages(change, transport, signal),
-      catch: failure,
-    });
+    const { additions, downloads } = await resolvePackages(change);
+    signal.throwIfAborted();
     const cache = new Map([...change.temporary, ...change.stored]);
-    const pins = yield* Effect.try({
-      try: () =>
-        checkPlan(install<unknown>(cache, name, additions, replace, roots, locks), {
-          roots: selected,
-          locks,
-        }),
-      catch: failure,
+    const pins = checkPlan(install<unknown>(cache, name, additions, replace, roots, locks), {
+      roots: selected,
+      locks,
     });
 
     const downloaded: InstalledGraph = new Map();
     for (const { pkg, root, read } of downloads) {
       let count = 0;
       progress(`${pkg.name} · 0 / ${pkg.files.length} files`);
-      const files = yield* Effect.forEach(
-        pkg.files,
-        (file) =>
-          Effect.tryPromise({
-            try: async (signal) => {
-              const data = await read(file, signal);
-              progress(`${pkg.name} · ${++count} / ${pkg.files.length} files`);
-              return { path: file.path.slice(root.length), data };
-            },
-            catch: (error) => packageFailure(pkg.name, error),
-          }),
-        { concurrency: 4 },
-      );
+      const files: PackageNode['files'] = [];
+      const queue = pkg.files.entries();
+      const stop = new AbortController();
+      const reads = AbortSignal.any([signal, stop.signal]);
+      // Share one iterator and keep manifest order even when reads finish out of order.
+      async function download() {
+        try {
+          for (const [i, file] of queue) {
+            reads.throwIfAborted();
+            const data = await read(file, reads);
+            reads.throwIfAborted();
+            files[i] = { path: file.path.slice(root.length), data };
+            progress(`${pkg.name} · ${++count} / ${pkg.files.length} files`);
+          }
+        } catch (error) {
+          stop.abort(error);
+          throw packageFailure(pkg.name, error);
+        }
+      }
+      await Promise.all(Array.from({ length: 4 }, download));
       downloaded.set(pkg.name, { ...pkg, files });
     }
     progress('');
-    const plan = { roots: selected, locks: pins };
-    return yield* Effect.tryPromise({
-      try: (signal) => commit(db, change, plan, signal, downloaded),
-      catch: failure,
-    });
-  });
+    return await commit(change, { roots: selected, locks: pins }, downloaded);
+  } catch (error) {
+    signal.throwIfAborted();
+    return failure(error);
+  }
 }

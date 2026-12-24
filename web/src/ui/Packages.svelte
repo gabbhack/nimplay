@@ -1,9 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import * as Effect from 'effect/Effect';
-  import { runtime } from '../application/runtime.ts';
-  import { changePackage, loadRegistry } from '../application/packages.ts';
-  import { legacyCache, mismatch, type PackageEntry } from '../domain/packages.ts';
+  import { changePackage } from '../application/packages.ts';
+  import { registry, sources } from '../infrastructure/package-files.ts';
+  import { legacyCache, mismatch, PackageFailure, type PackageEntry } from '../domain/packages.ts';
   import { selection, label, limitMessage } from './package-selection.svelte.ts';
 
   let dialog: HTMLDialogElement;
@@ -44,7 +43,9 @@
     error = '';
     try {
       const signal = AbortSignal.any([registryRequest.signal, AbortSignal.timeout(30000)]);
-      selection.index = await runtime.runPromise(loadRegistry, { signal });
+      const index = await registry(signal);
+      signal.throwIfAborted();
+      selection.index = index;
       const original = selection.locks;
       selection.resolve();
       const { conflict, labels, locks } = selection;
@@ -56,14 +57,16 @@
       )
         selection.changed?.();
     } catch (e) {
-      error = `Package registry unavailable: ${(e as Error).message}`;
+      if (!registryRequest.signal.aborted)
+        error = `Package registry unavailable: ${e instanceof Error ? e.message : String(e)}`;
     } finally {
       loading = false;
     }
   }
 
   async function change(item: PackageEntry, replace: boolean) {
-    if (request || selection.conflict) return;
+    const { commit } = selection;
+    if (!commit || request || selection.conflict) return;
     const { name } = item;
     request = new AbortController();
     const { signal } = request;
@@ -71,7 +74,10 @@
     retry = undefined;
     try {
       const { index, installed, temporary, stored, roots, locks } = selection;
-      const operation = changePackage({
+      const result = await changePackage({
+        signal,
+        commit,
+        sources,
         item,
         replace,
         index,
@@ -88,27 +94,38 @@
             `${parent} requires GitHub repositories outside nim-lang/packages. Download these and their dependencies?\n\n${repos.join('\n')}`,
           ),
       });
-      const result = await runtime.runPromise(Effect.either(operation), { signal });
       if (signal.aborted) return;
-      if (result._tag === 'Left') {
-        const problem = result.left;
-        if (problem.latest) {
-          selection.stored = problem.latest;
+      if (result instanceof PackageFailure) {
+        if (result.latest) {
+          selection.stored = result.latest;
           selection.resolve();
           selection.changed?.();
         }
-        error = problem.message;
-        if (problem.action === 'RetryRemoval') retryRemoval = name;
-        if (problem.action === 'Retry' && !problem.latest) retry = () => void change(item, replace);
+        error = result.message;
+        switch (result.action) {
+          case 'RetryRemoval':
+            retryRemoval = name;
+            break;
+          case 'Retry':
+            if (!result.latest) retry = () => void change(item, replace);
+            break;
+          case 'Replace':
+          case 'Omit':
+          case 'Notice':
+            // Existing rows already offer replacement and omission where applicable.
+            break;
+          default:
+            throw Error(result.action satisfies never);
+        }
         return;
       }
-      Object.assign(selection, result.right);
+      Object.assign(selection, result);
       if (!selection.roots.has(name)) selection.labels.delete(name);
       if (!index && selection.index) selection.resolve();
       retryRemoval = undefined;
       selection.changed?.();
     } catch (e) {
-      if (!signal.aborted) error = (e as Error).message;
+      if (!signal.aborted) error = e instanceof Error ? e.message : String(e);
     } finally {
       request = undefined;
       transfer = '';
