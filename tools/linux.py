@@ -1,15 +1,15 @@
 """Build the optional Linux ARM64 runtime. No target executables run on the host."""
-from concurrent.futures import ThreadPoolExecutor
 import gzip
 import io
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
-from common import BUILD, ROOT, fetch
 import linux_notices
+from common import BUILD, ROOT, fetch
 
 MODULES = ROOT / 'node_modules'
 PINS = ROOT / 'tools/linux.sha256'

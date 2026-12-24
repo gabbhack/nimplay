@@ -1,9 +1,9 @@
 """Cross-build a single-file Nimony toolchain. No native tools ship to clients."""
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tarfile
+from pathlib import Path
 
 from common import BUILD, ROOT, fetch, pack
 

@@ -1,11 +1,11 @@
 """Build the standalone formatter with the official Nim distribution."""
 import json
-from pathlib import Path
 import shutil
+from pathlib import Path
 
-from build import PACKAGES, compile_wasm, metadata, nim_info
 from common import ROOT
 
+from build import PACKAGES, compile_wasm, metadata, nim_info
 
 if __name__ == '__main__':
     version, lib = nim_info()

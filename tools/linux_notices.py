@@ -1,10 +1,10 @@
 """Notices and corresponding source, served alongside (not loaded by) Linux Run."""
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import re
 import shutil
 import tarfile
+from concurrent.futures import ThreadPoolExecutor
 from xml.etree import ElementTree
 
 from common import BUILD, ROOT, fetch
@@ -140,7 +140,7 @@ def publish(folder, packages):
     with ThreadPoolExecutor(5) as pool, (folder / 'THIRD-PARTY-NOTICES.txt').open('w', encoding='utf-8') as out:
         notices = pool.map(alpine_notice, sources.values())
         corresponding_source(output)
-        for key, text in zip(sources, notices):
+        for key, text in zip(sources, notices, strict=True):
             print(f'\n=== {key} ===', *packages.get(key, ['(BusyBox static)']), text, sep='\n', file=out)
             if key.split('@')[0] in HOSTED:
                 src = CACHE / sources[key][1]

@@ -5,8 +5,8 @@ import hashlib
 import json
 import re
 import shutil
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 from common import BUILD, ROOT
 

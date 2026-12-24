@@ -100,7 +100,7 @@
   </label>
   <progress hidden={stage !== 'Downloading'} max={row.size} value={row.bytes}></progress>
   <!-- Keep the elements adjacent so whitespace never becomes part of stdout. -->
-  <!-- prettier-ignore -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <!-- prettier-ignore -->
   <div class="output" tabindex="0" aria-live="polite"><canvas hidden tabindex="0" aria-label="Linux display" title="Click to focus. Tab to leave."></canvas><div class="load-error">{unavailable || row.error || ''}</div><div class="result"></div></div>
 </article>

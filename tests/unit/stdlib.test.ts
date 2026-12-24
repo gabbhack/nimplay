@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readStdlib } from '../../web/src/infrastructure/catalog.ts';
 
-test('standard library entries are bounded views into nim.data, including gaps for non-Nim files', () => {
+void test('standard library entries are bounded views into nim.data, including gaps for non-Nim files', () => {
   const data = new TextEncoder().encode('abc--def').buffer;
   const index = [['pure/strutils.nim', 0, 3], ['system.nim', 5, 8]];
   const files = readStdlib(index, data);
-  assert.equal(files.get('system.nim')!.buffer, data);
+  assert.equal(files.get('system.nim')?.buffer, data);
   assert.equal(new TextDecoder().decode(files.get('system.nim')), 'def');
   for (const invalid of [
     [], [index[0]], [...index, index[1]], [index[0], ['system.nim', 2, 8]],
