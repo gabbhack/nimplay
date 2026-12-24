@@ -1,4 +1,4 @@
-import { mb } from './compilers.js?v=10';
+import { mb } from './compilers.js?v=11';
 
 // Project navigation is lexical. Never compile, fetch a path from the source,
 // or pick one overload based on its spelling.
