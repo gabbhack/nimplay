@@ -20,7 +20,8 @@ export class Workspace {
   revision = $state(0);
   batch = $state.raw<AbortController | null>(null);
   failure = $state('');
-  restored = $state(false);
+  // Undefined until the first draft lookup. Later navigation keeps the current editor usable.
+  restored = $state<boolean>();
   ready = $derived(this.compilers.length > 0);
 
   // Only external job and cache events need a subscription. Coalesce network chunks per frame.
