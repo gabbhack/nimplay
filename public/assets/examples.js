@@ -1,4 +1,4 @@
-import { jspi } from './compilers.js?v=8';
+import { jspi } from './compilers.js?v=9';
 import { groups } from '../examples/index.js?v=2';
 
 const items = groups.flatMap(group => group.items);

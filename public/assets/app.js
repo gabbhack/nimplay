@@ -1,19 +1,19 @@
-import { catalog, mb, sizeOf, downloadSize, cacheChanges, refreshCache } from './compilers.js?v=8';
-import { examples, initExamples, clearLesson } from './examples.js?v=8';
+import { catalog, mb, sizeOf, downloadSize, cacheChanges, refreshCache } from './compilers.js?v=9';
+import { examples, initExamples, clearLesson } from './examples.js?v=9';
 import { normalizeFlags } from './flags.js';
 import { initInput, renderRuntime } from './runtime.js?v=2';
-import { initRuntime, devices } from './linux.js';
+import { initRuntime, devices } from './linux.js?v=2';
 import { formatDocument } from './format.js';
 import { highlight } from './highlight.js';
 import { initDiff, clearHighlights, renderDiff } from './diff.js';
-import { initRegression } from './regression.js?v=2';
-import { initNavigation } from './navigation.js?v=2';
+import { initRegression } from './regression.js?v=3';
+import { initNavigation } from './navigation.js?v=3';
 import { initCommands, embedded } from './commands.js';
 import { initOffline } from './offline.js';
 import { initProjects } from './projects.js';
 import { readLink, validateState, shareURL } from './share.js?v=2';
 import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js?v=8';
-import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js?v=10';
+import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js?v=11';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];
@@ -132,9 +132,9 @@ $('#share').onclick = async () => {
   try { await copy(await shareURL(getState()), 'Link copied'); }
   catch (error) { notice(error.message); }
 };
-function refreshDownloads() {
+function refreshDownloads(event) {
   // Keep the last known inventory if storage becomes unavailable.
-  refreshCache(compilers).then(update).catch(() => {});
+  refreshCache(compilers, event?.data).then(update).catch(() => {});
 }
 $('#manage').onclick = () => {
   refreshDownloads();
@@ -266,9 +266,7 @@ function update() {
     for (const [c, { row, remove }] of downloads) {
       const jobs = panes.filter(p => uses(p, c)).map(p => p.compiler);
       const active = jobs.find(job => job.stage);
-      // A different pane may have repaired the installation since a failed run.
-      const problem = !c.stage && !c.installed &&
-        (c.error || jobs.find(job => job.failure?.installation === c)?.error);
+      const problem = !c.stage && !c.installed && [c, ...jobs].find(job => c.canRetry(job))?.error;
       const resumable = !active && c.partial && !c.installed;
       const removeLabel = c.removalError ? 'Retry removal' : 'Remove';
       if (!c.stage && resumable) {
