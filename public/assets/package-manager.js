@@ -2,7 +2,7 @@ import { packageRef } from './package-files.js?v=1';
 import {
   registry, canonicalSelection, projectGraph, resolvePackages, download, install, remove,
   checkLimits, matchesRef, mismatch, packageLimit,
-} from './packages.js?v=9';
+} from './packages.js?v=10';
 
 const $ = selector => document.querySelector(selector);
 const button = $('#packages');

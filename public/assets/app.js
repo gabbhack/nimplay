@@ -11,8 +11,8 @@ import { initNavigation } from './navigation.js?v=6';
 import { initCommands, embedded } from './commands.js';
 import { initOffline } from './offline.js';
 import { initProjects } from './projects.js';
-import { readLink, validateState, shareURL } from './share.js?v=3';
-import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js?v=9';
+import { readLink, validateState, shareURL } from './share.js?v=4';
+import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js?v=10';
 import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js?v=15';
 
 const $ = selector => document.querySelector(selector);
