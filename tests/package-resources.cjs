@@ -481,6 +481,23 @@ proc show*() =
         assert.deepEqual(await snapshot(fresh.page), { names: ['kit'], locks });
         assert.ok(fresh.requests.includes(listing(ref)));
         assert.ok(!fresh.requests.some((url) => url.includes('HEAD')));
+
+        // Removing the direct selection keeps the pin when a parent still needs kit.
+        github(
+          responses,
+          'example/helper',
+          { 'helper.nimble': 'requires "kit"', 'helper.nim': 'discard' },
+          sha,
+        );
+        const pins = { helper: sha, ...locks };
+        const shared = Buffer.from(JSON.stringify(pins)).toString('base64url');
+        const indirect = await setup(t, `#b=&p=helper&r=${shared}`, responses);
+        const helper = indirect.page.locator('#package-list .entry').filter({ hasText: 'example/helper' });
+        await helper.getByText('Download', { exact: true }).click();
+        await helper.getByText('Remove', { exact: true }).waitFor();
+        assert.deepEqual(await snapshot(indirect.page), { names: ['helper', 'kit'], locks: pins });
+        assert.ok(indirect.requests.includes(listing(ref)));
+        assert.ok(!indirect.requests.some((url) => url.includes('HEAD')));
       } else {
         assert.match(locks.kit, /^tag-v1\.2\.3:[a-f0-9]{64}$/);
         await remove.click();
