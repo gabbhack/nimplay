@@ -266,19 +266,21 @@ function update() {
     for (const [c, { row, remove }] of downloads) {
       const jobs = panes.filter(p => uses(p, c)).map(p => p.compiler);
       const active = jobs.find(job => job.stage);
-      const problem = !c.stage && jobs.find(job => job.failure?.installation === c)?.error;
+      // A different pane may have repaired the installation since a failed run.
+      const problem = !c.stage && !c.installed &&
+        (c.error || jobs.find(job => job.failure?.installation === c)?.error);
       const resumable = !active && c.partial && !c.installed;
       const removeLabel = c.removalError ? 'Retry removal' : 'Remove';
       if (!c.stage && resumable) {
         remove.textContent = removeLabel;
         if (!remove.parentNode) row.append(remove);
       } else remove.remove();
-      row.querySelector('span').textContent = active?.status || c.removalError || c.error || problem ||
+      row.querySelector('span').textContent = active?.status || c.removalError || problem ||
         (c.stage || resumable ? c.status : `${c.status} · ${mb(c.size)}`);
       const button = row.querySelector('button');
       button.disabled = !!active;
       button.textContent = active ? (active.stage === 'Queued' ? 'Queued' : 'In use') : c.stage ? 'Cancel' :
-        c.installed ? removeLabel : c.error || problem ? 'Retry' : c.complete ? 'Verify' : 'Download';
+        c.installed ? removeLabel : problem ? 'Retry' : c.complete ? 'Verify' : 'Download';
       progress(row.querySelector('progress'), active || c);
     }
     $('#compilers footer span').textContent = `${mb(total)} cached · Sizes before HTTP compression`;
