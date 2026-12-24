@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>architecture</key>
+	<string>aarch64-musl</string>
+	<key>homepage</key>
+	<string>https://gitlab.freedesktop.org/glvnd/libglvnd</string>
+	<key>installed_size</key>
+	<integer>2570061</integer>
+	<key>license</key>
+	<string>custom:MIT-alike</string>
+	<key>maintainer</key>
+	<string>Orphaned &lt;orphan@voidlinux.org&gt;</string>
+	<key>pkgname</key>
+	<string>libglvnd</string>
+	<key>pkgver</key>
+	<string>libglvnd-1.7.1_2</string>
+	<key>provides</key>
+	<array>
+		<string>libGL-7.11_1</string>
+		<string>libEGL-7.11_1</string>
+		<string>libGLES-7.11_1</string>
+	</array>
+	<key>replaces</key>
+	<array>
+		<string>libGL&gt;=0</string>
+		<string>libEGL&gt;=0</string>
+		<string>libGLES&gt;=0</string>
+	</array>
+	<key>run_depends</key>
+	<array>
+		<string>libX11&gt;=1.2_1</string>
+		<string>musl&gt;=1.2.5_1</string>
+	</array>
+	<key>shlib-provides</key>
+	<array>
+		<string>libOpenGL.so.0</string>
+		<string>libGL.so.1</string>
+		<string>libGLX.so.0</string>
+		<string>libGLESv1_CM.so.1</string>
+		<string>libGLdispatch.so.0</string>
+		<string>libGLESv2.so.2</string>
+		<string>libEGL.so.1</string>
+	</array>
+	<key>shlib-requires</key>
+	<array>
+		<string>libX11.so.6</string>
+		<string>libc.so</string>
+	</array>
+	<key>short_desc</key>
+	<string>GL Vendor-Neutral Dispatch library</string>
+	<key>source-revisions</key>
+	<string>libglvnd:17577447ef91</string>
+	<key>sourcepkg</key>
+	<string>libglvnd</string>
+	<key>version</key>
+	<string>1.7.1_2</string>
+</dict>
+</plist>

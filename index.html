@@ -8,8 +8,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/logo_bw.png">
   <link rel="stylesheet" href="codemirror/lib/codemirror.css">
-  <link rel="stylesheet" href="assets/styles.css?v=7">
-  <link rel="stylesheet" href="assets/runtime.css">
+  <link rel="stylesheet" href="assets/styles.css?v=8">
+  <link rel="stylesheet" href="assets/runtime.css?v=2">
   <link rel="stylesheet" href="assets/projects.css">
   <link rel="stylesheet" href="assets/examples.css">
   <link rel="stylesheet" href="assets/diff.css">
@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="assets/commands.css">
   <script src="codemirror/lib/codemirror.js"></script>
   <script src="codemirror/mode/nim/nim.js"></script>
-  <script type="module" src="assets/app.js?v=9"></script>
+  <script type="module" src="assets/app.js?v=13"></script>
 </head>
 <body data-view="editor">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -104,7 +104,9 @@
       <button id="offline" disabled>Enable offline</button>
     </div>
     <div id="inventory"></div>
-    <footer></footer>
+    <footer><span></span>
+      <a id="linux-notices" hidden href="compilers/linux/index.html" target="_blank" rel="noopener">Linux licenses and source</a>
+    </footer>
   </dialog>
   <dialog id="file-dialog" aria-labelledby="file-title">
     <form>
@@ -168,6 +170,10 @@
       <div class="pane-tools">
         <select class="compiler" aria-label="Compiler"></select>
         <select class="format" aria-label="Output format" title="Run the program or generate code only"></select>
+        <select class="runtime" aria-label="Runtime" hidden>
+          <option value="wasi">WASI</option>
+          <option value="linux">Linux ARM64</option>
+        </select>
         <button class="pane-flags" aria-haspopup="dialog" title="Pane flags">Flags</button>
         <span class="state"></span>
         <div class="spacer"></div>
@@ -176,10 +182,20 @@
         <button class="duplicate" title="Duplicate pane" aria-label="Duplicate pane"><svg><use href="#duplicate"/></svg></button>
         <button class="close" title="Remove compiler" aria-label="Remove compiler"><svg><use href="#close"/></svg></button>
       </div>
+      <div class="linux-options" hidden>
+        <select aria-label="Linux CPU and threads">
+          <option value="single">1 CPU</option>
+          <option value="threads">1 CPU · Threads</option>
+          <option value="smp">2 CPUs · Threads</option>
+        </select>
+        <label><input type="checkbox" class="linux-display">SDL2 / X11</label>
+        <label><input type="checkbox" class="linux-audio">ALSA audio</label>
+        <small></small>
+      </div>
       <a class="build" hidden target="_blank" rel="noopener noreferrer"></a>
       <label class="target-field" hidden><span></span><input class="target" maxlength="128" spellcheck="false" autocomplete="off"></label>
       <progress hidden></progress>
-      <div class="output" tabindex="0" aria-live="polite"><div class="load-error"></div><div class="result"></div></div>
+      <div class="output" tabindex="0" aria-live="polite"><canvas hidden tabindex="0" aria-label="Linux display" title="Click to focus. Tab to leave."></canvas><div class="load-error"></div><div class="result"></div></div>
     </article>
   </template>
   <template id="download-row">

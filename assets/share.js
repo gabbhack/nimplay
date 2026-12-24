@@ -1,7 +1,7 @@
 import { readProject } from './project.js';
 import { normalizeFlags } from './flags.js';
 import { validateLocks } from './package-manager.js?v=8';
-import { validateInputs } from './runtime.js';
+import { validateInputs } from './runtime.js?v=2';
 
 const packageRef = /^(?:[vV]?\d+(?:\.\d+)*(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?|[a-f0-9]{40})$/;
 const linkLimit = 1900000;
@@ -41,14 +41,21 @@ export function validateState({ source, modules, selected, flags, packages, lock
   }
   if (typeof flags !== 'string' || !Array.isArray(selected) || selected.length > 6) throw Error('Invalid configuration.');
   flags = normalizeFlags(flags);
-  selected = selected.map(({ id, format = 'run', flags: local = '', inherit = true, target = '', revision }) => {
+  selected = selected.map(({ id, format = 'run', flags: local = '', inherit = true, target = '', revision, linux }) => {
     if (typeof id !== 'string' || !/^[\w.-]{1,128}$/.test(id) || typeof format !== 'string' ||
         !/^[a-z]{1,20}$/.test(format) || typeof local !== 'string' || typeof inherit !== 'boolean' ||
         (revision !== undefined && (typeof revision !== 'string' || !/^[a-f0-9]{40}$/.test(revision))) ||
         typeof target !== 'string' || target.length > 128) throw Error('Invalid pane configuration.');
     local = normalizeFlags(local);
     if (inherit && flags && local) normalizeFlags(flags + ' ' + local);
-    return { id, format, flags: local, inherit, target, revision };
+    if (linux !== undefined) {
+      if (!linux || !['single', 'threads', 'smp'].includes(linux.mode) ||
+          typeof linux.display !== 'boolean' || typeof linux.audio !== 'boolean') {
+        throw Error('Invalid Linux runtime options.');
+      }
+      linux = { mode: linux.mode, display: linux.display, audio: linux.audio };
+    }
+    return { id, format, flags: local, inherit, target, revision, linux };
   });
   return { files, selected, packages, flags, locks, inputs: validateInputs(inputs) };
 }
@@ -119,8 +126,8 @@ export async function shareURL({ source, modules, selected, flags, packages, loc
   const formats = selected.map(p => p.format);
   if (selected.length) payload += '&v=' + selected.map(p => p.id).join(',');
   if (formats.some(f => f !== 'run')) payload += '&f=' + formats.join(',');
-  if (selected.some(p => p.flags || p.inherit === false || p.target || p.revision)) {
-    payload += '&o=' + encodeJSON(selected.map(({ flags, inherit, target, revision }) => ({ flags, inherit, target, revision })));
+  if (selected.some(p => p.flags || p.inherit === false || p.target || p.revision || p.linux)) {
+    payload += '&o=' + encodeJSON(selected.map(({ flags, inherit, target, revision, linux }) => ({ flags, inherit, target, revision, linux })));
   }
   if (flags) payload += '&flags=' + encodeURIComponent(flags);
   if (packages.length) payload += '&p=' + packages.join(',');
