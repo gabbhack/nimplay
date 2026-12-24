@@ -1287,6 +1287,48 @@ test('Back and Forward ask before discarding flag-only edits', async t => {
   }
 });
 
+test('manager Retry reports a storage failure before any download starts', async t => {
+  const page = await open(t, '#v=' + packages[0].id);
+  await page.click('#manage');
+  const row = page.locator('#inventory .entry').first();
+  const requested = trackPackageDownloads(page);
+  await page.evaluate(() => {
+    const request = navigator.locks.request;
+    navigator.locks.request = async function (...args) {
+      if (args[0] !== 'nimplay-compilers-v1') return request.apply(this, args);
+      navigator.locks.request = request;
+      throw new DOMException('Storage access denied', 'SecurityError');
+    };
+  });
+  await row.getByText('Download', { exact: true }).click();
+  await row.getByText('Storage access denied').waitFor();
+  assert.deepEqual(requested, []);
+  await row.getByText('Retry', { exact: true }).click();
+  await row.getByText(/^Downloaded/).waitFor();
+});
+
+test('a failed fallback download does not override a verified installation', async t => {
+  const page = await open(t, '#v=' + packages[0].id);
+  const row = await installFirst(page);
+  await page.evaluate(() => {
+    const keys = Cache.prototype.keys;
+    Cache.prototype.keys = async function () {
+      Cache.prototype.keys = keys;
+      throw new DOMException('Unavailable', 'InvalidStateError');
+    };
+  });
+  await page.route(/\.wasm\?/, route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.click('#run');
+  const error = page.locator('.load-error');
+  await error.getByText(/HTTP 503/).waitFor();
+  // The row must be consistent even before reopening triggers a cache refresh.
+  assert.match(await row.locator('span').textContent(), /^Downloaded/);
+  await page.click('#manage');
+  await row.getByText('Remove', { exact: true }).waitFor();
+  assert.match(await row.locator('span').textContent(), /^Downloaded/);
+  assert.match(await error.textContent(), /HTTP 503/);
+});
+
 test('a successful manager Retry clears a run download error without running again', async t => {
   const pkg = nim || nimony;
   const page = await open(t, '#v=' + pkg.id);

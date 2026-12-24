@@ -266,7 +266,7 @@ function update() {
     for (const [c, { row, remove }] of downloads) {
       const jobs = panes.filter(p => uses(p, c)).map(p => p.compiler);
       const active = jobs.find(job => job.stage);
-      const problem = !c.stage && [c, ...jobs].find(job => c.canRetry(job))?.error;
+      const problem = !c.stage && !c.installed && [c, ...jobs].find(job => c.canRetry(job))?.error;
       const resumable = !active && c.partial && !c.installed;
       const removeLabel = c.removalError ? 'Retry removal' : 'Remove';
       if (!c.stage && resumable) {

@@ -83,7 +83,17 @@ export async function catalog(update) {
 
 export async function refreshCache(items) {
   const store = items[0]?.store;
-  if (store?.cache) await store.lock(() => store.refresh());
+  if (!store?.cache) return;
+  await store.lock(async () => {
+    if (!await store.refresh()) return;
+    // Another tab may have repaired a component under the same cache key.
+    // Check only outstanding retries, not every file in every installation.
+    for (const file of store.files.values()) {
+      if (!file.cached || !file.retries.size) continue;
+      if (await file.readCached(store.cache)) file.retries.clear();
+      else store.invalidate(file);
+    }
+  });
 }
 
 // A shared SDK component is the same object in every compiler that uses it.
@@ -138,7 +148,9 @@ class Installations {
     // frontend's row (or one Nim row on reload), not on every Nim version.
     this.sdkRow = this.items.find(c => c.engine === 'Nim' && c.hasFrontend) ||
       this.sdkRow || this.items.find(c => c.engine === 'Nim');
-    for (const item of incomplete) if (item.complete) item.failure = null;
+    for (const item of incomplete) {
+      if (item.complete && !item.failure?.retry) item.failure = null;
+    }
     for (const item of this.inventory) {
       // Restoring the SDK can fill the last gap in another compiler. Its
       // remaining files have not been checked by the restoring compiler.
@@ -219,6 +231,18 @@ class Component {
 
   async verified(buffer) {
     return buffer.byteLength === this.size && (!crypto.subtle || await sha256(buffer) === this.sha256);
+  }
+
+  // Never trust a cache key (or a previous read) for bytes that will be
+  // executed. Only pass this exact checked buffer on to the worker.
+  async readCached(cache) {
+    try {
+      const response = await cache.match(this.url);
+      if (response) {
+        const buffer = await response.arrayBuffer();
+        if (await this.verified(buffer)) return buffer;
+      }
+    } catch { /* An unreadable response needs the same repair as corrupt bytes. */ }
   }
 
   async download(signal) {
@@ -302,7 +326,9 @@ class Compiler {
 
   canRetry(job) {
     const retry = job.failure?.retry;
-    return retry && retry.file.retries.get(this) === retry;
+    // A manager operation can fail before downloading (e.g. Web Locks).
+    // Never attribute a pane's non-download errors to the installation.
+    return retry ? retry.file.retries.get(this) === retry : job === this && !!job.failure;
   }
 
   get memory() { return this.files.some(f => f.memory); }
@@ -350,7 +376,7 @@ class Compiler {
           // A shared request can serve jobs for different Nim installations.
           // Attribute errors per consumer, not on the shared promise.
           const error = new Error(cause?.message || 'Download failed.', { cause });
-          error.retry = file.retryFor(this.store.layers[file.layer] || this.installation);
+          error.component = file;
           throw error;
         }
       }));
@@ -386,18 +412,11 @@ class Compiler {
           if (data.has(file)) return;
           if (file.memory) return data.set(file, file.memory);
           if (!persistent) return;
-          try {
-            const response = await this.store.cache.match(file.url);
-            if (response) {
-              const buffer = await response.arrayBuffer();
-              // Never trust a cache key (or a previous read) for bytes that
-              // will be executed. Only pass this exact checked buffer on.
-              if (await file.verified(buffer)) {
-                transfer.push(buffer);
-                return data.set(file, buffer);
-              }
-            }
-          } catch { /* An unreadable response needs the same repair as corrupt bytes. */ }
+          const buffer = await file.readCached(this.store.cache);
+          if (buffer) {
+            transfer.push(buffer);
+            return data.set(file, buffer);
+          }
           if (file.cached) {
             this.store.invalidate(file);
             repairs.add(file);
@@ -454,11 +473,13 @@ class Compiler {
   async install(jobs) {
     // Retry only files requested from this installation. A Linux run or a
     // code generator needs the Nim frontend but not the shared WASI SDK.
-    const retries = [this, ...jobs].filter(job => this.canRetry(job));
-    const files = new Set(retries.flatMap(job => job.failure.files));
+    const retries = [this, ...jobs].filter(job => this.canRetry(job))
+      .map(job => ({ job, failure: job.failure }));
+    const files = new Set(retries.flatMap(({ failure }) => failure.files));
     const required = files.size && files.size < this.files.length ? [...files] : this.files;
     if (await this.runJob(required)) {
-      for (const job of retries) if (job.failure?.retry?.installation === this) job.failure = null;
+      // The pane can start a different run while the dialog is closed.
+      for (const { job, failure } of retries) if (job.failure === failure) job.failure = null;
       this.update();
     }
   }
@@ -538,8 +559,16 @@ class Compiler {
         worker.postMessage({ job }, required.every(f => f.memory) ? [] : transfer);
       });
     } catch (error) {
-      if (error.retry) error.files = error.retry.installation.files.filter(f => required.includes(f));
-      if (!signal.aborted) this.failure = error;
+      if (!signal.aborted) {
+        // Only the reported failure needs a retry, not every sibling request
+        // that was aborted when the first download failed.
+        if (error.component) {
+          const owner = this.store.layers[error.component.layer] || this.installation;
+          error.retry = error.component.retryFor(owner);
+          error.files = owner.files.filter(f => required.includes(f));
+        } else if (source === undefined) error.files = required;
+        this.failure = error;
+      }
     } finally {
       clearTimeout(timer);
       request.abort();

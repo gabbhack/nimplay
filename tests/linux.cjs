@@ -188,6 +188,71 @@ module.exports = ({ test, assert, open, run, setSource, packages, nimony, corrup
     assert.equal(await page.textContent('.load-error'), '');
   });
 
+  test('Linux: an earlier frontend Retry cannot clear a newer WASI failure', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.route('**/nim.wasm?*', route => route.fulfill({ status: 503 }), { times: 1 });
+    await page.click('#run');
+    const error = page.locator('.load-error');
+    await error.getByText('nim.wasm: HTTP 503').waitFor();
+    await page.click('#manage');
+    const row = page.locator('#inventory .entry').first();
+    let release;
+    const block = new Promise(resolve => { release = resolve; });
+    await page.route('**/nim.wasm?*', async route => { await block; await route.continue(); });
+    const retry = page.waitForRequest('**/nim.wasm?*');
+    await row.getByText('Retry', { exact: true }).click();
+    await retry;
+    await page.click('#dismiss');
+    try {
+      await page.selectOption('.runtime', 'wasi');
+      await page.route('**/clang.wasm.gz?*', route => route.fulfill({ status: 503 }), { times: 1 });
+      await page.click('#run');
+      await error.getByText('clang.wasm.gz: HTTP 503').waitFor();
+    } finally { release(); }
+    await page.click('#manage');
+    await row.getByText('Remove', { exact: true }).waitFor();
+    assert.equal(await error.textContent(), 'clang.wasm.gz: HTTP 503');
+    assert.match(await row.innerText(), /clang\.wasm\.gz: HTTP 503/);
+    await row.getByText('Retry', { exact: true }).click();
+    await row.getByText(/^Downloaded/).waitFor();
+    assert.equal(await error.textContent(), '');
+  });
+
+  test('Linux: another tab retires a frontend Retry only after verified recovery', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    const request = page.waitForRequest('**/nim.wasm?*');
+    await page.route('**/nim.wasm?*', route => route.fulfill({ status: 503 }));
+    await page.click('#run');
+    const error = page.locator('.load-error');
+    await error.getByText('nim.wasm: HTTP 503').waitFor();
+    // The right URL and length are not proof that the frontend was repaired.
+    await page.evaluate(async ({ url, size }) => {
+      const cache = await caches.open('nimplay-compilers-v1');
+      await cache.put(url, new Response(new Uint8Array(size)));
+    }, { url: (await request).url(), size: nim.files['nim.wasm'].size });
+    await page.click('#manage');
+    const rows = page.locator('#inventory .entry');
+    const row = rows.first();
+    await row.getByText('Remove', { exact: true }).waitFor();
+    assert.match(await row.innerText(), /nim\.wasm: HTTP 503/);
+    assert.match(await row.innerText(), /Retry/);
+
+    const other = await page.context().newPage();
+    await other.goto(page.url());
+    await other.selectOption('.runtime', 'linux');
+    const requested = trackPackageDownloads(page);
+    await run(other);
+    // Wait for the cross-tab notification, not a local dialog refresh.
+    await rows.filter({ hasText: 'Linux ARM64' }).getByText(/Not verified/).waitFor();
+    assert.match(await row.innerText(), /Partial/);
+    assert.doesNotMatch(await row.innerText(), /503|Retry/);
+    assert.deepEqual(await row.locator('button').allTextContents(), ['Download', 'Remove']);
+    assert.equal(await error.textContent(), 'nim.wasm: HTTP 503');
+    assert.deepEqual(requested, []);
+  });
+
   test('Linux: one expected-output case starts without compiler scratch files', async t => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
