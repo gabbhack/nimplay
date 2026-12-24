@@ -10,7 +10,7 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
   const headers = { 'access-control-allow-origin': '*' };
   const index = ['kit', 'helper'].map(name => ({ name, method: 'git', url: `https://github.com/example/${name}` }));
   const snapshot = page => page.evaluate(async () => {
-    const { packageLocks, packageSnapshot } = await import('./assets/package-manager.js?v=10');
+    const { packageLocks, packageSnapshot } = await import('./assets/package-manager.js?v=11');
     return { locks: packageLocks(), names: packageSnapshot().map(pkg => pkg.name) };
   });
 
