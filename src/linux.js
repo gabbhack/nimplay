@@ -1,17 +1,24 @@
 // Bundled separately: WASI, Nimony and code generation never load unkernel.
 import { createKernel } from 'unkernel/web';
 
-// Only fixed filenames cross the guest boundary. Never derive paths, shell
-// commands or compiler arguments from a project filename or pragma.
-function archive(sources, header) {
-  const files = [header, ...sources];
+// Generated units get fixed names. The worker validates package paths before
+// mounting; preserve their hierarchy for #include, never as command arguments.
+function archive(sources, header, includes) {
+  const files = [['tmp/nimbase.h', header], ...sources.map((data, i) => [`tmp/${i + 1}.c`, data]), ...includes];
   const padded = size => Math.ceil(size / 512) * 512;
-  const tar = new Uint8Array(files.reduce((n, file) => n + 512 + padded(file.length), 1024));
+  const tar = new Uint8Array(files.reduce((n, [, file]) => n + 512 + padded(file.length), 1024));
   const encoder = new TextEncoder();
   let pos = 0;
-  for (const [i, file] of files.entries()) {
+  for (const [path, file] of files) {
     const put = (offset, text) => tar.set(encoder.encode(text), pos + offset);
-    put(0, i ? `${i}.c` : 'nimbase.h');
+    if (path.length <= 100) put(0, path);
+    else {
+      // ustar stores the directory prefix separately. All names are ASCII.
+      const split = path.lastIndexOf('/', 155);
+      if (split < 0 || path.length - split - 1 > 100) throw Error(`Package C path too long: ${path}`);
+      put(345, path.slice(0, split));
+      put(0, path.slice(split + 1));
+    }
     put(100, '0000644\x000000000\x000000000\x00');
     put(124, file.length.toString(8).padStart(11, '0'));
     put(136, '00000000000');
@@ -27,7 +34,7 @@ function archive(sources, header) {
 
 // This is already a disposable compiler worker. Never attach a network
 // backend, a persistent disk, the host filesystem or a microphone.
-export async function build({ sources, header }, files, opt, maxBuffer, writeError, display) {
+export async function build({ sources, header, includes }, files, opt, maxBuffer, writeError, display) {
   const cpus = files['smp'] ? 2 : 1;
   const kernel = new Uint8Array(await new Blob([files['kernel'], files['smp'] || '']).arrayBuffer());
   const sound = files['audio.tar'] && {
@@ -36,10 +43,14 @@ export async function build({ sources, header }, files, opt, maxBuffer, writeErr
   const layers = ['linux.tar', 'display.tar', 'audio.tar'].filter(name => files[name]);
   const binary = '/tmp/main';
   const buffer = { encoding: 'buffer', maxBuffer };
+  // Most programs fit in the original guest. Embedded resources grow into
+  // much larger C literals, and TinyCC needs room for both inputs and ELF.
+  const size = [...sources, ...includes.values()].reduce((n, data) => n + data.length, 0);
+  const memoryMiB = size > 8 * 1024 * 1024 ? 256 : 96;
   let vm, screen, elf;
 
   async function boot() {
-    vm = await createKernel({ kernel, worker: false, cpus, memoryMiB: 96, shm: !!display, sound });
+    vm = await createKernel({ kernel, worker: false, cpus, memoryMiB, shm: !!display, sound });
     if (vm.stats().cpus !== cpus) throw Error(`Linux could not start ${cpus} virtual CPUs.`);
     for (const name of layers) {
       const setup = await vm.exec('tar', ['-xf', '-', '-C', '/'], { input: new Uint8Array(files[name]) });
@@ -56,12 +67,13 @@ export async function build({ sources, header }, files, opt, maxBuffer, writeErr
 
   try {
     await boot();
-    const unpack = await vm.exec('tar', ['-xf', '-', '-C', '/tmp'], { input: archive(sources, header) });
+    const unpack = await vm.exec('tar', ['-xf', '-', '-C', '/'], { input: archive(sources, header, includes) });
     if (unpack.exitCode !== 0) throw Error(unpack.stderr);
     const flags = { none: '-O0', size: '-Os', speed: '-O2' };
     const link = await vm.exec('tcc', [flags[opt], '-w', '-I/tmp', '-o', binary,
       ...sources.map((_, i) => `/tmp/${i + 1}.c`), '-lm', '-ldl', '-lpthread'], buffer);
     writeError(link.stderr);
+    if (link.signal) throw Error(`Linux C compiler stopped (signal ${link.signal}).`);
     if (link.exitCode !== 0) {
       await stop();
       return null;
