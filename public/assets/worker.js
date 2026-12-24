@@ -263,7 +263,8 @@ async function runLinux(files, result, options, { linux, cases }) {
     if (!program) return 1;
     runtime.compiled = true;
     runtime.compileMs = performance.now() - started;
-    postMessage({ stage: 'Running' });
+    // The display reports Running once Xwayland is ready for the guest.
+    postMessage({ stage: linux.display ? 'Starting display' : 'Running' });
     const start = performance.now();
     try { return await runCases(program.run, cases); }
     finally { runtime.runMs = performance.now() - start; }
