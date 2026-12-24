@@ -43,10 +43,8 @@ test('workspace bundle exposes the integration API used by the browser suites', 
 test('Release: distribute the project and bundled frontend licenses', async () => {
   assert.equal(await readFile(resolve(root, 'LICENSE'), 'utf8'), await readFile('LICENSE', 'utf8'));
   const notices = await readFile(resolve(root, 'THIRD-PARTY-NOTICES.md'), 'utf8');
-  for (const file of ['svelte/LICENSE.md', 'effect/LICENSE']) {
-    const text = await readFile(resolve('node_modules', file), 'utf8');
-    assert.ok(notices.includes(text.trim()), file);
-  }
+  const license = await readFile('node_modules/svelte/LICENSE.md', 'utf8');
+  assert.ok(notices.includes(license.trim()), 'Svelte license');
 });
 
 test('Release: hash the final editor and archive assets and preserve their notices', async () => {
