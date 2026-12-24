@@ -20,8 +20,6 @@ type MissingCompiler = Pick<RunJob, 'id' | 'name' | 'label' | 'revision'> & {
   engine?: undefined;
   stage?: undefined;
   request?: undefined;
-  supportsLinux?: undefined;
-  threads?: undefined;
 };
 
 export const formatNames: Record<string, string> = {
@@ -41,7 +39,7 @@ export const formatNames: Record<string, string> = {
 };
 // Adapt inherited settings when choosing a different compiler. Explicit
 // settings from a project or link must not silently switch targets.
-export function inheritedLinux(compiler: RunJob | Installation, linux: Pane['linux']): Pane['linux'] {
+export function inheritedLinux(compiler: Installation, linux: Pane['linux']): Pane['linux'] {
   if (!linux || !compiler.supportsLinux) return;
   return compiler.threads ? linux : { ...linux, mode: 'single' };
 }
@@ -77,7 +75,9 @@ export class PlaygroundPane implements DiffPane {
     this.saved = revision;
   }
 
-  formats = $derived.by(() => (this.compiler.installation ? ['run', ...this.compiler.formats] : []));
+  formats = $derived.by(() =>
+    this.compiler.installation ? ['run', ...this.compiler.installation.formats] : [],
+  );
   unavailable = $derived.by(() =>
     !this.compiler.installation
       ? `${this.compiler.id} is unavailable. Choose another compiler.`
@@ -97,12 +97,12 @@ export class PlaygroundPane implements DiffPane {
     const c = this.compiler.installation ? this.compiler : undefined;
     return {
       stage: c?.stage,
-      size: c?.transferSize || c?.size || 0,
+      size: c?.transferSize || c?.installation.size || 0,
       bytes: c?.bytes || 0,
       status: c?.status,
       error: c?.error,
-      complete: c?.complete,
-      partial: c?.partial,
+      complete: c?.installation.complete,
+      partial: c?.installation.partial,
       missing:
         c && !this.unavailable ? downloadSize([{ compiler: c, format: this.format, linux: this.linux }]) : 0,
     };

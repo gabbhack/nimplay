@@ -18,10 +18,9 @@
   const linux = $derived(workspace.compilers.some((c) => c.supportsLinux));
   const rows = $derived.by(() => {
     if (!visible) return [];
-    const { panes, compilers } = workspace;
+    const { panes, developmentFirst } = workspace;
     const selected = panes.map((pane) => pane.compiler.installation).filter((c) => c !== undefined);
-    const choices = [...compilers].sort((a, b) => Number(!!b.revision) - Number(!!a.revision));
-    return Array.from(new Set([...selected, ...choices, ...inventory]), (c) => row(c, panes));
+    return Array.from(new Set([...selected, ...developmentFirst, ...inventory]), (c) => row(c, panes));
   });
   let offline = $state<boolean>();
   let busy = $state(false);
@@ -49,7 +48,7 @@
         c.engine === 'Linux' &&
         !!p.linux &&
         p.format === 'run' &&
-        p.compiler.layersFor(p.linux).includes(c));
+        p.compiler.installation.layersFor(p.linux).includes(c));
     const jobs = panes.filter(uses).map((p) => p.compiler);
     const active = jobs.find((job) => job.stage);
     const problem = !c.stage && !c.installed && [c, ...jobs].find((job) => c.canRetry(job))?.error;
@@ -81,7 +80,7 @@
                 : 'Download',
       downloading: progress.stage === 'Downloading',
       bytes: progress.bytes || 0,
-      size: progress.transferSize || progress.size,
+      size: progress.transferSize || progress.installation.size,
       activate: () => {
         if (panes.some((p) => uses(p) && p.compiler.stage)) return;
         if (c.stage) c.request?.abort();

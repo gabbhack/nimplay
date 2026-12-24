@@ -1,5 +1,5 @@
 import { asError } from '../application/run-job.ts';
-import type { toRunInput } from '../domain/project.ts';
+import type { RunSnapshot } from '../domain/project.ts';
 import type { createEditor } from './editor.ts';
 import { element } from './dom.ts';
 import { devices } from './linux.ts';
@@ -9,7 +9,7 @@ import type { Workspace } from './workspace.svelte.ts';
 export function createExecution(
   workspace: Workspace,
   editor: ReturnType<typeof createEditor>,
-  snapshot: () => ReturnType<typeof toRunInput>,
+  snapshot: () => RunSnapshot,
   results: () => void,
 ) {
   const { panes } = workspace;
@@ -21,7 +21,7 @@ export function createExecution(
 
   async function execute(
     pane: PlaygroundPane,
-    { source, flags, modules, packages, cases }: ReturnType<typeof snapshot>,
+    { source, flags, modules, packages, cases }: RunSnapshot,
     rev: number,
   ) {
     if (pane.unavailable || !pane.el || !pane.compiler.installation) return;

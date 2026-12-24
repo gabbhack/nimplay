@@ -177,28 +177,4 @@ export class RunJob extends CompilerTask {
   get revision() {
     return this.installation.revision;
   }
-  get formats() {
-    return this.installation.formats;
-  }
-  get supportsLinux() {
-    return this.installation.supportsLinux;
-  }
-  get threads() {
-    return this.installation.threads;
-  }
-  get complete() {
-    return this.installation.complete;
-  }
-  get partial() {
-    return this.installation.partial;
-  }
-  get size() {
-    return this.installation.size;
-  }
-  layersFor(linux?: RunInput['linux']) {
-    return this.installation.layersFor(linux);
-  }
-  filesFor(format: string, linux?: RunInput['linux']) {
-    return this.installation.filesFor(format, linux);
-  }
 }

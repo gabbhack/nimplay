@@ -1,3 +1,4 @@
+import { readLibrary } from '../domain/compiler.ts';
 import { resourcePath, resourceKind } from '../domain/package-resources.ts';
 import { ansiColor, protocol, type RunInput } from './protocol.ts';
 import { isJob, record, type Job } from './requests.ts';
@@ -407,7 +408,7 @@ async function runNim(job: Job) {
   reply({ version: protocol, type: 'stage', stage: 'Compiling' });
   if (format === 'run' && project.linux) return runLinux(job, result, project.linux);
   loadScript(files, 'wasi');
-  const sysroot = library(new Uint8Array(await unpack(component(files, 'sysroot.gz'))));
+  const sysroot = readLibrary(new Uint8Array(await unpack(component(files, 'sysroot.gz'))), decoder);
   sysroot.push(['nimbase.h', header], ...result.includes);
   sources.push(new Uint8Array(component(files, 'wasi_main.c')));
   const clang = await WebAssembly.compile(await unpack(component(files, 'clang.wasm.gz')));
@@ -416,21 +417,6 @@ async function runNim(job: Job) {
   return runWasm(bytes, format, (module) =>
     runCases((input, write) => self.nimWasi.run(module, write, stderr.write, input), project.cases),
   );
-}
-
-function library(bytes: Bytes): [string, Uint8Array][] {
-  const header = bytes.indexOf(10);
-  const sizes: unknown = JSON.parse(decoder.decode(bytes.subarray(0, header)));
-  if (header < 0 || !record(sizes)) throw Error('Invalid library header.');
-  let offset = header + 1;
-  return Object.entries(sizes).map(([name, size]) => {
-    if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > bytes.length - offset) {
-      throw Error('Invalid library file size.');
-    }
-    const data = bytes.subarray(offset, offset + size);
-    offset += size;
-    return [name, data];
-  });
 }
 
 function compilerMessage(text: string) {
@@ -451,7 +437,7 @@ function compilerMessage(text: string) {
 
 async function runNimony({ files, source, format, options: { defines, opt, checks, bounds }, project }: Job) {
   const raw = await unpack(component(files, 'stdlib.gz'));
-  const std = library(new Uint8Array(raw));
+  const std = readLibrary(new Uint8Array(raw), decoder);
   const modules = new Map<string, typeof self.createTool>();
   const artifacts: Record<string, Bytes> = {};
   const id = 'mai3r4ykk'; // module suffix for main.nim, see src/webparse.nim

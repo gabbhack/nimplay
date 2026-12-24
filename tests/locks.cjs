@@ -877,24 +877,10 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     assert.deepEqual(await state(page), { locks, names: ['greeting'], mounted: ['greeting'] });
   });
 
-  test('Locks: reject malformed pins, wrong Git trees and unpinned fallbacks', async (t) => {
+  test('Locks: reject wrong Git trees and unpinned fallbacks', async (t) => {
     const page = await open(t);
     const requests = await repositories(page);
     await select(page);
-    for (const bad of [
-      null,
-      [],
-      { '../bad': previous },
-      { greeting: 'HEAD' },
-      { greeting: [previous] },
-      { greeting: 'cdn-' + previous },
-      Object.fromEntries(Array.from({ length: 129 }, (_, i) => ['lib' + i, previous])),
-    ]) {
-      await assert.rejects(
-        page.evaluate(async (locks) => (await import(window.workspace)).validateLocks(locks), bad),
-        /Invalid package revisions/,
-      );
-    }
     await page.click('#packages');
     const url = tree('greeting', pins.greeting);
     const download = row(page, 'greeting').getByText('Download');

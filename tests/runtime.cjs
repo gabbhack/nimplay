@@ -163,35 +163,6 @@ if line == "stop": quit(17)`,
     await page.waitForSelector('.wasm-bar, .case-results', { state: 'detached' });
   });
 
-  test('Input validation rejects invalid share data before use', async (t) => {
-    const page = await open(t);
-    const valid = await page.evaluate(async () => {
-      const { validateInputs } = await import(window.workspace);
-      const plain = { input: 'a' },
-        test = { input: 'x', expected: '' };
-      return [
-        [],
-        [plain],
-        [test, test],
-        null,
-        [null],
-        [plain, test],
-        [{ input: 5 }],
-        [{ input: 'x', expected: false }],
-        [{ input: 'x'.repeat(16385) }],
-        Array(17).fill(test),
-      ].map((cases) => {
-        try {
-          validateInputs(cases);
-          return true;
-        } catch {
-          return false;
-        }
-      });
-    });
-    assert.deepEqual(valid, [true, true, true, false, false, false, false, false, false, false]);
-  });
-
   test('Share restores test cases without running them', async (t) => {
     const page = await open(t);
     await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);

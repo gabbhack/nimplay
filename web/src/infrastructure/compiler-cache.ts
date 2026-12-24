@@ -98,13 +98,13 @@ export function sizeOf(items: { files: Component[] }[], missing = false) {
 
 export function downloadSize(
   panes: {
-    compiler: Pick<Installation, 'filesFor'>;
+    compiler: Pick<CompilerTask, 'installation'>;
     format: string;
     linux?: Linux;
   }[],
 ) {
   return sizeOf(
-    panes.map(({ compiler, format, linux }) => ({ files: compiler.filesFor(format, linux) })),
+    panes.map(({ compiler, format, linux }) => ({ files: compiler.installation.filesFor(format, linux) })),
     true,
   );
 }

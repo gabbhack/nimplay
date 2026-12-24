@@ -10,7 +10,7 @@ const settingsLimit = 4 * 1024 * 1024;
 const config = 'nimplay.json';
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
-function download(blob: Blob, name: string) {
+export function download(blob: Blob, name: string) {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
   link.download = name;

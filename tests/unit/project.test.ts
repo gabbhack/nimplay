@@ -1,12 +1,8 @@
+import { readLibrary } from '../../web/src/domain/compiler.ts';
+import { validateLocks } from '../../web/src/domain/selection.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  captureProject,
-  toPortableState,
-  toRunInput,
-  validateInputs,
-  type ProjectState,
-} from '../../web/src/domain/project.ts';
+import { toRunInput, validateInputs, type ProjectState } from '../../web/src/domain/project.ts';
 import { normalizeFlags, parseFlags } from '../../web/src/domain/flags.ts';
 import { split, matches, comparable } from '../../web/src/domain/diff.ts';
 import { validateState, readSettings, readLink, shareURL } from '../../web/src/infrastructure/share.ts';
@@ -31,12 +27,13 @@ void test('portable state excludes blobs and queued jobs keep their selected rev
   const files = [{ path: 'a.bin', data }];
   const kit = { name: 'kit', sha, files };
   const installed = [kit];
-  const captured = captureProject(state, installed);
+  const captured = toRunInput(state, installed);
   installed[0] = { ...kit, sha: 'b'.repeat(40) };
-  assert.deepEqual(toPortableState(captured), state);
-  assert.deepEqual(toRunInput(captured).packages, [{ name: 'kit', sha, files }]);
-  assert.equal(toRunInput(captured).packages[0]?.files[0]?.data, data);
-  assert.deepEqual(toRunInput(captureProject(state, installed)).packages, []);
+  assert.equal('mounted' in state || 'files' in state, false);
+  assert.deepEqual(state.packages, ['kit@v1']);
+  assert.deepEqual(captured.packages, [{ name: 'kit', sha, files }]);
+  assert.equal(captured.packages[0]?.files[0]?.data, data);
+  assert.deepEqual(toRunInput(state, installed).packages, []);
 });
 
 void test('legacy Directory links, JSON projects and gzip fragments round trip without a browser', async () => {
@@ -83,6 +80,43 @@ void test('share fields cannot conflict or supply options for an absent pane', a
   ]) {
     await assert.rejects(readLink(hash, ''), hash);
   }
+});
+
+void test('validate stdin, test cases and pins before use', () => {
+  const plain = { input: 'a' },
+    trial = { input: 'x', expected: '' };
+  for (const cases of [[], [plain], [trial, trial]]) assert.deepEqual(validateInputs(cases), cases);
+  for (const bad of [
+    null,
+    [null],
+    [plain, trial],
+    [{ input: 5 }],
+    [{ input: 'x', expected: false }],
+    [{ input: 'x'.repeat(16385) }],
+    Array(17).fill(trial),
+  ]) {
+    assert.throws(() => validateInputs(bad), /Invalid input/);
+  }
+  for (const bad of [
+    null,
+    [],
+    { '../bad': sha },
+    { greeting: 'HEAD' },
+    { greeting: [sha] },
+    { greeting: 'cdn-' + sha },
+    Object.fromEntries(Array.from({ length: 129 }, (_, i) => [`lib${i}`, sha])),
+  ])
+    assert.throws(() => validateLocks(bad), /Invalid package revisions/);
+});
+
+void test('packed library sizes stay inside the payload', () => {
+  const decode = (text: string) => readLibrary(new TextEncoder().encode(text), new TextDecoder());
+  assert.deepEqual(decode('{"a":1,"b":2}\nabc'), [
+    ['a', Uint8Array.of(97)],
+    ['b', Uint8Array.of(98, 99)],
+  ]);
+  for (const bad of ['{}', '[]\n', '{"a":-1}\n', '{"a":1.5}\nxx', '{"a":1,"b":2}\nab'])
+    assert.throws(() => decode(bad));
 });
 
 void test('invalid project, input, settings, pins and compiler metadata never reach the workspace', async () => {
