@@ -1,5 +1,5 @@
 import { catalog, mb, sizeOf, downloadSize, cacheChanges, refreshCache } from './compilers.js?v=9';
-import { examples, initExamples, clearLesson } from './examples.js?v=9';
+import { examples, initExamples, clearLesson } from './examples.js?v=10';
 import { normalizeFlags } from './flags.js';
 import { initInput, renderRuntime } from './runtime.js?v=2';
 import { initRuntime, devices } from './linux.js?v=2';
@@ -13,7 +13,7 @@ import { initOffline } from './offline.js';
 import { initProjects } from './projects.js';
 import { readLink, validateState, shareURL } from './share.js?v=2';
 import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js?v=8';
-import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js?v=11';
+import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js?v=12';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];

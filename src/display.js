@@ -20,6 +20,13 @@ export async function start(vm, wasm) {
       read: async (file, offset, dst) => dst.set(await file.read(offset, dst.length)),
       close: file => file.close(),
     },
+    onWindowsChange() {
+      // wland cascades windows, but the Xwayland desktop already fills
+      // the output. An offset would crop its right and bottom edges.
+      for (const win of desktop.windows()) {
+        if (win.width === width && win.height === height && (win.x || win.y)) desktop.move(win, 0, 0);
+      }
+    },
     onEvent(event) { if (event.type === 'commit') dirty = true; },
   });
   const timer = setInterval(() => {
