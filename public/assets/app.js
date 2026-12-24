@@ -158,10 +158,7 @@ function installRow(compiler) {
     if (active) return;
     if (compiler.stage) compiler.request.abort();
     else if (compiler.installed) compiler.remove();
-    else {
-      for (const pane of panes) if (uses(pane, compiler)) pane.compiler.error = '';
-      compiler.start();
-    }
+    else compiler.install(panes.map(p => p.compiler));
   };
   const remove = document.createElement('button');
   remove.onclick = () => { if (!compiler.stage) compiler.remove(); };
@@ -269,7 +266,7 @@ function update() {
     for (const [c, { row, remove }] of downloads) {
       const jobs = panes.filter(p => uses(p, c)).map(p => p.compiler);
       const active = jobs.find(job => job.stage);
-      const problem = jobs.find(job => job.error)?.error;
+      const problem = !c.stage && jobs.find(job => job.failure?.installation === c)?.error;
       const resumable = !active && c.partial && !c.installed;
       const removeLabel = c.removalError ? 'Retry removal' : 'Remove';
       if (!c.stage && resumable) {
@@ -284,7 +281,7 @@ function update() {
         c.installed ? removeLabel : c.error || problem ? 'Retry' : c.complete ? 'Verify' : 'Download';
       progress(row.querySelector('progress'), active || c);
     }
-    $('#compilers footer').textContent = `${mb(total)} cached · Sizes before HTTP compression`;
+    $('#compilers footer span').textContent = `${mb(total)} cached · Sizes before HTTP compression`;
   });
 }
 
@@ -348,7 +345,7 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true, target 
     pane.target = name.value.trim();
     name.setCustomValidity('');
     pane.result = null;
-    pane.compiler.error = '';
+    pane.compiler.failure = null;
     clearProblem();
     update();
   };
@@ -357,7 +354,7 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true, target 
     savedLayout = null;
     paneEdits = true;
     pane.result = null;
-    pane.compiler.error = '';
+    pane.compiler.failure = null;
     clearProblem();
     update();
   });
@@ -373,7 +370,7 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true, target 
     projects?.changed();
     savedLayout = null;
     pane.format = picker.value;
-    pane.compiler.error = '';
+    pane.compiler.failure = null;
     showTarget();
     refreshRuntime();
     pane.result = null;
@@ -551,7 +548,7 @@ async function execute(pane, { source, flags, modules, packages, cases }, rev) {
     io = devices(pane.el, linux);
     result = await compiler.start(source, format, options, { modules, packages, cases, target: pane.target, linux }, io);
   } catch (error) {
-    compiler.error = error.message;
+    compiler.failure = error;
   } finally {
     io?.close(!!result);
   }
@@ -630,8 +627,11 @@ $('#examples').onchange = ({ target }) => {
   if (engine) {
     savedLayout ??= layout().map((item, i) => ({ ...item, engine: panes[i].compiler.engine }));
     const formats = option.dataset.formats?.split(' ');
-    const matching = savedLayout.filter(item => item.engine === engine).map(item =>
-      !formats || formats.includes(item.format) ? item : { ...item, format: 'run' });
+    const matching = savedLayout.filter(item => item.engine === engine).map(item => ({
+      ...item,
+      format: formats && !formats.includes(item.format) ? 'run' : item.format,
+      linux: option.dataset.runtime === 'wasi' ? undefined : item.linux,
+    }));
     loadPanes(matching.length ? matching : [{ id: compilers.find(c => c.engine === engine).id }]);
   } else if (savedLayout) {
     loadPanes(savedLayout);
@@ -719,6 +719,7 @@ if (!embedded) projects = initProjects({ getState, loadState, notice });
 try {
   compilers = await catalog(update);
   for (const c of compilers[0]?.store.inventory || []) installRow(c);
+  $('#linux-notices').hidden = !compilers.some(c => c.supportsLinux);
   initExamples(loadState, compilers);
   for (const group of document.querySelectorAll('#examples [data-engine]')) {
     group.disabled = !compilers.some(c => c.engine === group.dataset.engine);

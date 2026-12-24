@@ -39,6 +39,7 @@ export function initExamples(load, compilers) {
     }
     for (const item of items) {
       const option = new Option(item.title, item.id);
+      if (item.runtime) option.dataset.runtime = item.runtime;
       if (item.formats) option.dataset.formats = item.formats;
       if (compilers && item.selected) {
         option.disabled = item.selected.some(({ id, format, linux }) =>

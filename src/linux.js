@@ -73,10 +73,10 @@ export async function build({ sources, header }, files, opt, maxBuffer, writeErr
 
   return {
     stop,
-    async run(input, writeOutput, multiple) {
+    async run(input, writeOutput, testCase) {
       // Each test has a pristine filesystem and process table. Reuse only
       // the linked binary, copied before any user code has executed.
-      if (multiple && !elf) {
+      if (testCase && !elf) {
         const copy = await vm.exec('cat', [binary], { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 });
         if (copy.exitCode !== 0) throw Error('Cannot copy the Linux executable.');
         elf = copy.stdout;

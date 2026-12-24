@@ -85,7 +85,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: build/linux
-          key: linux-sdk-${{ hashFiles('tools/linux.sha256') }}
+          key: linux-sdk-${{ hashFiles('tools/linux*.sha256', 'tools/linux_notices.py') }}
       - run: python3 tools/build.py index
       - run: npx playwright install --with-deps chromium
       - run: npm test

@@ -388,7 +388,9 @@ with compiler sources, Python 3, `curl` and [Emscripten 4.0.22](https://emscript
 Clang/LLD binaries, WASI shim, WABT, unkernel, wland and bundler. For the
 Linux SDK install GNU tar, `readelf` and `bsdtar` (on Ubuntu: `sudo apt-get
 install binutils libarchive-tools`). The first catalog build downloads the
-ARM64 packages listed in `tools/linux.sha256` and checks their digests.
+ARM64 packages in `tools/linux.sha256` and the upstream archives for license
+notices and corresponding source (~285 MiB, cached in `build/linux/sources`).
+These checksummed archives are build inputs, not browser runtime downloads.
 Rebuild old Nim frontend packages to enable Linux. Building Nimony also needs
 `tar`, a native C compiler and Nim 2.4.4.
 
@@ -469,8 +471,15 @@ a build leaves the previous deployment in place.
   compositor. Old versions assume TinyCC implies x86; only the temporary
   Linux copy of the atomics library is adjusted, not the downloaded sources.
   `tools/linux.py` assembles these layers without running the target binaries.
-  The generated `public/compilers/linux/` includes the upstream notices,
-  checksums, package URLs, Alpine build metadata and the Void libglvnd license.
+  **Compilers → Linux licenses and source** links to the generated notices and
+  source downloads under `public/compilers/linux/`. Keep this directory intact
+  when redistributing the SDK, including the split Linux source, unkernel and
+  wland trees, Alpine recipes, patches and BusyBox, TinyCC and ALSA sources.
+  They are outside the runtime catalog and the offline shell. When changing
+  APKs, update `tools/linux-sources.sha256` (SHA-256, origin@pkgver, Alpine
+  v3.24 distfile, upstream notice paths). Check the source against the
+  `APKBUILD` recorded by the APK and review corresponding-source requirements;
+  update `tools/linux_notices.py` for changes to the hosted source set.
 - **Nimony** is a separate, experimental wasm32 target. The stable version
   is pinned in `tools/nimony.py`. At build time, the native driver prepares standard modules
   for the standalone target. In the browser `public/assets/worker.js` passes user
