@@ -1,3 +1,4 @@
+import { protocol } from '../web/src/workers/protocol.ts';
 // Bundled separately: WASI, Nimony and code generation never load unkernel.
 import { createKernel } from 'unkernel/web';
 
@@ -37,7 +38,7 @@ export async function build({ sources, header, includes }, files, opt, maxBuffer
   const cpus = files['smp'] ? 2 : 1;
   const kernel = new Uint8Array(await new Blob([files['kernel'], files['smp'] || '']).arrayBuffer());
   const sound = files['audio.tar'] && {
-    onChunk(pcm) { postMessage({ pcm }, [pcm.data.buffer]); },
+    onChunk(pcm) { postMessage({ version: protocol, type: 'pcm', pcm }, [pcm.data.buffer]); },
   };
   const layers = ['linux.tar', 'display.tar', 'audio.tar'].filter(name => files[name]);
   const binary = '/tmp/main';

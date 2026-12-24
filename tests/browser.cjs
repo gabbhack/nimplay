@@ -159,9 +159,9 @@ test('generation bypasses the cached run-only worker and rejects incompatible re
     // input in the legacy fields, or have its untyped reply accepted.
     await page.route(/\/worker(?:-[\w-]+)?\.js(?:\?|$)/, route => route.fulfill({
       contentType: 'text/javascript',
-      body: `onmessage = ({ data: { source, files } }) => {
-        if (source !== undefined || files !== undefined) throw Error('Legacy worker received a program');
-        postMessage({ code: 0, output: '42', stderr: '', diagnostics: [] });
+      body: `onmessage = ({ data: { source, files, job } }) => {
+        if (source !== undefined || files !== undefined || job !== undefined) throw Error('Legacy worker received a program');
+        postMessage({ format: 'c', code: 0, output: '42', stderr: '', diagnostics: [] });
       }`,
     }));
     await page.click('#run');
@@ -721,7 +721,7 @@ for (const [interruption, rejectLookup] of [['cancel', false], ['quota', false],
     const result = await page.evaluate(async ({ interruption, rejectLookup }) => {
       const { catalog, refreshCache } = await import(window.workspace || './assets/compilers.js');
       const [compiler] = await catalog(() => {});
-      await compiler.start();
+      await compiler.install();
       const cache = await caches.open('nimplay-compilers-v1');
       const js = compiler.files.find(f => f.name.endsWith('.js'));
       const wasm = compiler.files.find(f => f.name.endsWith('.wasm'));
@@ -756,7 +756,7 @@ for (const [interruption, rejectLookup] of [['cancel', false], ['quota', false],
         writes++;
         if (interruption === 'cancel') compiler.request.abort();
       };
-      try { await compiler.start(); } finally {
+      try { await compiler.install(); } finally {
         Cache.prototype.match = match;
         Cache.prototype.put = put;
       }
@@ -1538,6 +1538,12 @@ test('Verify checks a cached package without running it and Run checks the bytes
     assert.deepEqual(requested, ['wasi.js']);
     assert.equal(await page.textContent('.output'), nim.version + '\n');
   });
+
+test('validating a catalog preserves the revision used by existing tabs', async t => {
+  const page = await open(t);
+  const expected = createHash('sha256').update(JSON.stringify(packages)).digest('hex');
+  assert.equal(await page.evaluate(() => localStorage.getItem('nimplay-compilers-v1:catalog')), expected);
+});
 
 test('an old catalog cannot prune a new deployment after WASI changes', { skip: !nim }, async t => {
   const old = await open(t, '#v=' + nim.id);
