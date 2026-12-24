@@ -102,7 +102,7 @@ proc elapsed*(): int = int(SDL_GetTicks() - started)
 
 proc running*(): bool =
   SDL_Delay(20) # yield between frames
-  not done and elapsed() < 20_000
+  not done
 
 iterator events*(): Event =
   # SDL2 events share a 56-byte union. Read the common type and the

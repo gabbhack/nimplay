@@ -2,6 +2,12 @@
 
 Run a Nim project in a browser and compare its output or generated code
 across compiler versions. Forked from [PMunch's playground](https://github.com/PMunch/nim-playground-frontend/).
+
+[Open NimPlay](https://nimplay.eu.org/), choose **Examples → Linux · Paint**
+and press **Run** to draw next to the code that creates the canvas.
+
+![The NimPlay editor and a running SDL2 Paint window with smiling clouds drawn under a rainbow](screenshots/playground.png)
+
 The site is static: a compiler download contains no user code. The program and
 its output stay on the device. **Share** puts every project file, the selected
 package names, requested versions and resolved revisions, inputs, flags, compilers
@@ -248,6 +254,13 @@ preset or enter space-separated options (up to 512 characters). **Default**
 clears the field. Later options override earlier ones, so `-d:release --opt:size`
 keeps the `release` symbol but optimizes for size.
 
+[Start with one Nim 2.4.4 pane](https://nimplay.eu.org/#v=2.4.4) to reproduce the comparison below.
+Choose **Examples → Compiler flags**, open **Lesson**, then select **Duplicate pane**.
+In the second pane, open **Flags**, enter `-d:release -d:pilot=Ada` and click **Apply**.
+Select **Run all** (**Download & run** on first use), then **Diff**.
+
+![Diff highlights the changed pilot, release setting and optimization in two Nim 2.4.4 runs](screenshots/compare.png)
+
 | Option | Effect |
 | --- | --- |
 | `-d:name`, `-d:name=value` (also `--define:`) | Set a conditional symbol or override a compile-time value, e.g. `-d:pilot=Ada`. Values can contain letters, digits, `_`, `+`, `-` and `.`. |
@@ -314,14 +327,17 @@ matching stdout, ignoring CRLF differences and one final newline. Run time cover
 all cases together. Nimony has no stdin support. Input and expectations travel
 with the Share link.
 
+![Three stdin test cases for a Nim procedure that turns names into initials, with expected and actual output](screenshots/test-cases.png)
+
 ### Linux ARM64 (experimental)
 
 In a Nim **Run** pane, change **WASI** to **Linux ARM64**. Try **Examples →
 WASI vs Linux · Native integers** to run the same source with both targets,
 or **Linux · SDL2 window** to interact with a software-rendered window.
-Click the canvas for keyboard and pointer input; Tab leaves it. Stop also
-terminates a program that never closes its window. Opening a link does not
-execute the program or install the guest.
+With **SDL2 / X11** enabled, interactive programs have no execution time limit.
+Click the canvas for keyboard and pointer input; Tab leaves it. Use **Stop**
+to terminate the worker and release its run slot, even if the program stops
+responding. Opening a link does not execute the program or install the guest.
 
 Under **Examples → Linux ARM64 · full projects**, choose **Linux · Paint**
 then press **Run**. Drag to draw, right-drag to erase, or pick a new brush.
@@ -333,9 +349,9 @@ when available and one otherwise.
 ![SDL2 output from Paint, Mandelbrot, Bouncing Balls, Game of Life and Calculator](screenshots/linux-examples.png)
 
 These five projects select Linux and SDL2 automatically. Edit the example in
-`main.nim` or its drawing and input routines in `studio.nim`. Each closes after
-20 seconds or when you press Esc in the display. The final drawing stays
-visible after the example exits. Run again to start over.
+`main.nim` or its drawing and input routines in `studio.nim`. Press **Esc**
+in the display to exit normally and keep the final drawing visible. **Stop**
+interrupts the program and clears the display. Run again to start over.
 
 | Linux option | Extra download, excluding Nim | What it enables |
 | --- | ---: | --- |
@@ -506,10 +522,12 @@ a build leaves the previous deployment in place.
   available. No package installation, native FFI,
   external commands, or multi-file projects.
 - Each run owns a new worker, heap and virtual filesystem. **Stop** terminates
-  the worker. The default deadline is 30 seconds. Linux runs with a display
-  have two separate 30-second budgets: compilation and display startup, then
-  execution. All test cases share the execution budget. Stdout and stderr
-  share a 256 KiB limit, measured in UTF-8 bytes including newlines.
+  the worker. The default deadline is 30 seconds. Linux with **SDL2 / X11**
+  has 30 seconds to compile and start Xwayland. Once the display is ready,
+  interactive runs (including plain stdin) continue until the program exits or
+  you press **Stop**. In **Test cases** mode, all cases share a separate
+  30-second execution deadline. Stdout and stderr share a 256 KiB limit,
+  measured in UTF-8 bytes including newlines.
   A downloaded package is independent of a running instance.
 
 ## Browser tests
