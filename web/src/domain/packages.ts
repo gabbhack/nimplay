@@ -196,8 +196,7 @@ export function projectGraph<F>(
   const pendingPins = !registryLoaded && roots.size && [...locks.keys()].some((name) => !needed.has(name));
   const pins = new Map(complete && !pendingPins ? [] : locks);
   const overLimit = new Set([...pins.keys(), ...active.map((pkg) => pkg.name)]).size > packageLimit;
-  // An unknown versioned name may be an alias of a cached dependency.
-  // Mount only explicit roots and verified pins until the user opens Packages.
+  // A pin outside the known graph may alias even a cached root. Do not invent a second pin for it.
   const unknownRef =
     !registryLoaded &&
     ([...roots].some(([name, ref]) => ref && !graph.has(name)) ||
@@ -205,7 +204,9 @@ export function projectGraph<F>(
   const mounted = overLimit
     ? []
     : active.filter(
-        (pkg) => !mismatch(pkg, roots, locks) && (!unknownRef || roots.has(pkg.name) || locks.has(pkg.name)),
+        (pkg) =>
+          !mismatch(pkg, roots, locks) &&
+          (locks.has(pkg.name) || (!pendingPins && (!unknownRef || roots.has(pkg.name)))),
       );
   for (const pkg of mounted) if (pkg.sha) pins.set(pkg.name, pkg.sha);
   return { active, pins, mounted, overLimit };

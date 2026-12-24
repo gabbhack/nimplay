@@ -97,13 +97,13 @@ export function start({ compilersView, projectsView, regressionView, editorHost,
         editing.inherit = inherit;
         savedLayout = null;
         clearProblem();
-        update();
+        render();
       }
     } else if (text !== flags) {
       flags = text;
       projects?.changed();
       clearProblem();
-      update();
+      render();
     }
   }
 
@@ -642,15 +642,16 @@ export function start({ compilersView, projectsView, regressionView, editorHost,
   async function navigate() {
     // A cancelled Back/Forward returns to the current entry.
     const destination = location.href;
-    if (destination === currentUrl) return;
-    const next = history.state?.nimplayPosition ?? (currentUrl ? position + 1 : 0);
+    const entry = history.state?.nimplayPosition;
+    if (destination === currentUrl && entry === position) return;
+    const next = entry ?? (currentUrl ? position + 1 : 0);
     let link;
     try {
       link = await readLink(location.hash, examples.squares);
     } catch {
       notice('Invalid share link');
     }
-    if (signal.aborted || location.href !== destination) return;
+    if (signal.aborted || location.href !== destination || history.state?.nimplayPosition !== entry) return;
     if (!link && !currentUrl && location.hash) {
       history.replaceState(history.state, '', location.href.split('#')[0]);
       return navigate();
@@ -689,6 +690,14 @@ export function start({ compilersView, projectsView, regressionView, editorHost,
       projects = projectsView.init({ getState, loadState, notice });
       update();
     }
+    // Opening a named project can leave two entries with the same URL.
+    window.addEventListener(
+      'popstate',
+      () => {
+        if (location.href === currentUrl) void navigate();
+      },
+      { signal },
+    );
     window.addEventListener('hashchange', navigate, { signal });
     await navigate();
 

@@ -46,8 +46,11 @@
   }
 
   let devices = { display: false, audio: false };
-  function changeRuntime(event) {
+  function rememberDevices() {
     if (linux) devices = { display: linux.display, audio: linux.audio };
+  }
+  function changeRuntime(event) {
+    rememberDevices();
     actions.configure(pane, {
       linux: event.currentTarget.value === 'linux' ? { mode: 'single', ...devices } : undefined,
     });
@@ -66,7 +69,10 @@
       title={compiler.label}
       disabled={busy}
       value={compiler.id}
-      onchange={(e) => actions.switchCompiler(pane, e.currentTarget.value)}
+      onchange={(e) => {
+        rememberDevices();
+        actions.switchCompiler(pane, e.currentTarget.value);
+      }}
     >
       {#if !compiler.installation}<option disabled value={compiler.id}>
           {compiler.id} (unavailable)
