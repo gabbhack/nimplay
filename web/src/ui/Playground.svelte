@@ -36,11 +36,12 @@
   onMount(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void import('../workspace.js').then(({ start }) => {
+    function launch(workspace) {
       if (signal.aborted) return;
-      actions = start({ compilersView, projectsView, regressionView, editorHost, flagDialog, ui, signal });
+      actions = workspace.start({ compilersView, projectsView, regressionView, editorHost, flagDialog, ui, signal });
       return actions.load();
-    });
+    }
+    void import('../workspace.js').then(launch);
     return () => controller.abort();
   });
 </script>
