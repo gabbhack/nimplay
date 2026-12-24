@@ -1,6 +1,7 @@
+import { comparable } from '../../web/src/domain/diff.ts';
 import { catalog, mb, sizeOf, downloadSize, cacheChanges, refreshCache } from './compilers.js';
 import { examples, initExamples, clearLesson } from './examples.js';
-import { normalizeFlags } from './flags.js';
+import { normalizeFlags } from '../../web/src/domain/flags.ts';
 import { initInput, renderRuntime } from './runtime.js';
 import { initRuntime, devices } from './linux.js';
 import { formatDocument } from './format.js';
@@ -11,7 +12,8 @@ import { initNavigation } from './navigation.js';
 import { initCommands, embedded } from './commands.js';
 import { initOffline } from './offline.js';
 import { initProjects } from './projects.js';
-import { readLink, validateState, shareURL } from './share.js';
+import { captureProject, toPortableState, toRunInput } from '../../web/src/domain/project.ts';
+import { readLink, validateState, shareURL } from '../../web/src/infrastructure/share.ts';
 import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js';
 import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js';
 
@@ -123,10 +125,12 @@ flagDialog.querySelector('form').onsubmit = event => {
   flagDialog.close();
 };
 
-function getState() {
-  return { ...project.snapshot(), selected: panes.length ? layout() : selected, flags,
-    packages: packageNames(), locks: packageLocks(), inputs: input.snapshot() };
+function capture() {
+  return captureProject({ ...project.snapshot(), selected: panes.length ? layout() : selected, flags,
+    packages: packageNames(), locks: packageLocks(), inputs: input.snapshot() }, packageSnapshot());
 }
+
+function getState() { return toPortableState(capture()); }
 
 $('#share').onclick = async () => {
   try { await copy(await shareURL(getState()), 'Link copied'); }
@@ -197,12 +201,6 @@ function nextCompiler() {
 
 function current(pane, result) {
   return result && result.revision === revision && result.flags === effective(pane);
-}
-
-function comparable(first, result) {
-  return result && !first.truncated && !result.truncated && result.revision === first.revision &&
-    result.format === first.format && first.escaped === result.escaped &&
-    (first.format === 'run' || (!first.code && !result.code));
 }
 
 function update() {
@@ -543,7 +541,7 @@ editor.on('filesChanged', revised);
 
 // Snapshot once before entering the run queue, not when each slot opens.
 function snapshot() {
-  return { ...project.snapshot(), flags, packages: packageSnapshot(), cases: input.snapshot() };
+  return toRunInput(capture());
 }
 
 function regressionFlags() {

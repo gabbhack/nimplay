@@ -1,10 +1,12 @@
 {
   "name": "nimplay-browser-tests",
   "private": true,
+  "type": "module",
   "scripts": {
     "test": "node --test tests/browser.cjs",
     "build": "astro build --root web && python3 tools/build.py site",
-    "check": "tsc --noEmit -p web && tsc --noEmit -p web/tsconfig.worker.json && astro check --root web && svelte-check --workspace web --tsconfig ./tsconfig.json"
+    "check": "tsc --noEmit -p web && tsc --noEmit -p web/tsconfig.worker.json && astro check --root web && svelte-check --workspace web --tsconfig ./tsconfig.json",
+    "test:unit": "node --test --test-isolation=none tests/unit/*.test.ts"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
