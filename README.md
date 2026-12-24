@@ -51,8 +51,9 @@ tab asks before discarding source or flag edits, including edits in inactive fil
   counts only what this project needs. Linux layers have their own removal
   controls and stay cached across Nim versions. Generating C, C++, JS or NIF
   and Nim Check only download the Nim frontend. Nimony remains independent.
-  Nim can still run when the library index is unavailable. Use **Download**
-  or **Verify** to restore the index for **Browse standard library**.
+  Nim only fetches the library index on **Download**, **Verify** or
+  **Browse standard library → Load sources**. After **Run**, the compiler
+  may show **Partial · Library index missing** and still run offline.
   HTTPS or localhost enables SHA-256 verification and Cache Storage.
   The cache is best-effort: the browser may evict packages under storage
   pressure. **Partial** packages count toward the cached total but are not

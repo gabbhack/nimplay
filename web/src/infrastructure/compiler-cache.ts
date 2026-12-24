@@ -400,10 +400,9 @@ export class Installation extends CompilerTask {
   }
 
   filesFor(format: string, linux?: Linux) {
+    if (this.engine === 'Nimony' || !format) return this.files;
     const linuxRun = format === 'run' && linux && this.supportsLinux;
-    const wasiRun = format === 'run' && !linuxRun;
-    if (this.engine === 'Nimony' || !format || (wasiRun && !this.onlyIndexMissing)) return this.files;
-    const wasi = wasiRun || format === 'wasm' || format === 'wat';
+    const wasi = (format === 'run' && !linuxRun) || format === 'wasm' || format === 'wat';
     const files = this.files.filter((f) => f.name !== 'stdlib.json' && (wasi || !f.folder));
     if (linuxRun) files.push(...this.layersFor(linux).flatMap((layer) => layer.files));
     return files;
@@ -497,13 +496,7 @@ export class Installation extends CompilerTask {
 
   // Network requests run outside the lock. Refresh both before choosing files
   // to fetch and before writing: another tab may install or remove the SDK.
-  private async load(
-    job: CompilerTask,
-    signal: AbortSignal,
-    transfer: ArrayBuffer[],
-    files: Component[],
-    optional?: Component,
-  ) {
+  private async load(job: CompilerTask, signal: AbortSignal, transfer: ArrayBuffer[], files: Component[]) {
     const data = new Map<Component, ArrayBuffer>(),
       repairs = new Set<Component>();
     for (const file of files) if (file.memory) data.set(file, file.memory);
@@ -555,13 +548,7 @@ export class Installation extends CompilerTask {
       }, signal);
       signal.throwIfAborted();
       if (!missing) return data;
-      const downloaded = await this.download(job, missing, signal).catch((error: unknown) => {
-        if (!optional || !(error instanceof Error && 'component' in error && error.component === optional))
-          throw error;
-        repairs.delete(optional);
-        files = files.filter((file) => file !== optional);
-        return [];
-      });
+      const downloaded = await this.download(job, missing, signal);
       // A duplicate may be waiting on the same live frontend download.
       // Only transfer private cache reads, never detach a shared buffer.
       for (const [file, bytes] of downloaded) data.set(file, bytes);
@@ -601,14 +588,11 @@ export class Installation extends CompilerTask {
     }
   }
 
-  ensureFiles(job: CompilerTask, required: Component[], install = false) {
+  ensureFiles(job: CompilerTask, required: Component[]) {
     return Effect.async<{ files: Record<string, ArrayBuffer>; transfer: ArrayBuffer[] }, Error>(
       (resume, signal) => {
         const transfer: ArrayBuffer[] = [];
-        // A WASI run normally completes the installation, but executing a
-        // program never needs the library browser's source index.
-        const optional = install ? undefined : required.find((f) => f.name === 'stdlib.json');
-        const done = this.load(job, signal, transfer, required, optional)
+        const done = this.load(job, signal, transfer, required)
           .finally(() => {
             for (const file of required) file.release(job);
           })
@@ -635,7 +619,7 @@ export class Installation extends CompilerTask {
       .map((job) => ({ job, failure: job.failure }));
     const files = new Set(retries.flatMap(({ failure }) => failure?.files ?? []));
     const required = files.size && files.size < this.files.length ? [...files] : this.files;
-    if (await this.perform(required, 'Loading', this.ensureFiles(this, required, true))) {
+    if (await this.perform(required, 'Loading', this.ensureFiles(this, required))) {
       // The pane can start a different run while the dialog is closed.
       for (const { job, failure } of retries) if (job.failure === failure) job.failure = null;
       this.update();
