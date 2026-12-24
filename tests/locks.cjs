@@ -81,34 +81,49 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     assert.ok(await trigger.evaluate((el) => el === document.activeElement));
   });
 
-  test('Packages: a registry timeout is visible and retryable', async (t) => {
-    const page = await open(t, '#b=');
-    await repositories(page);
-    await page.evaluate(() => {
-      const timeout = AbortSignal.timeout;
-      const timer = new AbortController();
-      AbortSignal.timeout = () => timer.signal;
-      window.expireRegistry = () => {
-        AbortSignal.timeout = timeout;
-        timer.abort(new DOMException('The operation timed out.', 'TimeoutError'));
-      };
+  for (const stage of ['request', 'body']) {
+    test(`Packages: a registry ${stage} timeout is visible and retryable`, async (t) => {
+      const page = await open(t, '#b=');
+      await repositories(page);
+      await page.evaluate(() => {
+        const timeout = AbortSignal.timeout;
+        const timer = new AbortController();
+        AbortSignal.timeout = () => timer.signal;
+        window.expireRegistry = () => {
+          AbortSignal.timeout = timeout;
+          timer.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+        };
+      });
+      if (stage === 'body') {
+        await page.evaluate((url) => {
+          const json = Response.prototype.json;
+          Response.prototype.json = function () {
+            if (this.url !== url) return json.call(this);
+            Response.prototype.json = json;
+            window.expireRegistry();
+            // Chromium reports AbortError when a timeout interrupts response.json().
+            return Promise.reject(new DOMException('The user aborted a request.', 'AbortError'));
+          };
+        }, registry);
+      } else {
+        await page.route(
+          registry,
+          async (route) => {
+            await page.evaluate(() => window.expireRegistry());
+            await route.abort();
+          },
+          { times: 1 },
+        );
+      }
+      await page.click('#packages');
+      const retry = page.getByText('Retry', { exact: true });
+      await retry.waitFor();
+      assert.match(await page.textContent('#package-status'), /timed out|timeout/i);
+      await retry.click();
+      await row(page, 'greeting').getByText('Download').waitFor();
+      assert.ok(await page.isHidden('#packages span'));
     });
-    await page.route(
-      registry,
-      async (route) => {
-        await page.evaluate(() => window.expireRegistry());
-        await route.abort();
-      },
-      { times: 1 },
-    );
-    await page.click('#packages');
-    const retry = page.getByText('Retry', { exact: true });
-    await retry.waitFor();
-    assert.match(await page.textContent('#package-status'), /timed out|timeout/i);
-    await retry.click();
-    await row(page, 'greeting').getByText('Download').waitFor();
-    assert.ok(await page.isHidden('#packages span'));
-  });
+  }
 
   for (const reload of [false, true]) {
     test(`Locks: installing another root preserves this project's transitive pin ${reload ? 'after reload' : 'in a stale tab'}`, async (t) => {
