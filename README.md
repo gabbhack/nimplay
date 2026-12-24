@@ -580,7 +580,7 @@ a build leaves the previous deployment in place.
   update `tools/linux_notices.py` for changes to the hosted source set.
 - **Nimony** is a separate, experimental wasm32 target. The stable version
   is pinned in `tools/nimony.py`. At build time, the native driver prepares standard modules
-  for the standalone target. In the browser `public/assets/worker.js` passes user
+  for the standalone target. In the browser `web/src/workers/worker.js` passes user
   input through real WASM tools: `webparse` (Nifler) → `nimsem` (type checking)
   → `shoggoth` (lowering and dead-code elimination) → `jorogumo` (WASM emission).
   The worker routes writes to stdout and stderr separately. This is not a
