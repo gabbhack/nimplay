@@ -6,6 +6,9 @@ const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { resolve } = require('node:path');
 const root = resolve(__dirname, '..', process.env.NIMPLAY_SITE || 'public');
+const { existsSync, readdirSync } = require('node:fs');
+const assets = resolve(root, '_astro');
+const workspace = existsSync(assets) && readdirSync(assets).find(name => /^workspace\..+\.js$/.test(name));
 const packages = require(resolve(root, 'compilers/index.json'));
 const nim = packages.find(p => p.engine === 'Nim');
 const nimony = packages.find(p => p.engine === 'Nimony');
@@ -26,6 +29,7 @@ after(async () => { server?.kill(); await browser?.close(); });
 
 async function open(t, fragment = '', { memory, touch = false } = {}) {
   const context = await browser.newContext({ hasTouch: touch });
+  if (workspace) await context.addInitScript(path => { window.workspace = path; }, './_astro/' + workspace);
   const page = await context.newPage();
   if (memory || touch) await page.addInitScript(value => {
     Object.defineProperty(navigator, 'deviceMemory', { value });

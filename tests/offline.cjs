@@ -58,7 +58,7 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
   test('Offline: a mixed release fails installation and allows a retry', async t => {
     const page = await open(t);
     await page.click('#manage');
-    await page.context().route('**/assets/worker.js', route =>
+    await page.context().route(/\/worker(?:-[\w-]+)?\.js$/, route =>
       route.fulfill({ contentType: 'text/javascript', body: '// stale worker' }), { times: 1 });
     await page.click('#offline');
     await page.locator('#offline-status').filter({ hasText: 'Could not save' }).waitFor();

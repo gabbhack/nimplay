@@ -4,7 +4,7 @@ Read [MIGRATION_PLAN.md](MIGRATION_PLAN.md) for the task order and acceptance cr
 
 ## Project map
 
-The shipped app is JavaScript in `public/`. The `web/` tree below is the migration target, not a prerequisite for fixes.
+The shipped app is JavaScript in `public/`. `web/src/pages/index.astro` builds the preview in `dist/`. `web/src/ui/Playground.svelte` mounts the shared controls before loading the same client through Vite.
 
 - `public/index.html`, `public/assets/app.js`: entry point, panes, commands and navigation.
 - `public/assets/`: `project.js` manages documents, `projects.js` handles persistence and archives, `share.js` encodes links.
@@ -44,13 +44,13 @@ node --test --test-name-pattern='^(Packages:|Locks:)' tests/browser.cjs
 npm test
 ```
 
-Set `NIMPLAY_SITE=dist` to test a built site instead of `public/`. Use `node --test tests/measure.cjs` for cold editor and Linux SDL2 timings with Nim 2.4.4.
+Run `npm run check` for TypeScript, Astro and Svelte. Run `npm run build` after generating the catalog. Set `NIMPLAY_SITE=dist` to test a built site instead of `public/`. Use `node --test tests/measure.cjs` for cold editor and Linux SDL2 timings with Nim 2.4.4.
 
 Use local fixtures. Run `NIMPLAY_LIVE_PACKAGES=1` only when explicitly requested. Check `package.json` before assuming new migration scripts exist.
 
 ## Generated files
 
-Edit generators, not `build/`, `public/compilers/`, `public/sw.js` or future `dist/`. Leave vendored `public/codemirror/` alone unless explicitly required. At cutover, generate the offline manifest from final assets and deploy the exact tested `dist/`, including licenses and corresponding sources.
+Edit generators, not `build/`, `public/compilers/`, `public/sw.js` or `dist/`. Leave vendored `public/codemirror/` alone unless explicitly required. At cutover, generate the offline manifest from final assets and deploy the exact tested `dist/`, including licenses and corresponding sources.
 
 ## Before finishing
 
