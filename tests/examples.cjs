@@ -5,7 +5,7 @@ module.exports = ({ test, assert, open, run, source, setSource, packages }) => {
   test('examples: lesson notes render Markdown as text and safe elements', async t => {
     const page = await open(t);
     await page.evaluate(async () => {
-      const { basics } = await import(window.workspace || './examples/basics/index.js');
+      const { basics } = await import(window.workspace);
       basics[0].description = '**Read** `result`\n\n<img src=x onerror=alert(1)>';
     });
     await page.selectOption('#examples', 'squares');

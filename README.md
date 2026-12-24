@@ -529,14 +529,15 @@ To rehearse the upgrade and rollback locally, supply a saved release directory.
 
 ```sh
 git fetch origin gh-pages
-mkdir -p build/previous
-git archive origin/gh-pages | tar -xf - -C build/previous
-NIMPLAY_PREVIOUS_SITE=build/previous npm run test:upgrade
+previous=$(mktemp -d)
+git archive origin/gh-pages | tar -xf - -C "$previous"
+NIMPLAY_PREVIOUS_SITE="$previous" npm run test:upgrade
 ```
 
 To roll back, republish the entire saved directory, replacing all files from
 the failed release. Keep its HTML, worker, offline manifest, sources and catalog
-together. Open offline tabs keep their current shell until they close. The next
+together. Ensure that `sw.js` gets a fresh ETag or Last-Modified date on rollback.
+Open offline tabs keep their current shell until they close. The next
 visit activates the waiting release. Local projects and package caches retain
 their existing storage formats.
 
