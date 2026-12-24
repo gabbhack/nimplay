@@ -740,10 +740,8 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     await page.route(url, (route) => route.fulfill({ status: 403, headers }), { times: 1 });
     await download.click();
     await page.locator('#package-status.failed').filter({ hasText: 'HTTP 403' }).waitFor();
-    assert.deepEqual(requests, [
-      registry,
-      `https://data.jsdelivr.com/v1/packages/gh/example/greeting@${pins.greeting}?structure=flat`,
-    ]);
+    const listing = `https://data.jsdelivr.com/v1/packages/gh/example/greeting@${pins.greeting}?structure=flat`;
+    assert.deepEqual(requests, [registry, listing, listing]);
     assert.deepEqual(await state(page), { locks: pins, names: ['greeting'], mounted: [] });
   });
 };
