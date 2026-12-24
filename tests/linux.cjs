@@ -1,4 +1,4 @@
-module.exports = ({ test, assert, open, run, setSource, packages, nimony, corruptFile, trackPackageDownloads, denyNextCompilerLock }) => {
+module.exports = ({ test, assert, open, run, source, setSource, packages, nimony, corruptFile, trackPackageDownloads, denyNextCompilerLock }) => {
   const nim = packages.find(p => p.linux && p.id === '2.4.4');
   if (!nim) return;
 
@@ -355,6 +355,8 @@ echo countProcessors(), " ", resultValue`;
   }
 
   async function runDisplay(page, color = 0x3096d2, x = 100, y = 100) {
+    // Linux and Xwayland startup may take most of the worker's first 30 s.
+    page.setDefaultTimeout(35000);
     await page.click('#run');
     const canvas = page.locator('.output canvas');
     await canvas.waitFor();
@@ -370,6 +372,16 @@ echo countProcessors(), " ", resultValue`;
     await page.locator('.state').filter({ hasText: 'Exit 0' }).waitFor();
     assert.equal(await page.textContent('.result'), 'Window closed\n');
   });
+
+  async function checkStudioExit(page, canvas, expected) {
+    const state = page.locator('.state');
+    await state.filter({ hasText: /Exit|Failed/ }).waitFor();
+    assert.equal(await state.innerText(), 'Exit 0', await page.textContent('.output'));
+    assert.equal(await page.textContent('.result'), expected + '\n');
+    assert.ok(await canvas.isVisible());
+    const corner = await canvas.evaluate(c => [...c.getContext('2d').getImageData(0, 0, 1, 1).data]);
+    assert.deepEqual(corner, [16, 22, 41, 255], 'the header must survive SDL shutdown');
+  }
 
   async function studio(t, name, mode = 'single') {
     const page = await open(t);
@@ -392,11 +404,50 @@ echo countProcessors(), " ", resultValue`;
       click: (x, y, button = 'left') => page.mouse.click(...point(x, y), { button }),
       async finish() {
         await canvas.press('Escape');
-        await page.locator('.state').filter({ hasText: 'Exit 0' }).waitFor();
-        assert.equal(await page.textContent('.result'), expected + '\n');
+        await checkStudioExit(page, canvas, expected);
       },
     };
   }
+
+  test('Linux: Paint exits automatically after slow startup and preserves the final drawing', async t => {
+    const page = await open(t);
+    await page.selectOption('#examples', 'linux-paint');
+    // Let the compositor sample the exposed desktop for several frames after SDL_Quit.
+    await setSource(page, await source(page) + '\nimport std/os\nsleep(250)');
+    // Advance only the page's startup watchdog. The actual guest still runs for 20 s.
+    await page.clock.install();
+    await page.route('**/assets/worker.js?*', async route => {
+      await page.clock.fastForward(11000);
+      await route.continue();
+    });
+    const canvas = await runDisplay(page, 0x101629, 0, 0);
+    await canvas.click();
+    await waitForPixel(page, 400, 225, 0x5564db);
+    const drawing = await canvas.evaluate(c => c.toDataURL());
+    await checkStudioExit(page, canvas, 'Paint closed');
+    assert.ok(await canvas.evaluate((c, before) => c.toDataURL() === before, drawing),
+      'the final drawing must still include the new brush stroke');
+  });
+
+  test('Linux: a second display and further frames do not renew the execution budget', async t => {
+    const page = await open(t);
+    await page.selectOption('#examples', 'linux-paint');
+    await page.click('#input');
+    await page.check('#test-mode');
+    await page.click('#add-case');
+    await page.clock.install();
+    const canvas = await runDisplay(page, 0x101629, 0, 0);
+    await page.clock.fastForward(16000);
+    await canvas.click();
+    await waitForPixel(page, 400, 225, 0x5564db);
+    await canvas.press('Escape');
+    // The second case has a fresh rainbow, but shares the first case's deadline.
+    await waitForPixel(page, 400, 225, 0x22a0e9);
+    await page.clock.fastForward(15000);
+    await page.locator('.state').filter({ hasText: 'Failed' }).waitFor();
+    assert.match(await page.textContent('.output'), /Execution timed out/);
+    assert.ok(await canvas.isHidden());
+  });
 
   test('Linux: Paint draws a continuous stroke with the selected brush and erases it', async t => {
     const { click, pixel, point, mouse, finish } = await studio(t, 'paint');
@@ -448,6 +499,12 @@ echo countProcessors(), " ", resultValue`;
     await click(734, 194); // *
     await click(638, 194); // 6
     await click(638, 362); // =
+    await finish(); // checks Display: 42
+  });
+
+  test('Linux: Calculator accepts digits, multiplication and Enter from the numeric keypad', async t => {
+    const { canvas, finish } = await studio(t, 'calculator');
+    for (const key of ['Numpad7', 'NumpadMultiply', 'Numpad6', 'NumpadEnter']) await canvas.press(key);
     await finish(); // checks Display: 42
   });
 
