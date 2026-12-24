@@ -1,7 +1,6 @@
 """Build static compiler packages and the content-addressed download catalog."""
 
 import argparse
-import base64
 import hashlib
 import json
 import re
@@ -136,38 +135,6 @@ def nim_compiler(revision=None):
     describe(folder, 'Nim', version, ['nim.js', 'nim.data', 'nim.wasm', 'stdlib.json'], formats, revision)
 
 
-def offline(site):
-    paths = [
-        'index.html',
-        'manifest.webmanifest',
-        'compilers/index.json',
-        'compilers/fflate.js',
-        'compilers/wabt/wabt.js',
-    ]
-    for folder in ('assets', 'codemirror', '_astro'):
-        paths.extend(
-            path.relative_to(site).as_posix() for path in (site / folder).rglob('*') if path.is_file()
-        )
-    files = {}
-    for path in sorted(paths):
-        digest = hashlib.sha256((site / path).read_bytes()).digest()
-        files[path] = 'sha256-' + base64.b64encode(digest).decode()
-    script = f'const files = {json.dumps(files, indent=2)};\n' + (ROOT / 'src/offline.js').read_text()
-    revision = hashlib.sha256(script.encode()).hexdigest()
-    (site / 'sw.js').write_text(f'const revision = "{revision}";\n' + script)
-
-
-def site():
-    dest = ROOT / 'dist'
-    for name in ('compilers', 'codemirror'):
-        shutil.copytree(PACKAGES.parent / name, dest / name, dirs_exist_ok=True)
-    shutil.copy(ROOT / 'LICENSE', dest)
-    (dest / 'assets').mkdir(exist_ok=True)
-    for name in ('CNAME', 'manifest.webmanifest', 'assets/logo.svg', 'assets/logo_bw.png'):
-        shutil.copy(PACKAGES.parent / name, dest / name)
-    offline(dest)
-
-
 def catalog():
     entries = [json.loads(p.read_bytes()) for p in PACKAGES.glob('*/package.json')]
     if not entries:
@@ -228,7 +195,9 @@ if __name__ == '__main__':
         cli.error('--revision requires a 40-character commit ID and a compiler target')
     target = args.target
     if target == 'site':
-        site()
+        from static_site import build
+
+        build()
     elif target == 'nim':
         nim_compiler(args.revision)
     elif target == 'nimony':
