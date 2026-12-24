@@ -1,6 +1,12 @@
-import * as Schema from 'effect/Schema';
+import { denseArray, record, optionalBoolean, optionalString } from '../workers/requests.ts';
 import { packageRef } from '../domain/selection.ts';
-import { PackageFailure, registryIndex, validPath, type PackageEntry } from '../domain/packages.ts';
+import {
+  PackageFailure,
+  registryIndex,
+  validPath,
+  type PackageEntry,
+  type RegistryRecord,
+} from '../domain/packages.ts';
 import { manifest } from '../domain/nimble.ts';
 import {
   resourcePath,
@@ -10,46 +16,73 @@ import {
   type Metadata,
 } from '../domain/package-resources.ts';
 
-const record = Schema.Struct({
-  name: Schema.String,
-  url: Schema.optional(Schema.String),
-  method: Schema.optional(Schema.String),
-  subdir: Schema.optional(Schema.String),
-  description: Schema.optional(Schema.String),
-  tags: Schema.optional(Schema.Array(Schema.String)),
-  alias: Schema.optional(Schema.String),
-});
+function registryRecord(value: unknown): value is RegistryRecord {
+  return (
+    record(value) &&
+    typeof value.name === 'string' &&
+    optionalString(value.url) &&
+    optionalString(value.method) &&
+    optionalString(value.subdir) &&
+    optionalString(value.description) &&
+    optionalString(value.alias) &&
+    (value.tags === undefined ||
+      (denseArray(value.tags) && value.tags.every((tag) => typeof tag === 'string')))
+  );
+}
 
 export async function registry(signal: AbortSignal) {
   const response = await get(`${raw}/nim-lang/packages/master/packages.json`, signal);
-  const items = Schema.decodeUnknownSync(Schema.Array(Schema.Unknown))(await response.json());
-  return registryIndex(items.filter(Schema.is(record)));
+  const items: unknown = await response.json();
+  if (!Array.isArray(items)) throw Error('Invalid package registry.');
+  return registryIndex(items.filter(registryRecord));
 }
 
-const readTree = Schema.decodeUnknownSync(
-  Schema.Struct({
-    sha: Schema.String,
-    truncated: Schema.optional(Schema.Boolean),
-    tree: Schema.Array(
-      Schema.Struct({
-        path: Schema.String,
-        type: Schema.String,
-        mode: Schema.optional(Schema.String),
-        size: Schema.optional(Schema.Number),
-      }),
-    ),
-  }),
-);
-const readListing = Schema.decodeUnknownSync(
-  Schema.Struct({
-    type: Schema.optional(Schema.String),
-    name: Schema.optional(Schema.String),
-    version: Schema.optional(Schema.String),
-    files: Schema.Array(
-      Schema.Struct({ name: Schema.String, size: Schema.optional(Schema.Number), hash: Schema.String }),
-    ),
-  }),
-);
+function readTree(value: unknown) {
+  if (
+    !record(value) ||
+    typeof value.sha !== 'string' ||
+    !optionalBoolean(value.truncated) ||
+    !denseArray(value.tree)
+  )
+    throw Error('Invalid Git tree.');
+  const entries: Metadata[] = [];
+  for (const file of value.tree) {
+    if (
+      !record(file) ||
+      typeof file.path !== 'string' ||
+      typeof file.type !== 'string' ||
+      !optionalString(file.mode) ||
+      (file.size !== undefined && typeof file.size !== 'number')
+    )
+      throw Error('Invalid Git tree entry.');
+    if (file.type === 'blob' && file.mode !== '120000') entries.push({ path: file.path, size: file.size });
+  }
+  return { sha: value.sha, truncated: value.truncated, entries };
+}
+
+function readListing(value: unknown) {
+  if (
+    !record(value) ||
+    !optionalString(value.type) ||
+    !optionalString(value.name) ||
+    !optionalString(value.version) ||
+    !denseArray(value.files)
+  )
+    throw Error('Invalid jsDelivr listing.');
+  const entries: Metadata[] = [];
+  for (const file of value.files) {
+    if (
+      !record(file) ||
+      typeof file.name !== 'string' ||
+      typeof file.hash !== 'string' ||
+      (file.size !== undefined && typeof file.size !== 'number')
+    )
+      throw Error('Invalid jsDelivr file.');
+    if (file.name.startsWith('/'))
+      entries.push({ path: file.name.slice(1), size: file.size, hash: file.hash });
+  }
+  return { type: value.type, name: value.name, version: value.version, entries };
+}
 
 interface Listing {
   base: string;
@@ -104,7 +137,7 @@ async function cdnFiles(repo: string, signal: AbortSignal, ref?: string): Promis
   if (!('subtle' in crypto)) throw Error('jsDelivr verification requires HTTPS or localhost.');
   const target = `${repo}@${ref || 'HEAD'}`;
   const response = await get(`https://data.jsdelivr.com/v1/packages/gh/${target}?structure=flat`, signal);
-  const { type, name, version, files } = readListing(await response.json());
+  const { type, name, version, entries } = readListing(await response.json());
   // Never substitute HEAD or a semver range for a requested Git ref. For
   // tags and commits also read the bytes from the exact ref on GitHub.
   if (
@@ -121,9 +154,7 @@ async function cdnFiles(repo: string, signal: AbortSignal, ref?: string): Promis
     sha,
     cdn: true,
     tag: sha ? undefined : ref,
-    entries: files
-      .filter((f) => f.name.startsWith('/'))
-      .map((f) => ({ path: f.name.slice(1), size: f.size, hash: f.hash })),
+    entries,
   };
 }
 
@@ -186,7 +217,7 @@ async function repositoryFiles(repo: string, signal: AbortSignal, revision?: str
       throw error;
     return fallback(error.message);
   }
-  const { tree, sha, truncated } = readTree(await response.json());
+  const { entries, sha, truncated } = readTree(await response.json());
   if (truncated || !commit.test(sha)) throw Error('Incomplete Git tree.');
   if (revision && sha !== revision) {
     // A CDN commit pin may outlive its direct selection. Verify that exact commit.
@@ -194,14 +225,7 @@ async function repositoryFiles(repo: string, signal: AbortSignal, revision?: str
     if (immutable && (!ref || revision === ref)) return fallback(reason);
     throw Error(reason);
   }
-  const result = {
-    base: `${raw}/${repo}/${sha}`,
-    sha,
-    entries: tree
-      .filter((f) => f.type === 'blob' && f.mode !== '120000')
-      .map(({ path, size }) => ({ path, size })),
-  };
-  return remember(repo, result);
+  return remember(repo, { base: `${raw}/${repo}/${sha}`, sha, entries });
 }
 
 async function listingPin(paths: Metadata[], tag?: string) {

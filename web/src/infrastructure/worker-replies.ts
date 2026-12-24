@@ -1,80 +1,151 @@
-import * as Schema from 'effect/Schema';
 import { protocol, stages } from '../workers/protocol.ts';
+import { denseArray, record, integer, optionalBoolean, optionalString } from '../workers/requests.ts';
 
-const version = Schema.Literal(protocol);
-const diagnostic = Schema.Struct({
-  file: Schema.String,
-  line: Schema.Int,
-  column: Schema.Int,
-  level: Schema.String,
-  message: Schema.String,
-});
-const frame = Schema.Struct({
-  width: Schema.Literal(800),
-  height: Schema.Literal(450),
-  data: Schema.Union(Schema.instanceOf(Uint8Array), Schema.instanceOf(Uint8ClampedArray)),
-}).pipe(Schema.filter((f) => f.data.byteLength === 4 * f.width * f.height));
-const pcm = Schema.Struct({
-  frames: Schema.Int,
-  data: Schema.instanceOf(Uint8Array),
-  format: Schema.Struct({ rate: Schema.Int, channels: Schema.Int, frameBytes: Schema.Int }),
-}).pipe(
-  Schema.filter(
-    (p) =>
-      p.frames >= 0 &&
-      p.format.channels > 0 &&
-      [p.format.channels, 2 * p.format.channels].includes(p.format.frameBytes) &&
-      p.frames * p.format.frameBytes === p.data.byteLength,
-  ),
-);
-const result = Schema.Struct({
-  version,
-  type: Schema.Literal('result'),
-  format: Schema.String,
-  code: Schema.Int,
-  output: Schema.String,
-  stderr: Schema.String,
-  diagnostics: Schema.Array(diagnostic),
-  compiled: Schema.optional(Schema.Boolean),
-  truncated: Schema.optional(Schema.Boolean),
-  escaped: Schema.optional(Schema.Boolean),
-  trap: Schema.optional(Schema.String),
-  linux: Schema.optional(Schema.Boolean),
-  bridgeWarning: Schema.optional(Schema.String),
-  inputIgnored: Schema.optional(Schema.Boolean),
-  compileMs: Schema.optional(Schema.Number),
-  runMs: Schema.optional(Schema.Number),
-  wasm: Schema.optional(Schema.instanceOf(Blob)),
-  nif: Schema.optional(Schema.instanceOf(Blob)),
-  imports: Schema.optional(
-    Schema.Array(Schema.Struct({ module: Schema.String, name: Schema.String, kind: Schema.String })),
-  ),
-  exports: Schema.optional(Schema.Array(Schema.Struct({ name: Schema.String, kind: Schema.String }))),
-  cases: Schema.optional(
-    Schema.Array(
-      Schema.Struct({
-        input: Schema.String,
-        expected: Schema.String,
-        actual: Schema.String,
-        code: Schema.Int,
-        trap: Schema.optional(Schema.String),
-        escaped: Schema.optional(Schema.Boolean),
-      }),
-    ),
-  ),
-});
+export interface Frame {
+  readonly width: 800;
+  readonly height: 450;
+  readonly data: Uint8Array | Uint8ClampedArray;
+}
 
-const reply = Schema.Union(
-  Schema.Struct({ version, type: Schema.Literal('stage'), stage: Schema.Literal(...stages) }),
-  Schema.Struct({ version, type: Schema.Literal('frame'), frame }),
-  Schema.Struct({ version, type: Schema.Literal('pcm'), pcm }),
-  Schema.Struct({ version, type: Schema.Literal('formatted'), output: Schema.String }),
-  Schema.Struct({ version, type: Schema.Literal('error'), error: Schema.String }),
-  result,
-);
+export interface Pcm {
+  readonly frames: number;
+  readonly format: { rate: number; channels: number; frameBytes: number };
+  readonly data: Uint8Array;
+}
 
-export const isReply = Schema.is(reply);
-export type WorkerReply = typeof reply.Type;
-export type WorkerResult = typeof result.Type;
-export type Frame = typeof frame.Type;
-export type Pcm = typeof pcm.Type;
+type SymbolInfo = { name: string; kind: string };
+export type WorkerResult = Readonly<{
+  version: typeof protocol;
+  type: 'result';
+  format: string;
+  code: number;
+  output: string;
+  stderr: string;
+  diagnostics: readonly { file: string; line: number; column: number; level: string; message: string }[];
+  compiled?: boolean | undefined;
+  truncated?: boolean | undefined;
+  escaped?: boolean | undefined;
+  trap?: string | undefined;
+  linux?: boolean | undefined;
+  bridgeWarning?: string | undefined;
+  inputIgnored?: boolean | undefined;
+  compileMs?: number | undefined;
+  runMs?: number | undefined;
+  wasm?: Blob | undefined;
+  nif?: Blob | undefined;
+  imports?: readonly (SymbolInfo & { module: string })[] | undefined;
+  exports?: readonly SymbolInfo[] | undefined;
+  cases?:
+    | readonly {
+        input: string;
+        expected: string;
+        actual: string;
+        code: number;
+        trap?: string | undefined;
+        escaped?: boolean | undefined;
+      }[]
+    | undefined;
+}>;
+
+export type WorkerReply =
+  | WorkerResult
+  | ({ readonly version: typeof protocol } & (
+      | { type: 'stage'; stage: (typeof stages)[number] }
+      | { type: 'frame'; frame: Frame }
+      | { type: 'pcm'; pcm: Pcm }
+      | { type: 'formatted'; output: string }
+      | { type: 'error'; error: string }
+    ));
+
+function validPcm(pcm: unknown) {
+  if (!record(pcm) || !record(pcm.format) || !(pcm.data instanceof Uint8Array)) return false;
+  const { rate, channels, frameBytes } = pcm.format;
+  return (
+    integer(rate) &&
+    integer(pcm.frames) &&
+    pcm.frames >= 0 &&
+    integer(channels) &&
+    channels > 0 &&
+    integer(frameBytes) &&
+    (frameBytes === channels || frameBytes === 2 * channels) &&
+    pcm.frames * frameBytes === pcm.data.byteLength
+  );
+}
+
+function symbol(value: unknown) {
+  return record(value) && typeof value.name === 'string' && typeof value.kind === 'string';
+}
+
+function result(value: Record<string, unknown>) {
+  return (
+    typeof value.format === 'string' &&
+    integer(value.code) &&
+    typeof value.output === 'string' &&
+    typeof value.stderr === 'string' &&
+    denseArray(value.diagnostics) &&
+    value.diagnostics.every(
+      (d) =>
+        record(d) &&
+        typeof d.file === 'string' &&
+        integer(d.line) &&
+        integer(d.column) &&
+        typeof d.level === 'string' &&
+        typeof d.message === 'string',
+    ) &&
+    optionalBoolean(value.compiled) &&
+    optionalBoolean(value.truncated) &&
+    optionalBoolean(value.escaped) &&
+    optionalString(value.trap) &&
+    optionalBoolean(value.linux) &&
+    optionalString(value.bridgeWarning) &&
+    optionalBoolean(value.inputIgnored) &&
+    (value.compileMs === undefined || typeof value.compileMs === 'number') &&
+    (value.runMs === undefined || typeof value.runMs === 'number') &&
+    (value.wasm === undefined || value.wasm instanceof Blob) &&
+    (value.nif === undefined || value.nif instanceof Blob) &&
+    (value.imports === undefined ||
+      (denseArray(value.imports) &&
+        value.imports.every((item) => record(item) && typeof item.module === 'string' && symbol(item)))) &&
+    (value.exports === undefined || (denseArray(value.exports) && value.exports.every(symbol))) &&
+    (value.cases === undefined ||
+      (denseArray(value.cases) &&
+        value.cases.every(
+          (item) =>
+            record(item) &&
+            typeof item.input === 'string' &&
+            typeof item.expected === 'string' &&
+            typeof item.actual === 'string' &&
+            integer(item.code) &&
+            optionalString(item.trap) &&
+            optionalBoolean(item.escaped),
+        )))
+  );
+}
+
+export function isReply(value: unknown): value is WorkerReply {
+  if (!record(value) || value.version !== protocol) return false;
+  switch (value.type) {
+    case 'stage':
+      return stages.some((stage) => stage === value.stage);
+    case 'frame': {
+      const { frame } = value;
+      return (
+        record(frame) &&
+        frame.width === 800 &&
+        frame.height === 450 &&
+        (frame.data instanceof Uint8Array || frame.data instanceof Uint8ClampedArray) &&
+        frame.data.byteLength === 4 * frame.width * frame.height
+      );
+    }
+    case 'pcm':
+      return validPcm(value.pcm);
+    case 'formatted':
+      return typeof value.output === 'string';
+    case 'error':
+      return typeof value.error === 'string';
+    case 'result':
+      return result(value);
+    default:
+      return false;
+  }
+}

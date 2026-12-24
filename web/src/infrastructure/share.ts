@@ -1,42 +1,66 @@
-import * as Schema from 'effect/Schema';
-import { record } from '../workers/requests.ts';
-import { readProject, validateInputs, type ProjectState } from '../domain/project.ts';
+import { denseArray, linuxMode, optionalBoolean, optionalString, record } from '../workers/requests.ts';
+import { readProject, validateInputs, type ProjectState, type Pane } from '../domain/project.ts';
 import { normalizeFlags } from '../domain/flags.ts';
 import { validateLocks, packageLimit, packageNamePattern, packageRef } from '../domain/selection.ts';
 
-const Pane = Schema.Struct({
-  id: Schema.String.pipe(Schema.pattern(/^[\w.-]{1,128}$/)),
-  format: Schema.optional(Schema.String.pipe(Schema.pattern(/^[a-z]{1,20}$/))),
-  flags: Schema.optional(Schema.String),
-  inherit: Schema.optional(Schema.Boolean),
-  target: Schema.optional(Schema.String.pipe(Schema.maxLength(128))),
-  revision: Schema.optional(Schema.String.pipe(Schema.pattern(/^[a-f0-9]{40}$/))),
-  linux: Schema.optional(
-    Schema.Struct({
-      mode: Schema.Literal('single', 'threads', 'smp'),
-      display: Schema.Boolean,
-      audio: Schema.Boolean,
-    }),
-  ),
-});
+function readLinux(value: unknown): Pane['linux'] {
+  if (value === undefined) return;
+  if (
+    !record(value) ||
+    !linuxMode(value.mode) ||
+    typeof value.display !== 'boolean' ||
+    typeof value.audio !== 'boolean'
+  )
+    throw Error('Invalid Linux options.');
+  return { mode: value.mode, display: value.display, audio: value.audio };
+}
 
-const Settings = Schema.Struct({
-  packages: Schema.Array(Schema.String).pipe(Schema.maxItems(packageLimit)),
-  selected: Schema.Array(Pane).pipe(Schema.maxItems(6)),
-  flags: Schema.String,
-  locks: Schema.optional(Schema.Unknown),
-  inputs: Schema.optional(Schema.Unknown),
-});
-export const readSettings = Schema.decodeUnknownSync(Settings);
-const decodeProject = Schema.decodeUnknownSync(
-  Schema.Struct({
-    ...Settings.fields,
-    source: Schema.String,
-    modules: Schema.Array(Schema.Tuple(Schema.String, Schema.String)),
-  }),
-);
+function readPane(value: unknown) {
+  if (!record(value)) throw Error('Invalid pane options.');
+  const { id, format, flags, inherit, target, revision } = value;
+  if (
+    typeof id !== 'string' ||
+    !/^[\w.-]{1,128}$/.test(id) ||
+    (format !== undefined && (typeof format !== 'string' || !/^[a-z]{1,20}$/.test(format))) ||
+    !optionalString(flags) ||
+    !optionalBoolean(inherit) ||
+    (target !== undefined && (typeof target !== 'string' || target.length > 128)) ||
+    (revision !== undefined && (typeof revision !== 'string' || !/^[a-f0-9]{40}$/.test(revision)))
+  )
+    throw Error('Invalid pane options.');
+  return {
+    id,
+    ...('format' in value && { format }),
+    ...('flags' in value && { flags }),
+    ...('inherit' in value && { inherit }),
+    ...('target' in value && { target }),
+    ...('revision' in value && { revision }),
+    ...('linux' in value && { linux: readLinux(value.linux) }),
+  };
+}
+
+export function readSettings(value: unknown) {
+  if (!record(value)) throw Error('Invalid project settings.');
+  const { packages, selected, flags } = value;
+  if (
+    !denseArray(packages) ||
+    packages.length > packageLimit ||
+    !packages.every((name) => typeof name === 'string') ||
+    !denseArray(selected) ||
+    selected.length > 6 ||
+    typeof flags !== 'string'
+  )
+    throw Error('Invalid project settings.');
+  return {
+    packages,
+    selected: selected.map(readPane),
+    flags,
+    ...('locks' in value && { locks: value.locks }),
+    ...('inputs' in value && { inputs: value.inputs }),
+  };
+}
+
 const linkLimit = 1900000;
-const readHash = Schema.decodeUnknownSync(Schema.String.pipe(Schema.maxLength(linkLimit)));
 const payloadLimit = 8 * 1024 * 1024;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const encoder = new TextEncoder();
@@ -59,16 +83,9 @@ const decodeJSON = (value: string | null, fallback: unknown = []): unknown =>
 // Directory imports, saved projects and share links must pass the same checks
 // before any open document, compiler selection or dependency is replaced.
 export function validateState(value: unknown) {
-  const {
-    source,
-    modules,
-    selected,
-    flags: global,
-    packages,
-    locks: pins = {},
-    inputs,
-  } = decodeProject(value);
-  const files = readProject(source, modules);
+  if (!record(value)) throw Error('Invalid project.');
+  const { selected, flags: global, packages, locks: pins = {}, inputs } = readSettings(value);
+  const files = readProject(value.source, value.modules);
   const locks = validateLocks(pins);
   const refs = new Map<string, string | undefined>();
   for (const spec of packages) {
@@ -115,7 +132,8 @@ async function unpack(value: string): Promise<unknown> {
 }
 
 export async function readLink(hash: string, fallback: string) {
-  const params = new URLSearchParams(readHash(hash).slice(1));
+  if (typeof hash !== 'string' || hash.length > linkLimit) throw Error('Invalid share link.');
+  const params = new URLSearchParams(hash.slice(1));
   for (const key of ['b', 'z', 'files', 'i', 'v', 'f', 'o', 'flags', 'p', 'r']) {
     if (params.getAll(key).length > 1) throw Error('Conflicting project data.');
   }

@@ -1,4 +1,11 @@
-import * as Schema from 'effect/Schema';
+import {
+  denseArray,
+  record,
+  integer,
+  optionalBoolean,
+  optionalString,
+  packageFile,
+} from '../workers/requests.ts';
 import {
   compatiblePackages,
   PackageFailure,
@@ -18,21 +25,7 @@ export interface PackageStorage {
 }
 
 // Older registries allowed names longer than the current project and pin format.
-const packageName = Schema.String.pipe(Schema.pattern(/^\w[\w.-]*$/));
-const entry = Schema.is(
-  Schema.Struct({
-    name: packageName,
-    files: Schema.Array(Schema.Struct({ path: Schema.String, data: Schema.instanceOf(Blob) })),
-    size: Schema.Number.pipe(Schema.int(), Schema.nonNegative()),
-    dependencies: Schema.Array(packageName),
-    repo: Schema.optional(Schema.String),
-    ref: Schema.optional(Schema.String),
-    sha: Schema.optional(Schema.String),
-    direct: Schema.optional(Schema.Boolean),
-    external: Schema.optional(Schema.Boolean),
-    skipped: Schema.optional(Schema.Array(Schema.String)),
-  }),
-);
+const packageName = (name: unknown) => typeof name === 'string' && /^\w[\w.-]*$/.test(name);
 
 const invalidCache =
   'Invalid or incomplete package cache. Changes are blocked. Restore the cache and reload.';
@@ -40,10 +33,22 @@ const invalidCache =
 // Check metadata and Blob handles, never copy or decode file bodies.
 function validEntry(value: unknown): value is PackageNode {
   return (
-    entry(value) &&
-    value.files.every((file) => resourcePath(file.path)) &&
+    record(value) &&
+    packageName(value.name) &&
+    denseArray(value.files) &&
+    value.files.every((file) => packageFile(file) && resourcePath(file.path)) &&
+    integer(value.size) &&
+    value.size >= 0 &&
+    denseArray(value.dependencies) &&
+    value.dependencies.every(packageName) &&
+    optionalString(value.repo) &&
+    optionalBoolean(value.direct) &&
+    optionalBoolean(value.external) &&
+    (value.skipped === undefined ||
+      (denseArray(value.skipped) && value.skipped.every((item) => typeof item === 'string'))) &&
     (value.sha === undefined || !!validPin(value.sha)) &&
-    (value.ref === undefined || (value.ref.length <= 128 && packageRef.test(value.ref)))
+    (value.ref === undefined ||
+      (typeof value.ref === 'string' && value.ref.length <= 128 && packageRef.test(value.ref)))
   );
 }
 
