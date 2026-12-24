@@ -218,6 +218,16 @@ void test('resolve all manifests first and keep a complete in-memory graph when 
   assert.equal(completed.right.locks.get('common'), newSha);
 });
 
+void test('a concurrent installation cannot replace the planned root or dependency pins', async () => {
+  const { result } = fixture(() => Promise.resolve(new Blob(['a'])), cached());
+  const completed = await Effect.runPromise(result);
+  assert.equal(completed._tag, 'Right');
+  for (const name of ['kit', 'common']) {
+    assert.equal(completed.right.stored.get(name)?.sha, oldSha);
+    assert.equal(completed.right.locks.get(name), newSha);
+  }
+});
+
 void test('an oversized concurrent cache is rejected at commit without memory fallback', async () => {
   const latest: InstalledGraph = new Map([
     ['other', { name: 'other', dependencies: [], files: [], size: 64 * 1024 * 1024 }],

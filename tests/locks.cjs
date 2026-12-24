@@ -21,6 +21,17 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
       };
     });
 
+  async function sharedPins(page) {
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async (url) => {
+        window.shared = url;
+      };
+    });
+    await page.click('#share');
+    const link = new URL(await (await page.waitForFunction(() => window.shared)).jsonValue());
+    return JSON.parse(Buffer.from(new URLSearchParams(link.hash.slice(1)).get('r'), 'base64url'));
+  }
+
   async function repositories(page) {
     const requests = [];
     const repos = { ...pins, extra: previous };
@@ -96,17 +107,7 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
       const expected = { locks, names: ['greeting', 'extra'], mounted: ['greeting', 'extra'] };
       assert.deepEqual(await state(page), expected);
       await page.click('#close-packages');
-      await page.evaluate(() => {
-        navigator.clipboard.writeText = async (url) => {
-          window.shared = url;
-        };
-      });
-      await page.click('#share');
-      const link = new URL(await (await page.waitForFunction(() => window.shared)).jsonValue());
-      assert.deepEqual(
-        JSON.parse(Buffer.from(new URLSearchParams(link.hash.slice(1)).get('r'), 'base64url')),
-        locks,
-      );
+      assert.deepEqual(await sharedPins(page), locks);
       await page.reload();
       await page.waitForSelector('#run:enabled');
       assert.deepEqual(await state(page), expected);
@@ -119,6 +120,60 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
       assert.deepEqual((await state(page)).locks, { extra: previous });
     });
   }
+
+  for (const conflict of [false, true]) {
+    test(`Locks: a ${conflict ? 'failed' : 'successful'} commit pins newly mounted roots from another tab`, async (t) => {
+      const page = await open(t, '#b=&p=common' + (conflict ? ',extra@v2' : ''));
+      await repositories(page);
+      const other = await page.context().newPage();
+      await repositories(other);
+      const base = page.url().split('#')[0];
+      await other.goto(base + '#b=');
+      await other.click('#packages');
+      for (const name of conflict ? ['common', 'extra'] : ['common']) {
+        await row(other, name).getByText('Download').click();
+        await row(other, name).getByText('Remove').waitFor();
+      }
+
+      await page.click('#packages');
+      const extra = row(page, conflict ? 'extra@v2' : 'extra');
+      await extra.getByText('Download').click();
+      await extra.getByText(conflict ? 'Replace' : 'Remove').waitFor();
+      const locks = conflict ? { common: previous } : { common: previous, extra: previous };
+      assert.deepEqual((await state(page)).locks, locks);
+      await page.click('#close-packages');
+      assert.deepEqual(await sharedPins(page), locks);
+      await page.waitForFunction(() => localStorage.getItem(history.state.nimplayDraft));
+      await other.goto(base + '#b=&p=common@v2');
+      await other.click('#packages');
+      await row(other, 'common@v2').getByText('Replace').click();
+      await row(other, 'common@v2').getByText('Remove').waitFor();
+      await page.reload();
+      await page.waitForSelector('#run:enabled');
+      assert.deepEqual((await state(page)).locks, locks);
+      assert.deepEqual((await state(page)).mounted, conflict ? [] : ['extra']);
+    });
+  }
+
+  test('Locks: removing a package releases blobs loaded at startup', async (t) => {
+    const page = await open(t, '#b=&p=common');
+    await repositories(page);
+    await page.click('#packages');
+    const common = row(page, 'common');
+    await common.getByText('Download').click();
+    await common.getByText('Remove').waitFor();
+    await page.reload();
+    await page.waitForSelector('#run:enabled');
+    await page.evaluate(async () => {
+      const { packageSnapshot } = await import(window.workspace);
+      window.packageBlob = new WeakRef(packageSnapshot()[0].files[0].data);
+    });
+    await page.click('#packages');
+    await common.getByText('Remove').click();
+    await common.getByText('Download').waitFor();
+    await page.requestGC();
+    assert.ok(await page.evaluate(() => !window.packageBlob.deref()));
+  });
 
   test('Locks: Omit keeps a dependency pinned while another root still needs it', async (t) => {
     const page = await open(t);
@@ -167,6 +222,40 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     await row(page, 'greeting').getByText('Download').waitFor();
     assert.deepEqual(await state(page), { locks: {}, names: ['extra'], mounted: [] });
   });
+
+  for (const action of ['Download', 'Remove']) {
+    test(`Locks: changing projects cancels a pending ${action} transaction`, async (t) => {
+      const page = await open(t, '#b=&p=common');
+      await repositories(page);
+      await page.click('#packages');
+      const common = row(page, 'common');
+      if (action === 'Remove') {
+        await common.getByText('Download').click();
+        await common.getByText('Remove').waitFor();
+      }
+      await page.evaluate(async () => {
+        const { selectPackages } = await import(window.workspace);
+        const transaction = IDBDatabase.prototype.transaction;
+        IDBDatabase.prototype.transaction = function (...args) {
+          const tx = transaction.apply(this, args);
+          if (this.name === 'nimplay-packages' && tx.mode === 'readwrite') {
+            IDBDatabase.prototype.transaction = transaction;
+            window.committed = new Promise((resolve) => {
+              tx.addEventListener('complete', () => resolve(true));
+              tx.addEventListener('abort', () => resolve(false));
+            });
+            // Change the project while the initial IndexedDB read is still pending.
+            queueMicrotask(() => selectPackages(['extra']));
+          }
+          return tx;
+        };
+      });
+      await common.getByText(action).click();
+      await page.waitForSelector('#package-manager', { state: 'hidden' });
+      assert.equal(await page.evaluate(() => window.committed), false);
+      assert.deepEqual(await state(page), { locks: {}, names: ['extra'], mounted: [] });
+    });
+  }
 
   test('Locks: explicit registry lookup resolves aliases before downloading a dependency', async (t) => {
     const page = await open(t, '#b=&p=greeting,Old_Common@v2');
