@@ -37,7 +37,7 @@ Migrate one behavior at a time. Keep one implementation and one owner per state 
 
 ## Build and test
 
-Run from the repository root with Node 24.20+ and Python 3.10+. Use `npm ci` for a clean install. Install Chromium with `npx playwright install chromium` or set `CHROMIUM` to its executable.
+Run from the repository root with Node 24.20.0 with npm 11.19.0 and Python 3.10+. Run `node tools/npm-policy.mjs origin/master` against the PR base before `npm ci`. Verify with `npm audit signatures` and `npm audit --include=dev --audit-level=high`. Install Chromium with `node_modules/.bin/playwright install chromium` or set `CHROMIUM` to its executable.
 
 Browser tests require `public/compilers/index.json` and matching artifacts. Reuse compatible builds. Build missing or changed bridges with `python3 tools/build.py nim` or `python3 tools/build.py nimony`. Refresh the catalog with `python3 tools/build.py index` after changing compiler packages, SDK inputs or the display worker protocol. This does not rebuild compiler bridges.
 

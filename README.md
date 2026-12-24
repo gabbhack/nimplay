@@ -488,7 +488,7 @@ code such as Nim `static` blocks, but never runs the generated program.
 
 Use an official [Nim Linux x64 distribution](https://nim-lang.org/install_unix.html)
 with compiler sources, Python 3.10+, `curl` and [Emscripten 4.0.22](https://emscripten.org/docs/getting_started/downloads.html)
-(`emcc` on PATH). The catalog build uses Node 24.20+ and npm for the pinned
+(`emcc` on PATH). The catalog build uses Node 24.20.0 and npm 11.19.0 for the pinned
 Clang/LLD binaries, WASI shim, WABT, unkernel, wland and bundler. For the
 Linux SDK install GNU tar, `readelf`, `bsdtar` and native Clang/LLD (on Ubuntu:
 `sudo apt-get install binutils libarchive-tools clang lld`). The first build downloads the
@@ -501,7 +501,9 @@ enable package C compilation.
 Building Nimony also needs `tar`, a native C compiler and Nim 2.4.4.
 
 ```sh
-npm ci
+npm ci --include=dev --ignore-scripts --no-audit
+npm audit signatures
+npm audit --include=dev --audit-level=high
 python3 tools/build.py nim      # or: nimble wasm
 python3 tools/build.py nimony   # or: nimble nimony
 python3 tools/formatter.py      # full Nim 2.4.4 distribution
@@ -637,6 +639,30 @@ a build leaves the previous deployment in place.
   measured in UTF-8 bytes including newlines.
   A downloaded package is independent of a running instance.
 
+### npm updates
+
+Use exact direct versions. Before installing a proposed lock, run
+`node tools/npm-policy.mjs origin/master` with the actual base branch and
+`node --test tests/npm-policy.test.mjs`. CI checks the merge result using the
+base branch's policy and compares releases with the merge base. Review workflow
+and policy changes separately, including the first installation of the gate.
+Keep repository permissions read-only outside deployment.
+
+Dependabot checks weekly. Each new public release must be at least seven full
+days old, even when a frozen lock lets `npm ci` install it. When changing npm,
+recheck resolution with an old version, a one-day-old exact pin and a lock
+already containing that pin. Test a conflicting peer too. An urgent fix requires
+a separate maintainer-approved change to the trusted policy recording the
+advisory, exact package, version, integrity and expiry. Review source and
+regression results, then remove the exception. Never exempt a whole scope.
+
+CI checks advisories on PRs and daily. High and critical findings block
+deployment. Record a disposition for lower findings and retry inconclusive
+registry checks. Signature verification covers installed packages and verifies
+available attestations. Optional packages for other platforms may be absent.
+The CycloneDX artifact named for the build SHA inventories the lock outside
+the site. Compiler and SDK archives keep their independent checksum checks.
+
 ## Code quality
 
 Install the Node dependencies with `npm ci`. In a Python virtual environment,
@@ -663,14 +689,16 @@ to apply formatting. Generated files and vendored CodeMirror are excluded.
 ## Browser tests
 
 Build at least one package first. Build Nim and Nimony to include comparisons.
-Tests use Node 24.20+ and start their own loopback server.
+Tests use Node 24.20.0 with npm 11.19.0 and start their own loopback server.
 
 ```sh
-npm ci
+npm ci --include=dev --ignore-scripts --no-audit
+npm audit signatures
+npm audit --include=dev --audit-level=high
 npm run check
 npm run test:unit
 npm run build
-npx playwright install chromium  # or set CHROMIUM to a local Chromium executable
+node_modules/.bin/playwright install chromium  # or set CHROMIUM to a local Chromium executable
 npm test
 ```
 
