@@ -95,24 +95,28 @@ function emit(fs, path) {
 async function mountProject(fs, { modules = [], packages = [] }, linux) {
   const includes = new Map();
   function write(root, path, data) {
-    if (!/^\w[\w.+-]*(?:\/\w[\w.+-]*)*$/.test(path)) throw Error('Invalid package or module path.');
     const file = `${root}/${path}`;
     fs.mkdirTree(file.slice(0, file.lastIndexOf('/')));
     fs.writeFile(file, data);
   }
   for (const [path, text] of modules) {
-    if (!path.endsWith('.nim')) throw Error('Invalid Nim module path.');
+    if (!/^\w[\w.+-]*(?:\/\w[\w.+-]*)*\.nim$/.test(path)) throw Error('Invalid Nim module path.');
     if (path === 'main.nim') throw Error('Duplicate main.nim.');
     write('/tmp', path, text);
   }
+  if (!packages.length) return includes;
+  const { resourcePath, resourceKind } = await import('./package-resources.js');
   for (const { name, files } of packages) {
     if (!/^\w[\w.-]*$/.test(name)) throw Error('Invalid package name.');
     for (const { path, data } of files) {
+      if (!resourcePath(path)) throw Error('Invalid package path.');
+      const kind = resourceKind(path);
+      if (kind === 'unsupported') continue;
       const bytes = new Uint8Array(await data.arrayBuffer());
       write('/packages/' + name, path, bytes);
       // Pass only validated inputs to the C toolchain, never arbitrary
       // paths read back from Nim's compile-time filesystem.
-      if (/\.(?:h|inc)$/.test(path) || (linux && path.endsWith('.c'))) {
+      if (kind === 'header' || (linux && kind === 'unit')) {
         includes.set(`packages/${name}/${path}`, bytes);
       }
     }
@@ -188,7 +192,8 @@ async function compileNim(files, source, format, { defines, opt, checks, bounds 
     .map(name => fs.readFile('/out/' + name));
   if (!sources.length) throw Error('Compiler exited without generating a file.');
   if (linux && names.includes('package-c')) {
-    const units = fs.readFile('/out/package-c', { encoding: 'utf8' }).split('\n');
+    const list = fs.readFile('/out/package-c', { encoding: 'utf8' });
+    const units = list ? list.split('\n') : [];
     for (const path of new Set(units)) {
       if (!path.startsWith('/packages/') || !path.endsWith('.c') || !includes.has(path.slice(1))) {
         throw Error('Linux .compile requires a C source in an installed package.');

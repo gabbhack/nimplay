@@ -220,9 +220,13 @@ echo initBigInt(2).pow(100)
   selects extra extensions. Without it, NimPlay includes `.h`, `.inc`, `.c`,
   `.ttf`, `.otf`, `.z`, `.bin`, `.dat`, `.png`, `.jpg`, `.jpeg`, `.svg`,
   `.txt` and `.json`. These are **not** installed as runtime data files.
+  Resource paths preserve case and can include spaces and Unicode letters.
   Use a package-relative path (e.g. `currentSourcePath.parentDir / "lib.h"`)
-  for C headers. On Linux, only `.c` units selected by Nim's `{.compile.}`
-  are compiled; custom compiler options and linker directives aren't forwarded.
+  for C headers. Both targets accept `.h` and `.inc` in any case. Linux
+  compiles only lowercase `.c` units selected by Nim's `{.compile.}` and
+  preserves neighboring C files for textual includes. The package list
+  explains skipped paths and unsupported extensions such as `.C`. Custom
+  compiler options and linker directives aren't forwarded.
   Reinstall packages cached before resource support to fetch missing assets.
 - **Cancel** discards unfinished downloads. Complete installations are cached
   in IndexedDB if available, or kept in memory for this tab. **Remove** also
@@ -476,7 +480,9 @@ Linux SDK install GNU tar, `readelf`, `bsdtar` and native Clang/LLD (on Ubuntu:
 ARM64 packages in `tools/linux.sha256` and the upstream archives for license
 notices and corresponding source (~310 MiB, cached in `build/linux/sources`).
 These checksummed archives are build inputs, not browser runtime downloads.
-Rebuild old Nim frontend packages to enable Linux and package C compilation.
+The catalog warns about older Nim frontend builds missing the current
+`bridgeVersion` or `packageC` capability. Rebuild the listed compilers to
+enable package C compilation.
 Building Nimony also needs `tar`, a native C compiler and Nim 2.4.4.
 
 ```sh
@@ -551,8 +557,9 @@ a build leaves the previous deployment in place.
   ARM64 with ARC. The guest receives generated C, `nimbase.h` and installed
   package headers and C files. `src/linux.js` runs TinyCC and the resulting
   ELF in a fresh [unkernel](https://github.com/pithings/unkernel) guest in the
-  compiler worker. It uses 96 MiB, or 256 MiB for C inputs over 8 MiB. Test
-  cases share the compiled binary but not mutable guest state.
+  compiler worker. It uses 96 MiB, or 256 MiB for C inputs over 8 MiB.
+  Run deletes build inputs before starting the program. Each test case
+  starts in a fresh guest with only the linked program copied over (up to 16 MiB).
   `src/display.js` connects an optional [wland](https://github.com/pithings/wland)
   compositor. Old versions assume TinyCC implies x86; only the temporary
   Linux copy of the atomics library is adjusted, not the downloaded sources.
