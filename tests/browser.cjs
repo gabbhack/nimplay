@@ -3279,12 +3279,7 @@ test(
     const page = await open(t, '#v=' + nim.id);
     const index = '**/stdlib.json?*';
     await page.route(index, (route) => route.fulfill({ status: 503 }));
-    await page.click('#run');
-    await page
-      .locator('.state')
-      .filter({ hasText: /Failed|Exit/ })
-      .waitFor();
-    assert.equal(await page.textContent('.state'), 'Exit 0');
+    await run(page);
     await page.click('#manage');
     const row = page.locator('#inventory .entry').first();
     assert.match(await row.textContent(), /Library index missing/);
@@ -3297,9 +3292,12 @@ test(
     assert.deepEqual(requested, ['stdlib.json', 'stdlib.json']);
     await page.click('#dismiss');
     await corruptFile(page, 'stdlib.json');
-    await page.context().setOffline(true);
+    await page.route(index, (route) => route.fulfill({ body: Buffer.alloc(nim.files['stdlib.json'].size) }), {
+      times: 1,
+    });
+    await setSource(page, 'echo 42');
     await run(page);
-    await page.context().setOffline(false);
+    assert.equal(await page.textContent('.output'), '42\n');
     await page.click('#manage');
     requested.length = 0;
     await row.getByText('Verify', { exact: true }).click();
