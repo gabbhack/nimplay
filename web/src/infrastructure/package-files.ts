@@ -183,7 +183,11 @@ async function repositoryFiles(repo: string, signal: AbortSignal, revision?: str
   }
   const { tree, sha, truncated } = readTree(await response.json());
   if (truncated || !commit.test(sha)) throw Error('Incomplete Git tree.');
-  if (revision && sha !== revision) throw Error('GitHub returned a different revision.');
+  if (revision && sha !== revision) {
+    // A CDN commit pin identifies the commit itself, not the tree returned by GitHub.
+    if (revision === ref && commit.test(ref)) return remember(repo, await cdnFiles(repo, signal, ref));
+    throw Error('GitHub returned a different revision.');
+  }
   const result = {
     base: `${raw}/${repo}/${sha}`,
     sha,

@@ -32,7 +32,7 @@ class PackageSelection {
     this.conflict = '';
     if (this.index) {
       try {
-        Object.assign(this, canonicalSelection(this.index, this.roots, this.locks));
+        Object.assign(this, canonicalSelection(this.index, this.roots, this.locks, this.installed));
       } catch (e) {
         this.conflict = e instanceof Error ? e.message : String(e);
       }

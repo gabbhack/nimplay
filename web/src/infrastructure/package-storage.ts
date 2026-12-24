@@ -1,12 +1,13 @@
 import * as Schema from 'effect/Schema';
 import { PackageFailure, type InstalledGraph } from '../domain/packages.ts';
+import { packageNamePattern } from '../domain/selection.ts';
 
 export interface PackageStorage {
   initial: InstalledGraph;
   commit: (mutate: (graph: InstalledGraph) => InstalledGraph) => Promise<InstalledGraph | null>;
 }
 
-const packageName = Schema.String.pipe(Schema.pattern(/^\w[\w.-]{0,127}$/));
+const packageName = Schema.String.pipe(Schema.pattern(packageNamePattern));
 const entry = Schema.is(
   Schema.Struct({
     name: packageName,

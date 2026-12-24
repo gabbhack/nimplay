@@ -1,4 +1,4 @@
-import { packageLimit } from './selection.ts';
+import { packageLimit, packageNamePattern } from './selection.ts';
 
 export interface PackageEntry {
   name: string;
@@ -63,7 +63,7 @@ export function registryIndex(list: readonly RegistryRecord[]): Registry {
   const entries: Registry = new Map(),
     aliases = new Map<string, string[]>();
   for (const item of list) {
-    if (!/^\w[\w.-]*$/.test(item.name)) continue;
+    if (!packageNamePattern.test(item.name)) continue;
     if (typeof item.alias === 'string') {
       const key = packageKey(item.alias);
       const names = aliases.get(key) ?? [];
@@ -119,6 +119,14 @@ export function matchesRef(pkg: PackageNode<unknown> | undefined, ref: string | 
   return !ref || pkg?.ref === ref || pkg?.sha === ref || pkg?.sha?.startsWith(`tag-${ref}:`);
 }
 
+// Prefer the installed spelling, then a saved pin, even if a different parent installs first.
+export function externalIndex(installed: InstalledGraph, roots: Roots, locks: Pins) {
+  const entries: Registry = new Map();
+  for (const name of [...roots.keys(), ...locks.keys()]) entries.set(packageKey(name), { name });
+  for (const pkg of installed.values()) if (pkg.external) entries.set(packageKey(pkg.name), pkg);
+  return entries;
+}
+
 // Only bare, literal HTTPS GitHub repositories can supplement the registry.
 // A direct URL is never allowed to redirect a registered package name.
 export function dependency(index: Registry, request: string, external: Registry) {
@@ -132,7 +140,8 @@ export function dependency(index: Registry, request: string, external: Registry)
     if (!target) throw Error(`Dependency not found in nim-lang/packages: ${name}`);
     return target;
   }
-  if (!validPath(repo) || name.length > 128) throw Error(`Invalid GitHub dependency: ${request}`);
+  if (!validPath(repo) || !packageNamePattern.test(name))
+    throw Error(`Invalid GitHub dependency: ${request}`);
   if (target) {
     if (target.repo?.toLowerCase() !== repo.toLowerCase() || target.prefix) {
       throw Error(`GitHub dependency conflicts with registered package: ${name}`);
@@ -140,22 +149,31 @@ export function dependency(index: Registry, request: string, external: Registry)
     return target;
   }
   const previous = external.get(packageKey(name));
-  if (previous && previous.repo?.toLowerCase() !== repo.toLowerCase())
-    throw Error(`Conflicting GitHub dependencies: ${name}`);
-  if (previous) return previous;
-  const entry = { name, repo, external: true };
+  if (previous?.repo) {
+    if (previous.repo.toLowerCase() !== repo.toLowerCase())
+      throw Error(`Conflicting GitHub dependencies: ${name}`);
+    return previous;
+  }
+  const entry = { name: previous?.name ?? name, repo, external: true };
   external.set(packageKey(name), entry);
   return entry;
 }
 
 // Resolve aliases only after an explicit registry request. Persist the registry
 // spelling so an offline reload can find the cached graph without the index.
-export function canonicalSelection(index: Registry, roots: Roots, locks: Pins) {
+export function canonicalSelection(
+  index: Registry,
+  roots: Roots,
+  locks: Pins,
+  installed: InstalledGraph = new Map(),
+) {
   const labels = new Map<string, string>();
+  const external = externalIndex(installed, roots, locks);
   function normalize<T>(values: Map<string, T>, kind: string) {
     const result = new Map<string, T>();
     for (const [name, value] of values) {
-      const canonical = index.get(packageKey(name))?.name || name;
+      const key = packageKey(name);
+      const canonical = index.get(key)?.name ?? external.get(key)?.name ?? name;
       if (result.has(canonical) && result.get(canonical) !== value) {
         throw new PackageFailure(
           `Conflicting package ${kind} for ${canonical}. Omit a conflicting request.`,
@@ -238,6 +256,13 @@ export function install<F>(
     const pkg = replace && key === name ? additions.get(key) : existing || additions.get(key);
     if (!pkg) throw new PackageFailure(`${key} was removed in another tab. Retry the download.`, 'Retry');
     const requested = additions.get(key);
+    if (
+      !existing &&
+      pkg.external &&
+      [...installed.keys()].some((name) => packageKey(name) === packageKey(key))
+    ) {
+      throw new PackageFailure(`${key} was installed in another tab. Retry the download.`, 'Retry');
+    }
     if (
       requested &&
       (requested.external || pkg.external) &&
