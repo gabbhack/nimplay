@@ -208,7 +208,10 @@ export function start({
   function applyFlags(editing: PlaygroundPane | undefined, value: string, inherit: boolean) {
     const text = normalizeFlags(value);
     if (editing) normalizeFlags(effective({ flags: text, inherit }));
-    else for (const pane of savedLayout || panes) normalizeFlags(effective(pane, text));
+    else {
+      const configured = savedLayout ?? (panes.length ? panes : selected);
+      for (const pane of configured) normalizeFlags(effective(pane, text));
+    }
     if (editing) {
       if (editing.flags !== text || editing.inherit !== inherit) {
         paneEdits = true;
@@ -273,13 +276,14 @@ export function start({
 
   function nextCompiler() {
     const format = panes[0]?.format ?? 'run';
-    const unused = compilers.filter((c) => !panes.some((p) => p.compiler.installation === c));
+    const compatible = compilers.filter((c) => format === 'run' || c.formats.includes(format));
+    const available = compatible.filter((c) => !panes.some((p) => p.compiler.installation === c));
     if (panes[0]?.linux && format === 'run') {
       const threads = panes[0].linux.mode !== 'single';
-      return unused.find((c) => c.supportsLinux && (!threads || c.threads)) || panes[0].compiler.installation;
+      return (
+        available.find((c) => c.supportsLinux && (!threads || c.threads)) || panes[0].compiler.installation
+      );
     }
-    const matching = unused.filter((c) => c.formats.includes(format));
-    const available = matching.length ? matching : unused;
     const branch = (c: Pick<RunJob, 'id' | 'revision'>) =>
       c.revision ? c.id : c.id.slice(0, c.id.lastIndexOf('.'));
     return (
@@ -287,7 +291,7 @@ export function start({
       available.find((c) => c.complete) ||
       available.find((c) => panes.every((p) => branch(p.compiler) !== branch(c))) ||
       available[0] ||
-      compilers[0]
+      compatible[0]
     );
   }
 
@@ -673,7 +677,7 @@ export function start({
 
   let currentUrl: string | undefined,
     position = 0,
-    selected: Pane[] = [],
+    selected: Link['selected'] = [],
     savedLayout:
       (ReturnType<typeof layout>[number] & { engine: Installation['engine'] | undefined })[] | null = null;
   function loadPanes(layout: Pane[]) {
@@ -771,7 +775,10 @@ export function start({
     // A cancelled Back/Forward returns to the current entry.
     const destination = location.href;
     const entry = historyEntry().nimplayPosition;
-    if (destination === currentUrl && entry === position) return;
+    if (destination === currentUrl && entry === position) {
+      projects?.resumeAutosave();
+      return;
+    }
     const next = typeof entry === 'number' ? entry : currentUrl ? position + 1 : 0;
     let link;
     try {
