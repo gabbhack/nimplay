@@ -1497,7 +1497,7 @@ async function cachedFiles(page) {
 // with stale tab-local state, not just BroadcastChannel's fast path.
 async function ignoreCacheUpdates(...pages) {
   await Promise.all(pages.map(page => page.evaluate(async () => {
-    const { cacheChanges } = await import('./assets/compilers.js?v=11');
+    const { cacheChanges } = await import('./assets/compilers.js?v=12');
     if (cacheChanges) cacheChanges.onmessage = null;
   })));
 }
@@ -2004,6 +2004,8 @@ test('Packages: a mismatched cached dependency stays out of the project until ex
     const row = pkgRow(page, 'common@v1.2.3-rc.1');
     await page.route(treeURL('common', 'v1.2.3-rc.1'), route =>
       route.fulfill({ status: 403, headers: cors }), { times: 1 });
+    await page.route('https://data.jsdelivr.com/v1/packages/gh/example/common@v1.2.3-rc.1?structure=flat',
+      route => route.fulfill({ status: 404, headers: cors }));
     await row.getByText('Replace').click();
     await page.locator('#package-status.failed').filter({ hasText: 'HTTP 403' }).waitFor();
     assert.equal(await page.textContent('#packages span'), '1 missing');
@@ -2318,7 +2320,7 @@ test('Project: malformed links never replace a draft or trigger downloads', asyn
     assert.equal(await source(page), 'echo "draft"');
   }
   for (const p of ['https://example.com/unsafe', 'pkg@', 'pkg@HEAD', 'pkg@../1', 'pkg@1%2F2', 'pkg@1@2',
-    'pkg@1,pkg@2', 'pkg@1&p=pkg@2', 'pkg@1..2', 'pkg@' + '1'.repeat(129), Array(33).fill('pkg').join(',')]) {
+    'pkg@1,pkg@2', 'pkg@1&p=pkg@2', 'pkg@1..2', 'pkg@' + '1'.repeat(129), Array(129).fill('pkg').join(',')]) {
     await page.goto(url + '#b=&p=' + p);
     await page.waitForURL(url + '#b=');
     assert.equal(await source(page), 'echo "draft"');
@@ -2530,13 +2532,13 @@ test('Packages: recheck the combined storage limit before committing in a stale 
   await mockPackages(page);
   await page.click('#packages');
   const other = await packageTab(page);
-  // Fill the cache after both tabs opened without making 32 fixture downloads.
+  // Fill the cache after both tabs opened without making 128 fixture downloads.
   await other.evaluate(() => new Promise((resolve, reject) => {
     const req = indexedDB.open('nimplay-packages');
     req.onsuccess = () => {
       const tx = req.result.transaction('sources', 'readwrite');
       const graph = new Map();
-      for (let i = 0; i < 32; i++) {
+      for (let i = 0; i < 128; i++) {
         const name = 'installed' + i;
         graph.set(name, { name, direct: true, dependencies: [], files: [], size: 0 });
       }
@@ -2550,7 +2552,7 @@ test('Packages: recheck the combined storage limit before committing in a stale 
   await page.locator('#package-status.failed').filter({ hasText: 'Package limit' }).waitFor();
   assert.ok(await pkgRow(page, 'sample').getByText('Download').isVisible());
   const fresh = await packageTab(page);
-  assert.equal(await fresh.textContent('#packages span'), '32');
+  assert.equal(await fresh.textContent('#packages span'), '128');
   assert.ok(await pkgRow(fresh, 'sample').getByText('Download').isVisible());
 });
 
@@ -2742,3 +2744,5 @@ require('./commands.cjs')(helpers);
 require('./offline.cjs')(helpers);
 require('./development.cjs')(helpers);
 require('./linux.cjs')({ ...helpers, corruptFile, trackPackageDownloads, denyNextCompilerLock });
+require('./package-resources.cjs')(helpers);
+if (process.env.NIMPLAY_LIVE_PACKAGES === '1') require('./live-packages.cjs')(helpers);

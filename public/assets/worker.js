@@ -91,24 +91,33 @@ function emit(fs, path) {
 }
 
 // Never derive a tool argument or a path into the SDK from a shared file
-// name. Only Nim source files are mounted; /out belongs to the compiler.
-async function mountProject(fs, { modules = [], packages = [] }) {
+// name. Project files are Nim modules; package resources stay in /packages.
+async function mountProject(fs, { modules = [], packages = [] }, linux) {
+  const includes = new Map();
   function write(root, path, data) {
-    if (!/^(?:\w[\w.+-]*\/)*\w[\w.+-]*\.nim$/.test(path)) throw Error('Invalid Nim module path.');
+    if (!/^\w[\w.+-]*(?:\/\w[\w.+-]*)*$/.test(path)) throw Error('Invalid package or module path.');
     const file = `${root}/${path}`;
     fs.mkdirTree(file.slice(0, file.lastIndexOf('/')));
     fs.writeFile(file, data);
   }
   for (const [path, text] of modules) {
+    if (!path.endsWith('.nim')) throw Error('Invalid Nim module path.');
     if (path === 'main.nim') throw Error('Duplicate main.nim.');
     write('/tmp', path, text);
   }
   for (const { name, files } of packages) {
     if (!/^\w[\w.-]*$/.test(name)) throw Error('Invalid package name.');
     for (const { path, data } of files) {
-      write('/packages/' + name, path, new Uint8Array(await data.arrayBuffer()));
+      const bytes = new Uint8Array(await data.arrayBuffer());
+      write('/packages/' + name, path, bytes);
+      // Pass only validated inputs to the C toolchain, never arbitrary
+      // paths read back from Nim's compile-time filesystem.
+      if (/\.(?:h|inc)$/.test(path) || (linux && path.endsWith('.c'))) {
+        includes.set(`packages/${name}/${path}`, bytes);
+      }
     }
   }
+  return includes;
 }
 
 async function compileNim(files, source, format, { defines, opt, checks, bounds }, project) {
@@ -123,8 +132,8 @@ async function compileNim(files, source, format, { defines, opt, checks, bounds 
   fs.symlink('/nim/bin/nim', '/proc/self/exe');
   fs.mkdir('/out');
   fs.writeFile('/tmp/main.nim', source);
-  await mountProject(fs, project);
   const linux = format === 'run' && project.linux;
+  const includes = await mountProject(fs, project, linux);
   if (linux) {
     // Old releases assume TinyCC always means x86. Patch only the temporary
     // Linux copy, never the original package, WASI, or generated-code views.
@@ -178,7 +187,18 @@ async function compileNim(files, source, format, { defines, opt, checks, bounds 
   const sources = names.filter(name => name.endsWith('.c'))
     .map(name => fs.readFile('/out/' + name));
   if (!sources.length) throw Error('Compiler exited without generating a file.');
-  return { sources, header: fs.readFile('/nim/lib/nimbase.h') };
+  if (linux && names.includes('package-c')) {
+    const units = fs.readFile('/out/package-c', { encoding: 'utf8' }).split('\n');
+    for (const path of new Set(units)) {
+      if (!path.startsWith('/packages/') || !path.endsWith('.c') || !includes.has(path.slice(1))) {
+        throw Error('Linux .compile requires a C source in an installed package.');
+      }
+      // A numbered translation unit keeps tool arguments fixed while nested
+      // quoted includes resolve relative to the original C source.
+      sources.push(encoder.encode(`#include "${path}"\n`));
+    }
+  }
+  return { sources, includes, header: fs.readFile('/nim/lib/nimbase.h') };
 }
 
 // All three paths share linking and validation. Only Run starts the program.
@@ -284,7 +304,7 @@ async function runNim(files, source, format, options, project) {
   if (format === 'run' && project.linux) return runLinux(files, result, options, project);
   loadScript(files, 'wasi');
   const sysroot = library(new Uint8Array(await unpack(files['sysroot.gz'])));
-  sysroot.push(['nimbase.h', header]);
+  sysroot.push(['nimbase.h', header], ...result.includes);
   sources.push(new Uint8Array(files['wasi_main.c']));
   const clang = await WebAssembly.compile(await unpack(files['clang.wasm.gz']));
   const lld = await WebAssembly.compile(await unpack(files['lld.wasm.gz']));

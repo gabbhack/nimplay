@@ -200,20 +200,30 @@ echo initBigInt(2).pow(100)
   transitive dependencies. A saved tree takes precedence over a requested tag
   even if the tag moves. The ZIP includes these pins in `nimplay.json` and
   writes requested tags and commits as Nimble dependencies like `jsony#1.1.5`.
-- Install only packages you trust. The Git Trees API pins each download to
-  one tree of a registered GitHub repository. If GitHub rate-limits the API,
-  HTTPS and localhost can use jsDelivr for unversioned downloads, checking
-  files against SHA-256 in its listing. An unavailable version fails the download.
-  New CDN downloads pin the sorted source and manifest checksums. If that
-  listing changes, loading the pin stops. Reinstall older unpinned CDN copies
-  before sharing to record their checksums.
-- Literal top-level `srcDir` and `requires` declarations are read from the
-  `.nimble` file. Computed values in these declarations stop the download
-  rather than guessing a directory or a dependency name. Named dependencies
-  are fetched recursively; Nimble scripts, tasks and build hooks are **not**
-  run. This isn't a version solver: version constraints, conditional requirements,
-  non-GitHub hosts, direct URL dependencies, external assets and native build
-  steps aren't supported.
+- Install only packages you trust. NimPlay caches immutable GitHub tree listings.
+  If GitHub rate-limits its API, HTTPS and localhost can use jsDelivr's file
+  listing, including for a specific commit or tag. Files for an explicit ref
+  still come from that exact GitHub ref, **never** the default branch. Each
+  file must match the listing's SHA-256. If no exact listing is available,
+  check the quota and retry time in **Packages**. jsDelivr has a separate
+  repository size limit, so some packages still need GitHub. CDN pins for the default
+  branch and tags detect changes to the listing. Old source-only CDN pins
+  cannot silently acquire new resources.
+- NimPlay reads literal top-level `srcDir`, `requires` and `installExt`
+  declarations in `.nimble` files. It does not execute Nimble, tasks or build
+  hooks. Dependencies can be registry names or `https://github.com/owner/repo`
+  URLs. A repository outside the registry needs confirmation and cannot
+  replace a registered name. Conditional dependencies, version solving and
+  non-GitHub hosts are not supported.
+- `.nim` modules and resources under the source directory are available to
+  the compiler, including binary files for `staticRead`. A literal `installExt`
+  selects extra extensions. Without it, NimPlay includes `.h`, `.inc`, `.c`,
+  `.ttf`, `.otf`, `.z`, `.bin`, `.dat`, `.png`, `.jpg`, `.jpeg`, `.svg`,
+  `.txt` and `.json`. These are **not** installed as runtime data files.
+  Use a package-relative path (e.g. `currentSourcePath.parentDir / "lib.h"`)
+  for C headers. On Linux, only `.c` units selected by Nim's `{.compile.}`
+  are compiled; custom compiler options and linker directives aren't forwarded.
+  Reinstall packages cached before resource support to fetch missing assets.
 - **Cancel** discards unfinished downloads. Complete installations are cached
   in IndexedDB if available, or kept in memory for this tab. **Remove** also
   removes dependencies unless the project explicitly selects them or another
@@ -221,11 +231,10 @@ echo initBigInt(2).pow(100)
   same tab. Each write uses the latest cache shared across tabs. If removal
   fails, use **Retry removal**; the package stays installed until the change is
   saved. To update a package, remove and download it again. The combined limit
-  is 32 packages, 512 source files and 8 MiB. If a recipient's cached
+  is 128 packages, 4,096 files and 64 MiB total. If a recipient's cached
   dependencies and unresolved pins exceed the package limit, the project
   keeps its original pins and pauses package use. Choose **Omit** to narrow
-  the selection without uninstalling anything. Compilation uses the same
-  WASI restrictions as other Nim code.
+  the selection without uninstalling anything.
 
 ## Examples and compiler flags
 
@@ -334,7 +343,7 @@ with the Share link.
 In a Nim **Run** pane, change **WASI** to **Linux ARM64**. Try **Examples →
 WASI vs Linux · Native integers** to run the same source with both targets,
 or **Linux · SDL2 window** to interact with a software-rendered window.
-With **SDL2 / X11** enabled, interactive programs have no execution time limit.
+With **SDL2 / SDL3 / X11** enabled, interactive programs have no execution time limit.
 Click the canvas for keyboard and pointer input; Tab leaves it. Use **Stop**
 to terminate the worker and release its run slot, even if the program stops
 responding. Opening a link does not execute the program or install the guest.
@@ -358,7 +367,7 @@ interrupts the program and clears the display. Run again to start over.
 | 1 CPU (default) | ~5.1 MB | Linux, BusyBox, musl, TinyCC, temporary files, processes and loopback sockets |
 | 1 CPU · Threads | none | Nim threads with emulated TLS, time-sliced on one CPU |
 | 2 CPUs · Threads | ~1.0 MB | Two virtual CPUs; occupies the whole tab's run queue |
-| SDL2 / X11 | ~5.3 MB | 800×450 software display, SDL2, Xwayland and wland |
+| SDL2 / SDL3 / X11 | ~6.4 MB | 800×450 software display, SDL2, SDL3, SDL3_ttf, SDL3_image, Xwayland and wland |
 | ALSA audio | ~0.4 MB | Guest playback through Web Audio, no microphone |
 
 - Linux requires WebAssembly JSPI (`Suspending` and `promising`). An unsupported
@@ -376,9 +385,42 @@ interrupts the program and clears the display. Run again to start over.
   Neither the browser's network nor the host filesystem is attached to the
   guest. `127.0.0.1` refers to this run, not the user's computer or another pane.
 - Extra packages are runtime libraries, not arbitrary desktop development kits.
-  Use `dynlib` with installed sonames such as `libSDL2-2.0.so.0` and
-  `libasound.so.2`. There is no package manager, external TCP relay, GPU
-  acceleration, C++ linking or support for arbitrary C files and linker flags.
+  Use `dynlib` with installed sonames such as `libSDL2-2.0.so.0`, `libSDL3.so.0`,
+  `libSDL3_ttf.so.0`, `libSDL3_image.so.0` and `libasound.so.2`. SDL3_ttf uses
+  FreeType without HarfBuzz; SDL3_image supports loading PNG, JPEG and BMP.
+  There is no guest package manager, external TCP relay, GPU acceleration,
+  C++ linking or support for arbitrary compiler or linker flags.
+
+### Desktop GUI packages
+
+[Open the pinned nimvcl project][nimvcl-demo] and choose **Packages → nimvcl →
+Download**. This also installs `sdl3`. The link selects Nim 2.4.4, **Linux
+ARM64 → 1 CPU** and **SDL2 / SDL3 / X11**. Click **Run**, then **OK** near
+the bottom of the form to open the **Hello** dialog:
+
+```nim
+import nimvcl
+
+form MainForm:
+  caption = "Demo"; width = 400; height = 300
+  Button okBtn:
+    caption = "&OK"; align = alBottom
+    onClick = proc(sender: Control) = showMessage("Hello")
+
+when isMainModule:
+  Application.run(newMainForm())
+```
+
+![NimPlay running the nimvcl form and its Hello dialog in Chromium](screenshots/nimvcl.png)
+
+[nimvcl-demo]: https://nimplay.eu.org/#b=aW1wb3J0IG5pbXZjbAoKZm9ybSBNYWluRm9ybToKICBjYXB0aW9uID0gIkRlbW8iOyB3aWR0aCA9IDQwMDsgaGVpZ2h0ID0gMzAwCiAgQnV0dG9uIG9rQnRuOgogICAgY2FwdGlvbiA9ICImT0siOyBhbGlnbiA9IGFsQm90dG9tCiAgICBvbkNsaWNrID0gcHJvYyhzZW5kZXI6IENvbnRyb2wpID0gc2hvd01lc3NhZ2UoIkhlbGxvIikKCndoZW4gaXNNYWluTW9kdWxlOgogIEFwcGxpY2F0aW9uLnJ1bihuZXdNYWluRm9ybSgpKQo&p=nimvcl@834e15fe607f00aaf1a34b13fd0e6dbb7735ba0b&v=2.4.4&o=W3sibGludXgiOnsibW9kZSI6InNpbmdsZSIsImRpc3BsYXkiOnRydWUsImF1ZGlvIjpmYWxzZX19XQ&r=eyJuaW12Y2wiOiI4MzRlMTVmZTYwN2YwMGFhZjFhMzRiMTNmZDBlNmRiYjc3MzViYTBiIiwic2RsMyI6IjMyMTEyYjk0Nzg2YTAxMzBlOTcyNmEwOTk2OTZlYWVhYTM1YmMxMWUifQ
+
+For `retroui` at `f104469e3e7c943e5739cf8c94909fe719338ee6`, select
+**1 CPU · Threads** instead and set **Flags** to
+`-d:retroNoSimd -d:retroLean -d:release`. This uses the library's lightweight
+build without SIMD intrinsics that TinyCC cannot compile. Downloading a
+package doesn't guarantee that all its native dependencies are available:
+for instance, `nimx` installs, but this guest has no OpenGL renderer.
 
 ## Generated code
 
@@ -416,13 +458,13 @@ Use an official [Nim Linux x64 distribution](https://nim-lang.org/install_unix.h
 with compiler sources, Python 3, `curl` and [Emscripten 4.0.22](https://emscripten.org/docs/getting_started/downloads.html)
 (`emcc` on PATH). The catalog build uses Node 24.20+ and npm for the pinned
 Clang/LLD binaries, WASI shim, WABT, unkernel, wland and bundler. For the
-Linux SDK install GNU tar, `readelf` and `bsdtar` (on Ubuntu: `sudo apt-get
-install binutils libarchive-tools`). The first catalog build downloads the
+Linux SDK install GNU tar, `readelf`, `bsdtar` and native Clang/LLD (on Ubuntu:
+`sudo apt-get install binutils libarchive-tools clang lld`). The first build downloads the
 ARM64 packages in `tools/linux.sha256` and the upstream archives for license
-notices and corresponding source (~285 MiB, cached in `build/linux/sources`).
+notices and corresponding source (~310 MiB, cached in `build/linux/sources`).
 These checksummed archives are build inputs, not browser runtime downloads.
-Rebuild old Nim frontend packages to enable Linux. Building Nimony also needs
-`tar`, a native C compiler and Nim 2.4.4.
+Rebuild old Nim frontend packages to enable Linux and package C compilation.
+Building Nimony also needs `tar`, a native C compiler and Nim 2.4.4.
 
 ```sh
 npm ci
@@ -493,11 +535,12 @@ a build leaves the previous deployment in place.
   notices in `public/compilers/wasi/`. The version-specific compiler itself
   uses ARC from 1.6.12 onwards and a one-shot heap on older releases.
 - **Nim + Linux** uses the same browser frontend to generate C for Linux
-  ARM64 with ARC. Only the generated C and `nimbase.h` are sent to the
-  guest. `src/linux.js` runs TinyCC and the resulting ELF inside a fresh
-  96 MiB [unkernel](https://github.com/pithings/unkernel) guest in the
-  compiler worker. Test cases share the compiled binary but not mutable
-  guest state. `src/display.js` connects an optional [wland](https://github.com/pithings/wland)
+  ARM64 with ARC. The guest receives generated C, `nimbase.h` and installed
+  package headers and C files. `src/linux.js` runs TinyCC and the resulting
+  ELF in a fresh [unkernel](https://github.com/pithings/unkernel) guest in the
+  compiler worker. It uses 96 MiB, or 256 MiB for C inputs over 8 MiB. Test
+  cases share the compiled binary but not mutable guest state.
+  `src/display.js` connects an optional [wland](https://github.com/pithings/wland)
   compositor. Old versions assume TinyCC implies x86; only the temporary
   Linux copy of the atomics library is adjusted, not the downloaded sources.
   `tools/linux.py` assembles these layers without running the target binaries.
@@ -522,8 +565,9 @@ a build leaves the previous deployment in place.
   available. No package installation, native FFI,
   external commands, or multi-file projects.
 - Each run owns a new worker, heap and virtual filesystem. **Stop** terminates
-  the worker. The default deadline is 30 seconds. Linux with **SDL2 / X11**
-  has 30 seconds to compile and start Xwayland. Once the display is ready,
+  the worker. The default deadline is 30 seconds. Linux with **SDL2 / SDL3 / X11**
+  has 30 seconds to compile and start Xwayland, or 120 seconds for projects
+  with at least 4 MiB of packages. Once the display is ready,
   interactive runs (including plain stdin) continue until the program exits or
   you press **Stop**. In **Test cases** mode, all cases share a separate
   30-second execution deadline. Stdout and stderr share a 256 KiB limit,
@@ -539,4 +583,13 @@ Tests use Node 24.20+ and start their own loopback server.
 npm ci
 npx playwright install chromium  # or set CHROMIUM to a local Chromium executable
 npm test
+```
+
+Optional live checks download third-party packages from GitHub and jsDelivr,
+run the pinned `nimvcl` and `retroui` examples on Nim 2.4.4, and install `nimx`
+with a simulated GitHub rate limit. Review `tests/live-packages.cjs` first;
+these network-dependent checks are not part of CI.
+
+```sh
+NIMPLAY_LIVE_PACKAGES=1 node --test --test-name-pattern='Live packages:' tests/browser.cjs
 ```

@@ -6,9 +6,9 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
   const headers = { 'access-control-allow-origin': '*' };
   const row = (page, name) => page.locator('#package-list .entry').filter({ has: page.getByText(name, { exact: true }) });
   const select = (page, locks = pins) => page.evaluate(async locks =>
-    (await import('./assets/package-manager.js?v=8')).selectPackages(['greeting'], locks), locks);
+    (await import('./assets/package-manager.js?v=9')).selectPackages(['greeting'], locks), locks);
   const state = page => page.evaluate(async () => {
-    const { packageLocks, packageNames, packageSnapshot } = await import('./assets/package-manager.js?v=8');
+    const { packageLocks, packageNames, packageSnapshot } = await import('./assets/package-manager.js?v=9');
     return { locks: packageLocks(), names: packageNames(), mounted: packageSnapshot().map(pkg => pkg.name) };
   });
 
@@ -102,7 +102,7 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
   });
 
   test('Locks: adding packages preserves the limit for unresolved pins', async t => {
-    const locks = Object.fromEntries(Array.from({ length: 32 }, (_, i) => ['absent' + i, previous]));
+    const locks = Object.fromEntries(Array.from({ length: 128 }, (_, i) => ['absent' + i, previous]));
     const page = await open(t, '#b=&p=absent0&r=' + Buffer.from(JSON.stringify(locks)).toString('base64url'));
     await repositories(page);
     await page.click('#packages');
@@ -120,8 +120,8 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     await common.getByText('Remove').waitFor();
     await page.click('#close-packages');
 
-    // The sender pinned one complete 32-package graph but had no copy of common.
-    const locks = Object.fromEntries(Array.from({ length: 32 }, (_, i) => ['absent' + i, previous]));
+    // The sender pinned one complete 128-package graph but had no copy of common.
+    const locks = Object.fromEntries(Array.from({ length: 128 }, (_, i) => ['absent' + i, previous]));
     await page.goto(page.url() + '#b=&p=absent0,common&r=' + Buffer.from(JSON.stringify(locks)).toString('base64url'));
     await page.locator('#packages span').filter({ hasText: 'Over limit' }).waitFor();
     assert.deepEqual(await state(page), { locks, names: ['absent0', 'common'], mounted: [] });
@@ -131,7 +131,7 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     assert.equal(await source(page), 'echo 3');
     assert.deepEqual((await state(page)).locks, locks);
     await page.click('#packages');
-    await page.locator('#package-status').filter({ hasText: 'More than 32' }).waitFor();
+    await page.locator('#package-status').filter({ hasText: 'More than 128' }).waitFor();
     await row(page, 'absent0').getByText('Omit').click();
     assert.deepEqual(await state(page), { locks: { common: previous }, names: ['common'], mounted: ['common'] });
   });
@@ -233,6 +233,7 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     files[0].hash = hash(manifest);
     files.reverse();
     files.push({ name: '/README.md', hash: hash('new documentation') });
+    files.push({ name: '/font.ttf', hash: hash('not previously pinned'), size: 21 });
     await download.click();
     await greeting.getByText('Remove').waitFor();
     assert.deepEqual(requests, [listing, listing, base + 'greeting.nimble', base + 'greeting.nim']);
@@ -244,9 +245,9 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     const requests = await repositories(page);
     await select(page);
     for (const bad of [null, [], { '../bad': previous }, { greeting: 'HEAD' }, { greeting: [previous] }, { greeting: 'cdn-' + previous },
-      Object.fromEntries(Array.from({ length: 33 }, (_, i) => ['lib' + i, previous]))]) {
+      Object.fromEntries(Array.from({ length: 129 }, (_, i) => ['lib' + i, previous]))]) {
       await assert.rejects(page.evaluate(async locks =>
-        (await import('./assets/package-manager.js?v=8')).validateLocks(locks), bad), /Invalid package revisions/);
+        (await import('./assets/package-manager.js?v=9')).validateLocks(locks), bad), /Invalid package revisions/);
     }
     await page.click('#packages');
     const url = tree('greeting', pins.greeting);
@@ -257,7 +258,7 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     await page.route(url, route => route.fulfill({ status: 403, headers }), { times: 1 });
     await download.click();
     await page.locator('#package-status.failed').filter({ hasText: 'HTTP 403' }).waitFor();
-    assert.deepEqual(requests, [registry]);
+    assert.deepEqual(requests, [registry, `https://data.jsdelivr.com/v1/packages/gh/example/greeting@${pins.greeting}?structure=flat`]);
     assert.deepEqual(await state(page), { locks: pins, names: ['greeting'], mounted: [] });
   });
 };

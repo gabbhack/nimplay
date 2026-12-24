@@ -57,10 +57,20 @@ def members(archive, paths):
                 yield path, text
 
 
-def alpine_notice(source):
-    digest, filename, paths = source
+def source_archive(source):
+    digest, filename, _ = source
+    CACHE.mkdir(parents=True, exist_ok=True)
     archive = CACHE / filename
-    fetch(DIST + filename, archive, digest)
+    # SDL_image is in testing, not in the stable distfiles mirror.
+    url = ('https://codeload.github.com/libsdl-org/SDL_image/tar.gz/refs/tags/release-3.4.4'
+           if filename == 'sdl3_image-3.4.4.tar.gz' else DIST + filename)
+    fetch(url, archive, digest)
+    return archive
+
+
+def alpine_notice(source):
+    _, filename, paths = source
+    archive = source_archive(source)
     files = dict(members(archive, paths))
     for path in paths:
         # libdrm has no top-level COPYING. Keep the actual licence blocks in
@@ -81,7 +91,7 @@ def alpine_notice(source):
 def check_recipes(sources, snapshot):
     # Match the actual distfile, not just a plausible name or package version.
     # Read APKBUILD as data; never source the shell scripts on the host.
-    paths = {f'{repo}/{key.split("@")[0]}/APKBUILD': key for key in sources for repo in ('main', 'community')}
+    paths = {f'{repo}/{key.split("@")[0]}/APKBUILD': key for key in sources for repo in ('main', 'community', 'testing')}
     recipes = {paths[path]: text for path, text in members(snapshot, paths)}
     for key, (_, filename, _) in sources.items():
         _, version = key.split('@')
