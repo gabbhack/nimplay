@@ -286,6 +286,30 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     };
   }
 
+  test('Projects: a superseded initial link cannot enable editing commands', async (t) => {
+    const first = await open(t);
+    const page = await first.context().newPage();
+    const link = (source) =>
+      first.url() + '#z=' + gzipSync(JSON.stringify({ source, modules: [] })).toString('base64url');
+    await page.addInitScript(pauseUnzip);
+    await page.goto(link('echo 11'));
+    await page.waitForFunction(() => !!window.resumeUnzip);
+    await page.evaluate(() => {
+      window.resumeFirst = window.resumeUnzip;
+    });
+    await page.goto(link('echo 22'));
+    await page.waitForFunction(() => window.resumeUnzip !== window.resumeFirst);
+    await page.evaluate(() => window.resumeFirst());
+    await page.keyboard.press('Control+k');
+    assert.ok(await page.isDisabled('#commands'));
+    assert.ok(await page.isHidden('#command-palette'));
+    assert.ok(await page.isDisabled('#run'));
+    await page.evaluate(() => window.resumeUnzip());
+    await page.waitForSelector('#run:enabled');
+    assert.ok(await page.isEnabled('#commands'));
+    assert.equal(await source(page), 'echo 22');
+  });
+
   test('Projects: Copy embed code waits for navigation to finish', async (t) => {
     const page = await open(t, '#b=ZWNobyAyMg');
     await page.evaluate(pauseUnzip);
