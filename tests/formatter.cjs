@@ -1,6 +1,5 @@
 const { existsSync } = require('node:fs');
 const { join } = require('node:path');
-const built = existsSync(join(__dirname, '../public/compilers/nimpretty/manifest.json'));
 
 async function format(page, message) {
   await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.focus());
@@ -8,7 +7,8 @@ async function format(page, message) {
   if (message) await page.locator('#notice').filter({ hasText: message }).waitFor();
 }
 
-module.exports = ({ test, assert, open, source, setSource, addFile, fileTab }) => {
+module.exports = ({ root, test, assert, open, source, setSource, addFile, fileTab }) => {
+  const built = existsSync(join(root, 'compilers/nimpretty/manifest.json'));
   test('nimpretty: a missing build leaves the module editable', async t => {
     const page = await open(t);
     await page.route('**/compilers/nimpretty/**', route => route.fulfill({ status: 404 }));

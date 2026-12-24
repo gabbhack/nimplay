@@ -1,0 +1,57 @@
+# NimPlay agent guide
+
+Read [MIGRATION_PLAN.md](MIGRATION_PLAN.md) for the task order and acceptance criteria. Check [README.md](README.md) for user-visible behavior and toolchain prerequisites. Fix reproducible bugs in the active implementation; do not wait for the UI rewrite.
+
+## Project map
+
+The shipped app is JavaScript in `public/`. The `web/` tree below is the migration target, not a prerequisite for fixes.
+
+- `public/index.html`, `public/assets/app.js`: entry point, panes, commands and navigation.
+- `public/assets/`: `project.js` manages documents, `projects.js` handles persistence and archives, `share.js` encodes links.
+- `package-files.js` handles transport, `packages.js` resolves dependencies, `package-manager.js` owns selection, storage and UI.
+- `compilers.js` owns downloads, scheduling and jobs. `worker.js` runs the compiler pipeline. Both live in `public/assets/`.
+- `src/webnim.nim`, `src/webparse.nim`: compiler bridges. `src/{wasi,linux,display}.js`: runtime adapters. `tools/`: Python builds and SDK inputs.
+- `tests/browser.cjs` registers the Playwright suites. `tests/fixtures.cjs` starts the server and browser.
+
+## Architecture rules
+
+Migrate one behavior at a time. Keep one implementation and one owner per state value. Use temporary adapters, then remove the replaced path. Keep unrelated refactors out of bug fixes.
+
+- **Astro** (`web/src/pages/`): build static pages. Mount one client-only Svelte playground. Require no application server.
+- **Svelte 5** (`web/src/ui/`): own presentation, local runes and DOM lifetimes. Preserve CodeMirror documents, undo history, focus and selections. Never share DOM ownership with legacy handlers.
+- **Strict TypeScript** (`web/src/domain/`): keep resolution, snapshots, flags and resource rules pure. Domain imports must work without DOM, network, storage or an Effect runtime.
+- **Effect** (`web/src/application/`): orchestrate I/O, typed failures, retries, cancellation and scoped cleanup. Start with package installation. Keep browser services and Effect Schema validation in `web/src/infrastructure/`.
+- **Workers** (`web/src/workers/`): version message contracts. Preserve classic `importScripts` compatibility until tested. Wire interruption to `AbortSignal` and explicit worker termination.
+
+## Invariants
+
+- Keep user code and output in the browser. Never run code or download dependencies on link open. Never execute Nimble scripts. Require approval for unregistered repositories.
+- Keep project pins independent of the shared cache. Never substitute HEAD for a requested ref. Commit graph changes atomically; keep network waits outside IndexedDB transactions.
+- Capture one snapshot before queuing. Preserve FIFO, SMP slot costs and independent Stop. Cancelling one pane must not abort another pane's shared download.
+- Isolate runs and test cases. Keep build inputs out of runtime files. Never silently change generation to execution.
+- Preserve `#b=`, `#z=`, Nim Directory links, ZIP/JSON, drafts and offline use. Disable draft restoration and autosave in `?embed=1`.
+
+## Build and test
+
+Run from the repository root with Node 24.20+ and Python 3. Use `npm ci` for a clean install. Install Chromium with `npx playwright install chromium` or set `CHROMIUM` to its executable.
+
+Browser tests require `public/compilers/index.json` and matching artifacts. Reuse compatible builds. Build missing or changed bridges with `python3 tools/build.py nim` or `python3 tools/build.py nimony`. Refresh the catalog and offline shell with `python3 tools/build.py index` after frontend changes. This does not rebuild compiler bridges.
+
+```sh
+# Focused example; adjust the pattern to the changed behavior.
+node --test --test-name-pattern='^(Packages:|Locks:)' tests/browser.cjs
+# Full suite for the installed catalog; CI assembles the full matrix.
+npm test
+```
+
+Set `NIMPLAY_SITE=dist` to test a built site instead of `public/`. Use `node --test tests/measure.cjs` for cold editor and Linux SDL2 timings with Nim 2.4.4.
+
+Use local fixtures. Run `NIMPLAY_LIVE_PACKAGES=1` only when explicitly requested. Check `package.json` before assuming new migration scripts exist.
+
+## Generated files
+
+Edit generators, not `build/`, `public/compilers/`, `public/sw.js` or future `dist/`. Leave vendored `public/codemirror/` alone unless explicitly required. At cutover, generate the offline manifest from final assets and deploy the exact tested `dist/`, including licenses and corresponding sources.
+
+## Before finishing
+
+Add a failing regression test for each behavior fix, then verify it passes. Run affected suites and `git diff --check`. Report checks, skips and missing prerequisites. Update this guide when ownership, paths or commands change.
