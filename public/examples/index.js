@@ -7,9 +7,9 @@ import { bigints, bitMask } from './packages/index.js';
 import { nimonySamples, shapes } from './nimony/index.js';
 import { comparisons } from './nimony/compare.js';
 import { wasm, layout } from './wasm/index.js';
-import { studio } from './linux/studio.js?v=2';
+import { studio } from './linux/studio.js?v=3';
 import { paint, balls, life, calculator, mandelbrot } from './linux/graphics.js';
-import { wordSize, sdlWindow } from './linux/index.js';
+import { wordSize, sdlWindow } from './linux/index.js?v=2';
 
 const nim = { id: '2.4.4', format: 'run' };
 const linux = { mode: 'single', display: false, audio: false };
@@ -18,7 +18,7 @@ const nimony = { id: 'nimony-0.6.5', format: 'run' };
 function graphical(lesson, mode = 'single') {
   return {
     ...lesson,
-    description: lesson.description + '\n\nClick the display for keyboard input. Press `Esc` to finish or wait 20 seconds.',
+    description: lesson.description + '\n\nClick the display for keyboard input. Press `Esc` to finish and keep the last frame, or use **Stop** to interrupt.',
     modules: [['studio.nim', studio]],
     selected: [{ ...nim, linux: { ...linux, mode, display: true } }],
   };

@@ -409,27 +409,87 @@ echo countProcessors(), " ", resultValue`;
     };
   }
 
-  test('Linux: Paint exits automatically after slow startup and preserves the final drawing', async t => {
+  test('Linux: Paint still accepts input after 30 seconds and preserves the drawing on Esc', async t => {
     const page = await open(t);
     await page.selectOption('#examples', 'linux-paint');
     // Let the compositor sample the exposed desktop for several frames after SDL_Quit.
     await setSource(page, await source(page) + '\nimport std/os\nsleep(250)');
-    // Advance only the page's startup watchdog. The actual guest still runs for 20 s.
-    await page.clock.install();
-    await page.route('**/assets/worker.js?*', async route => {
-      await page.clock.fastForward(11000);
-      await route.continue();
-    });
     const canvas = await runDisplay(page, 0x101629, 0, 0);
+    // The guest SDL clock is independent of Playwright's page clock. Cross
+    // both the old 20 s example limit and the 30 s worker deadline in real time.
+    await page.waitForTimeout(31000);
+    assert.match(await page.innerText('.state'), /Running/, await page.textContent('.output'));
     await canvas.click();
     await waitForPixel(page, 400, 225, 0x5564db);
     const drawing = await canvas.evaluate(c => c.toDataURL());
+    await canvas.press('Escape');
     await checkStudioExit(page, canvas, 'Paint closed');
     assert.ok(await canvas.evaluate((c, before) => c.toDataURL() === before, drawing),
       'the final drawing must still include the new brush stroke');
   });
 
-  test('Linux: a second display and further frames do not renew the execution budget', async t => {
+  test('Linux: the display startup deadline includes loading the worker', async t => {
+    const page = await open(t);
+    await page.selectOption('#examples', 'linux-sdl');
+    await page.clock.install();
+    await page.route('**/assets/worker.js?*', async route => {
+      await page.clock.fastForward(31000);
+      await route.continue();
+    });
+    await page.click('#run');
+    await page.locator('.state').filter({ hasText: 'Failed' }).waitFor();
+    assert.match(await page.textContent('.output'), /Execution timed out/);
+    assert.ok(await page.locator('.output canvas').isHidden());
+  });
+
+  test('Linux: the display startup deadline stays active until Xwayland reports Running', async t => {
+    const page = await open(t);
+    await page.selectOption('#examples', 'linux-sdl');
+    await page.clock.install();
+    // Withhold only the readiness signal. Even a real SDL frame must not
+    // disarm the watchdog while the pane is still at Starting display.
+    await page.evaluate(() => {
+      window.Worker = class extends Worker {
+        constructor(...args) {
+          super(...args);
+          this.addEventListener('message', event => {
+            if (event.data.stage === 'Running') event.stopImmediatePropagation();
+          });
+        }
+      };
+    });
+    const canvas = await runDisplay(page);
+    await page.locator('.state').filter({ hasText: 'Starting display' }).waitFor();
+    await page.clock.fastForward(31000);
+    await page.locator('.state').filter({ hasText: 'Failed' }).waitFor();
+    assert.match(await page.textContent('.output'), /Execution timed out/);
+    assert.ok(await canvas.isHidden());
+  });
+
+  test('Linux: Stop releases the only slot after an unlimited display run with stdin', async t => {
+    const page = await open(t, '', { memory: 2 });
+    await page.selectOption('#examples', 'linux-sdl');
+    await page.click('#input');
+    await page.locator('#inputs textarea').first().fill('plain stdin');
+    await page.clock.install();
+    const canvas = await runDisplay(page);
+    await page.clock.fastForward(60000);
+    // SDL2 window used to quit on its own after five seconds of guest time.
+    await page.waitForTimeout(6000);
+    assert.ok(await canvas.isVisible());
+    assert.match(await page.innerText('.state'), /Running/);
+    await page.click('#run');
+    await canvas.waitFor({ state: 'hidden' });
+    await page.uncheck('.linux-display');
+    await setSource(page, 'import std/os\nwhile true: sleep(100)');
+    await page.click('#run');
+    await page.locator('.state').filter({ hasText: 'Running' }).waitFor();
+    await page.clock.fastForward(31000);
+    await page.locator('.state').filter({ hasText: 'Failed' }).waitFor();
+    assert.match(await page.textContent('.output'), /Execution timed out/);
+  });
+
+  test('Linux: display test cases share one execution deadline across guests and frames', async t => {
     const page = await open(t);
     await page.selectOption('#examples', 'linux-paint');
     await page.click('#input');
