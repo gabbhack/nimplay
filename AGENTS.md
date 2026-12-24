@@ -9,7 +9,7 @@ Vite builds `web/index.html` in `dist/`. `web/src/start.ts` mounts `ui/Playgroun
 - `web/src/ui/{workspace,panes,inputs}.svelte.ts` own reactive workspace, pane and input state. `Playground.svelte`, `Pane.svelte`, `Output.svelte` and `Inputs.svelte` render it. `ExamplePicker.svelte` and `Lesson.svelte` handle examples and tutorial notes.
 - `web/src/ui/app.ts` wires commands and startup. `history.ts` tracks project restoration, the saved settings and navigation. `execution.ts` coordinates runs. Keep direct DOM work for CodeMirror in `editor.ts` and `project.ts`, large output in `output.ts` and `diff.ts`, and Linux devices in `linux.ts`.
 - `web/src/ui/{Packages,Compilers,Projects,Regression,Flags}.svelte` own their dialogs. `web/src/ui/package-selection.svelte.ts` tracks project pins and mounted packages. `web/src/examples/` contains the bundled examples.
-- `web/src/domain/` owns project snapshots, flags, package resolution and Nimble literals. `web/src/infrastructure/` owns share links, schemas, HTTP and storage. `web/src/application/packages.ts` coordinates installation for `Packages.svelte`.
+- `web/src/domain/` owns project snapshots, flags, package resolution and Nimble literals. `web/src/infrastructure/` owns share links, payload validation, HTTP and storage. `web/src/application/packages.ts` coordinates installation for `Packages.svelte`.
 - `web/src/application/{run-job,scheduler}.ts` own FIFO jobs. `web/src/infrastructure/{compiler-cache,worker-client}.ts` own shared downloads and worker lifetimes. Protocol and classic workers live in `web/src/workers/`.
 - `src/webnim.nim`, `src/webparse.nim`: compiler bridges. `src/{wasi,linux,display}.js`: runtime adapters. `tools/`: Python builds and SDK inputs.
 - `tests/browser.cjs` registers the Playwright suites. `tests/fixtures.cjs` starts the server and browser.
@@ -22,8 +22,8 @@ Migrate one behavior at a time. Keep one implementation and one owner per state 
 
 - **Vite** (`web/vite.config.mjs`) builds one static page. Keep relative URLs and classic workers. Require no application server.
 - **Svelte 5** (`web/src/ui/`): own presentation, local runes and DOM lifetimes. Preserve CodeMirror documents, undo history, focus and selections. Never share DOM ownership with legacy handlers.
-- **Strict TypeScript** (`web/src/domain/`): keep resolution, snapshots, flags and resource rules pure. Domain imports must work without DOM, network, storage or an Effect runtime.
-- **Operations** (`web/src/application/`) take an explicit abort signal. Keep one owner for each request and release slots, workers and timers in `finally`. Handle typed failures at the caller. `initPackages` opens package storage and closes it on workspace teardown. Keep Effect Schema validation in `web/src/infrastructure/`.
+- **Strict TypeScript** (`web/src/domain/`): keep resolution, snapshots, flags and resource rules pure. Domain imports must work without DOM, network or storage.
+- **Operations** (`web/src/application/`) take an explicit abort signal. Keep one owner for each request and release slots, workers and timers in `finally`. Handle typed failures at the caller. `initPackages` opens package storage and closes it on workspace teardown. Validate unknown data before updating state. Reuse domain checks and the worker guards in `web/src/workers/requests.ts` where the formats match.
 - **Workers** (`web/src/workers/`): version message contracts. Preserve classic `importScripts` compatibility until tested. Wire interruption to `AbortSignal` and explicit worker termination.
 
 ## Invariants
