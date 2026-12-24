@@ -114,7 +114,7 @@ writeFile("/tmp/marker", "x")`;
     async (t) => {
       const page = await open(t);
       const file = 'f'.repeat(121) + '.c';
-      const unused = { ['other' + file]: '#error not selected' };
+      const unused = { ['other' + file]: '#error not selected', ['ф'.repeat(130) + '.c']: 'unused' };
       const echo = await linuxRun(page, 'echo 42', unused);
       assert.equal(echo.output, '42\n', echo.stderr);
       const path = 'folder/'.repeat(40) + file;
@@ -149,6 +149,7 @@ const first* = ord(icon[0])`,
       'данные/1 2.icon': Buffer.from([255, 0]),
       'bad/../x.h': 'traversal',
       'win.C': '#error not C',
+      ['ф'.repeat(130) + '.c']: '#error overlong',
     });
     const { page, requests, download, remove } = await setup(t, '#v=2.4.4', responses);
     await download();
@@ -164,6 +165,7 @@ const first* = ord(icon[0])`,
     assert.ok(!requests.some((url) => /x\.h|win\.C/.test(url)));
     await page.click('#packages');
     assert.match(await page.textContent('#package-list'), /Skipped .*win\.C/);
+    assert.match(await page.textContent('#package-list'), /255 bytes/);
   });
 
   test(

@@ -251,7 +251,7 @@ flags and dependencies. Read the **Lesson** for an explanation, expected output
 and a challenge. The **Nim vs Nimony** series compares language behavior side
 by side. Project lessons ask before discarding edits. Their Markdown supports
 paragraphs, inline code and bold text. Add examples under `web/src/examples/`
-and list them in `web/src/examples/index.js`.
+and list them in `web/src/examples/index.ts`.
 
 Try **Examples → Cellular automaton**, then set `-d:rule=90` in **Flags** and
 run again to see a different pattern. Other shared examples include an ASCII
@@ -676,4 +676,5 @@ NIMPLAY_LIVE_PACKAGES=1 node --test --test-name-pattern='Live packages:' tests/b
 
 NimPlay is available under the [MIT License](LICENSE). Third-party components,
 including CodeMirror, the compilers and the Linux and WASI toolchains, retain
-their own licenses.
+their own licenses. The site build includes `LICENSE` and generates
+`THIRD-PARTY-NOTICES.md` for dependencies bundled into the frontend.

@@ -5,10 +5,14 @@ export const resourcePath = (path: unknown): path is string =>
   typeof path === 'string' &&
   /^[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.+ -]*(?:\/[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.+ -]*)*$/u.test(path);
 
+const utf8 = new TextEncoder();
 export function resourceKind(path: string) {
   if (path.endsWith('.nim')) return 'module';
-  if (path.endsWith('.c')) return 'unit';
-  if (/\.(h|inc)$/i.test(path)) return 'header';
+  if (path.endsWith('.c') || /\.(h|inc)$/i.test(path)) {
+    // Long tar paths still have to fit the guest's per-component byte limit.
+    if (path.split('/').some((part) => utf8.encode(part).length > 255)) return 'overlong';
+    return path.endsWith('.c') ? 'unit' : 'header';
+  }
   if (/\.(nim|nimble|nims|c)$/i.test(path)) return 'unsupported';
   return 'asset';
 }
@@ -79,6 +83,7 @@ export function sourceFiles(
     if (kind === 'module') return true;
     const ext = extension(path);
     if (!allowed.has(ext)) return false;
+    if (kind === 'overlong') return skip(path, 'C path component exceeds 255 bytes');
     return (
       kind !== 'unsupported' || skip(path, ext === 'c' ? 'only lowercase .c is C' : 'unsupported extension')
     );
