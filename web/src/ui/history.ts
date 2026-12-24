@@ -131,17 +131,25 @@ export function projectHistory(
 
   function restore(storage?: ReturnType<typeof projectStorage>) {
     projects = storage;
-    // Opening a named project can leave two entries with the same URL.
-    window.addEventListener(
-      'popstate',
-      () => {
-        if (location.href === currentUrl) void navigate();
-      },
-      { signal },
-    );
-    window.addEventListener('hashchange', () => void navigate(), { signal });
-
-    return navigate();
+    // A newer hash may finish restoring before the first link finishes decoding.
+    return new Promise<void>((resolve, reject) => {
+      function visit() {
+        if (currentUrl) return void navigate();
+        navigate().then(() => {
+          if (workspace.restored || signal.aborted) resolve();
+        }, reject);
+      }
+      // Opening a named project can leave two entries with the same URL.
+      window.addEventListener(
+        'popstate',
+        () => {
+          if (location.href === currentUrl) visit();
+        },
+        { signal },
+      );
+      window.addEventListener('hashchange', visit, { signal });
+      visit();
+    });
   }
   function changed() {
     // Reserve a draft key only after reading the initial history entry.
