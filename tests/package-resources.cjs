@@ -1,5 +1,7 @@
-module.exports = ({ test, assert, open, run, setSource, packages }) => {
+module.exports = ({ test, assert, open, run, setSource, packages, root }) => {
   const crypto = require('node:crypto');
+  const { readFileSync } = require('node:fs');
+  const { resolve } = require('node:path');
   const hash = (data) => crypto.createHash('sha256').update(data).digest('base64');
   const sha = '1'.repeat(40);
   const repo = 'example/kit';
@@ -84,6 +86,64 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
   }
 
   const linux = { skip: !packages.some((p) => p.linux && p.id === '2.4.4') };
+  test('Packages: Linux explains a missing package C list on older Nim bridges', linux, async (t) => {
+    const page = await open(t);
+    const entries = structuredClone(packages);
+    const pkg = entries.find((p) => p.id === '2.4.4');
+    delete pkg.bridgeVersion;
+    pkg.packageC = false;
+    await page.route('**/compilers/index.json', (route) => route.fulfill({ json: entries }));
+    const source = 'import kit\necho fromC()';
+    const files = {
+      'kit.nim': '{.compile: "answer.c".}\nproc fromC*(): cint {.importc.}',
+      'answer.c': 'int fromC(void) { return 42; }',
+    };
+    // Some unversioned builds did report nonempty lists.
+    const supported = await linuxRun(page, source, files);
+    assert.equal(supported.output, '42\n', supported.stderr);
+
+    // Hide the report as in the older bridge, keeping the real Nim and TinyCC builds.
+    const js =
+      readFileSync(resolve(root, 'compilers/2.4.4/nim.js'), 'utf8') +
+      `
+const createNim = self.createTool;
+self.createTool = async (options) => {
+  const nim = await createNim(options);
+  const read = nim.FS.readdir;
+  nim.FS.readdir = (path) => read(path).filter((name) => name !== 'package-c');
+  return nim;
+};`;
+    pkg.files['nim.js'] = {
+      sha256: crypto.createHash('sha256').update(js).digest('hex'),
+      size: Buffer.byteLength(js),
+    };
+    await page.route('**/compilers/2.4.4/nim.js?*', (route) => route.fulfill({ body: js }));
+    const old = await linuxRun(page, source, files);
+    assert.equal(old.code, 1);
+    assert.match(old.stderr, /undefined symbol 'fromC'/);
+    assert.match(old.stderr, /Nim bridge.*\.compile.*rebuild/i);
+
+    const header = await linuxRun(
+      page,
+      'proc answer(): cint {.importc, header: "/packages/kit/a.h".}\necho answer()',
+      {
+        ...files,
+        'a.h': 'static int answer(void) { return 7; }',
+      },
+    );
+    assert.equal(header.output, '7\n', header.stderr);
+    assert.equal(header.stderr, '');
+
+    const unrelated = await linuxRun(page, 'proc missing(): cint {.importc.}\necho missing()', {});
+    assert.match(unrelated.stderr, /undefined symbol 'missing'/);
+    assert.doesNotMatch(unrelated.stderr, /Nim bridge/);
+
+    pkg.bridgeVersion = 1;
+    pkg.packageC = true;
+    const broken = await linuxRun(page, source, files);
+    assert.match(broken.stderr, /Nim bridge.*missing.*package C list/i);
+  });
+
   test('Packages: Linux Run and test cases keep build inputs private', linux, async (t) => {
     const page = await open(t);
     const files = { 'kit.h': 'static int answer(void) { return 42; }' };

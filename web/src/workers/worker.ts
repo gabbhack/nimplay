@@ -6,6 +6,7 @@ import type { ToolFS, NimSources, Execute } from './toolchain.d.ts';
 
 type Files = Job['files'];
 type Options = Job['options'];
+type NimBuild = NimSources & { hasPackageCList: boolean };
 type Bytes = Uint8Array<ArrayBuffer>;
 type Output = Pick<WorkerResult, 'output' | 'escaped' | 'nif'>;
 
@@ -156,7 +157,7 @@ async function compileNim(
   format: string,
   { defines, opt, checks, bounds }: Options,
   project: RunInput,
-): Promise<number | NimSources> {
+): Promise<number | NimBuild> {
   const nim = await factory(
     files,
     'nim',
@@ -232,7 +233,8 @@ async function compileNim(
   }
   const sources = names.filter((name) => name.endsWith('.c')).map((name) => fs.readFile('/out/' + name));
   if (!sources.length) throw Error('Compiler exited without generating a file.');
-  if (linux && names.includes('package-c')) {
+  const hasPackageCList = names.includes('package-c');
+  if (linux && hasPackageCList) {
     const list = fs.readFile('/out/package-c', { encoding: 'utf8' });
     const units = list ? list.split('\n') : [];
     for (const path of new Set(units)) {
@@ -244,7 +246,7 @@ async function compileNim(
       sources.push(encoder.encode(`#include "${path}"\n`));
     }
   }
-  return { sources, includes, header: fs.readFile('/nim/lib/nimbase.h') };
+  return { sources, includes, hasPackageCList, header: fs.readFile('/nim/lib/nimbase.h') };
 }
 
 // All three paths share linking and validation. Only Run starts the program.
@@ -325,13 +327,8 @@ async function runCases(execute: Execute, cases: RunInput['cases'] = []) {
   return exit;
 }
 
-async function runLinux(
-  files: Files,
-  result: NimSources,
-  options: Options,
-  linux: NonNullable<RunInput['linux']>,
-  cases: RunInput['cases'],
-) {
+async function runLinux(job: Job, result: NimBuild, linux: NonNullable<RunInput['linux']>) {
+  const { files, options } = job;
   const assets: Files = {};
   await Promise.all(
     Object.keys(files)
@@ -353,14 +350,30 @@ async function runLinux(
       stderr.write,
       linux.display ? self.nimDisplay.start : null,
     );
-    if (!program) return 1;
+    if (!program) {
+      // Older bridges can omit an empty list. Unused .c files and textual includes are valid.
+      if (
+        !result.hasPackageCList &&
+        stderr.text().includes('tcc: error: undefined symbol ') &&
+        [...result.includes.keys()].some((path) => path.endsWith('.c'))
+      ) {
+        const reason =
+          job.packageC && job.bridgeVersion === 1
+            ? 'The Nim bridge is missing its package C list.'
+            : 'This Nim bridge does not report package C sources.';
+        logLine(
+          `${reason} For Linux {.compile.}, choose a compiler with package C support or rebuild this one.`,
+        );
+      }
+      return 1;
+    }
     runtime.compiled = true;
     runtime.compileMs = performance.now() - started;
     // The display reports Running once Xwayland is ready for the guest.
     reply({ version: protocol, type: 'stage', stage: linux.display ? 'Starting display' : 'Running' });
     const start = performance.now();
     try {
-      return await runCases(program.run, cases);
+      return await runCases(program.run, job.project.cases);
     } finally {
       runtime.runMs = performance.now() - start;
     }
@@ -372,7 +385,8 @@ async function runLinux(
   }
 }
 
-async function runNim(files: Files, source: string, format: string, options: Options, project: RunInput) {
+async function runNim(job: Job) {
+  const { files, source, format, options, project } = job;
   const link = linksWasm(format);
   reply({
     version: protocol,
@@ -383,8 +397,7 @@ async function runNim(files: Files, source: string, format: string, options: Opt
   if (typeof result === 'number') return result;
   const { sources, header } = result;
   reply({ version: protocol, type: 'stage', stage: 'Compiling' });
-  if (format === 'run' && project.linux)
-    return runLinux(files, result, options, project.linux, project.cases);
+  if (format === 'run' && project.linux) return runLinux(job, result, project.linux);
   loadScript(files, 'wasi');
   const sysroot = library(new Uint8Array(await unpack(component(files, 'sysroot.gz'))));
   sysroot.push(['nimbase.h', header], ...result.includes);
@@ -428,13 +441,7 @@ function compilerMessage(text: string) {
   }
 }
 
-async function runNimony(
-  files: Files,
-  source: string,
-  format: string,
-  { defines, opt, checks, bounds }: Options,
-  project: RunInput,
-) {
+async function runNimony({ files, source, format, options: { defines, opt, checks, bounds }, project }: Job) {
   const raw = await unpack(component(files, 'stdlib.gz'));
   const std = library(new Uint8Array(raw));
   const modules = new Map<string, typeof self.createTool>();
@@ -616,12 +623,12 @@ self.onmessage = async ({ data }: MessageEvent<unknown>) => {
     return;
   }
   self.onmessage = null;
-  const { engine, files, source, format, options, project } = data.payload;
+  const { engine, format } = data.payload;
   let code = 1,
     failure = '';
   started = performance.now();
   try {
-    code = await (engine === 'Nimony' ? runNimony : runNim)(files, source, format, options, project);
+    code = await (engine === 'Nimony' ? runNimony : runNim)(data.payload);
   } catch (error) {
     if (record(error) && error.name === 'ExitStatus' && typeof error.status === 'number') code = error.status;
     else if (!(error instanceof Error && error.message === '')) failure = messageOf(error) + '\n';

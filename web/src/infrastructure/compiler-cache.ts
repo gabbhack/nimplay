@@ -340,6 +340,8 @@ export class Installation extends CompilerTask {
   readonly engine: CompilerSpec['engine'] | 'Linux';
   readonly formats: string[];
   readonly revision: string | undefined;
+  readonly bridgeVersion: number | undefined;
+  readonly packageC: boolean | undefined;
   readonly supportsLinux: boolean;
   readonly threads: boolean;
   readonly name: string;
@@ -361,6 +363,10 @@ export class Installation extends CompilerTask {
     this.engine = engine;
     this.formats = [...formats, 'wasm', 'wat'];
     this.revision = revision;
+    if (spec.engine === 'Nim') {
+      this.bridgeVersion = spec.bridgeVersion;
+      this.packageC = spec.packageC;
+    }
     this.supportsLinux = !!linux;
     const [major = 0, minor = 0] = version.split('.').map(Number);
     this.threads = this.supportsLinux && (major > 2 || (major === 2 && minor >= 4));
