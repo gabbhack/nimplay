@@ -402,7 +402,7 @@ export class Installation extends CompilerTask {
   filesFor(format: string, linux?: Linux) {
     const linuxRun = format === 'run' && linux && this.supportsLinux;
     const wasiRun = format === 'run' && !linuxRun;
-    if (!format || (wasiRun && !this.onlyIndexMissing)) return this.files;
+    if (this.engine === 'Nimony' || !format || (wasiRun && !this.onlyIndexMissing)) return this.files;
     const wasi = wasiRun || format === 'wasm' || format === 'wat';
     const files = this.files.filter((f) => f.name !== 'stdlib.json' && (wasi || !f.folder));
     if (linuxRun) files.push(...this.layersFor(linux).flatMap((layer) => layer.files));
