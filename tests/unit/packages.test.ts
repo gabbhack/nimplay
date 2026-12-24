@@ -54,6 +54,7 @@ void test('registry aliases resolve out of order and cycles are ignored', () => 
   const entries = [
     { name: 'common', url: 'https://github.com/x/common', method: 'git' },
     { name: 'old', alias: 'intermediate' },
+    { name: 'com_mon', alias: 'common' },
     { name: 'intermediate', alias: 'common' },
     { name: 'left', alias: 'right' },
     { name: 'right', alias: 'left' },
@@ -61,14 +62,18 @@ void test('registry aliases resolve out of order and cycles are ignored', () => 
   for (const list of [entries, entries.slice().reverse()]) {
     const index = registryIndex(list);
     assert.equal(index.get('old')?.name, 'common');
+    assert.ok(index.get('common')?.search?.includes('com_mon'));
     assert.equal(index.get('left'), undefined);
     assert.equal(index.get('right'), undefined);
   }
 });
 
 void test('C toolchain paths respect the 255-byte component limit', () => {
-  assert.equal(resourceKind('ф'.repeat(126) + '1.c'), 'unit');
-  assert.equal(resourceKind('ф'.repeat(127) + '.c'), 'overlong');
+  const directory = ('d'.repeat(200) + '/').repeat(20);
+  assert.equal(resourceKind(directory + 'f'.repeat(59) + '.c', 'kit'), 'unit');
+  assert.equal(resourceKind(directory + 'f'.repeat(60) + '.c', 'kit'), 'overlong');
+  assert.equal(resourceKind('ф'.repeat(126) + '1.c', 'kit'), 'unit');
+  assert.equal(resourceKind('ф'.repeat(127) + '.c', 'kit'), 'overlong');
 });
 
 void test('resource filtering preserves paths and distinguishes C units from headers', () => {
@@ -82,7 +87,7 @@ void test('resource filtering preserves paths and distinguishes C units from hea
     'kit',
   );
   assert.deepEqual(
-    files.files.map((f) => resourceKind(f.path)),
+    files.files.map((f) => resourceKind(f.path, 'kit')),
     ['module', 'header', 'header', 'asset', 'unit'],
   );
   assert.equal(files.size, 5);

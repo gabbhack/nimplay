@@ -80,7 +80,8 @@ export function registryIndex(list: readonly RegistryRecord[]): Registry {
   for (const [key, target] of entries) {
     for (const name of aliases.get(key) ?? []) {
       const alias = packageKey(name);
-      if (entries.has(alias)) continue;
+      const existing = entries.get(alias);
+      if (existing && existing !== target) continue;
       target.search = (target.search ?? '') + ' ' + name.toLowerCase();
       entries.set(alias, target);
     }
