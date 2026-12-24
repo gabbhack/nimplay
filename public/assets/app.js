@@ -715,6 +715,10 @@ async function navigate() {
   try { link = await readLink(location.hash, examples.squares); }
   catch { notice('Invalid share link'); }
   if (location.href !== destination) return;
+  if (!link && !currentUrl && location.hash) {
+    history.replaceState(history.state, '', location.href.split('#')[0]);
+    return navigate();
+  }
   let draft = projects?.readDraft(!currentUrl);
   if (draft) {
     try { link = validateState(JSON.parse(draft.text)); }

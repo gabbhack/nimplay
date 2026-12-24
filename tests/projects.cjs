@@ -102,6 +102,21 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     assert.equal(await source(fresh), 'echo "local"');
   });
 
+  test('Projects: a malformed initial link falls back to local draft restoration and autosave', async t => {
+    const invalid = '#b=&p=pkg@invalid';
+    const page = await open(t, invalid);
+    assert.equal(new URL(page.url()).hash, '');
+    await setSource(page, 'echo "local"');
+    await page.click('#projects');
+    const fresh = await page.context().newPage();
+    await fresh.goto(page.url() + invalid);
+    await fresh.waitForSelector('#run:enabled');
+    assert.equal(await source(fresh), 'echo "local"');
+    await setSource(fresh, 'echo "edited"');
+    await reload(fresh);
+    assert.equal(await source(fresh), 'echo "edited"');
+  });
+
   test('Projects: Back and Forward restore entry drafts across reload and tolerate deletion and opt-out', async t => {
     const page = await open(t, '#b=ZWNobyAxMA');
     const first = page.url(), second = first.split('#')[0] + '#b=ZWNobyAyMA';
