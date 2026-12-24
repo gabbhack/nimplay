@@ -26,13 +26,13 @@ function readGraph(value: unknown): InstalledGraph {
   if (!(value instanceof Map) || [...value].some(([name, pkg]) => !entry(pkg) || pkg.name !== name)) {
     throw new PackageFailure('Invalid stored package graph.');
   }
-  return value;
+  return value as InstalledGraph;
 }
 
 function result<A>(request: IDBRequest<A>) {
   return new Promise<A>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => reject(request.error ?? Error('Storage request failed.'));
   });
 }
 
@@ -49,7 +49,7 @@ function commit(db: IDBDatabase, mutate: (graph: InstalledGraph) => InstalledGra
       const read = store.get('installed');
       read.onsuccess = () => {
         try { next = mutate(readGraph(read.result)); }
-        catch (error) { reject(error); return; }
+        catch (error) { reject(error instanceof Error ? error : Error(String(error))); return; }
         try { store.put(next, 'installed'); }
         catch { tx.abort(); }
       };
@@ -64,9 +64,10 @@ export async function openPackageStorage(): Promise<PackageStorage & { close: ()
     request.onupgradeneeded = () => request.result.createObjectStore('sources');
     db = await result(request);
     const initial = readGraph(await result(db.transaction('sources').objectStore('sources').get('installed')));
-    return { initial, commit: mutate => commit(db!, mutate), close: () => db!.close() };
+    const connection = db;
+    return { initial, commit: mutate => commit(connection, mutate), close: () => connection.close() };
   } catch {
     db?.close();
-    return { initial: new Map(), commit: async () => null, close: () => {} };
+    return { initial: new Map(), commit: () => Promise.resolve(null), close: () => {} };
   }
 }

@@ -49,7 +49,7 @@ async function resolvePackages({ index, installed, item, progress, roots, locks,
     const { name, repo } = dep;
     const ref = roots.get(name), revision = locks.get(name);
     if (dep !== item && installed.has(name)) {
-      if (!revision && !matchesRef(installed.get(name), ref)) throw new PackageFailure(`Replace ${name} with ${ref} first.`, 'Replace');
+      if (ref && !revision && !matchesRef(installed.get(name), ref)) throw new PackageFailure(`Replace ${name} with ${ref} first.`, 'Replace');
       continue;
     }
     try {
@@ -62,7 +62,10 @@ async function resolvePackages({ index, installed, item, progress, roots, locks,
         if (cached && (cached.external || target.external) && cached.repo?.toLowerCase() !== target.repo?.toLowerCase()) {
           throw Error(`Remove the conflicting cached dependency first: ${target.name}`);
         }
-        if (!cached && target.external && !pending.has(target)) unlisted.push(target.repo!);
+        if (!cached && target.external && !pending.has(target)) {
+          if (!target.repo) throw Error(`Missing repository for ${target.name}`);
+          unlisted.push(target.repo);
+        }
         dependencies.push(target.name);
         pending.add(target);
       }

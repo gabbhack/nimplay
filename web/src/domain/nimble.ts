@@ -23,7 +23,7 @@ function manifestTokens(text: string) {
       lex.lastIndex = marker.lastIndex;
       continue;
     }
-    if (word[0] === '#' || /\s/.test(word[0]!)) continue;
+    if (word[0] === '#' || /^\s/.test(word)) continue;
     // A semicolon continues at the enclosing statement's indentation. A
     // block (including an inline task or conditional) owns its own semicolons.
     const columnZero = match.index === 0 || text[match.index - 1] === '\n';
@@ -86,8 +86,8 @@ export function manifest(text: string) {
   const tokens = manifestTokens(text.replace(/\r\n?/g, '\n'));
   const requires = new Set<string>();
   let dir: string | undefined, extensions: string[] | undefined;
-  for (let i = 0; i < tokens.length; i++) {
-    const { word, top } = tokens[i]!;
+  for (const [i, token] of tokens.entries()) {
+    const { word, top } = token;
     if (!top) continue;
     if (/^src_?dir$/i.test(word) && tokens[i + 1]?.word === '=') {
       [dir] = literalValues(tokens, i + 2, 'srcDir');

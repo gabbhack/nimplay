@@ -44,7 +44,8 @@ function encode(data: Uint8Array) {
 }
 
 const encodeJSON = (value: unknown) => encode(encoder.encode(JSON.stringify(value)));
-const decodeJSON = (value: string) => JSON.parse(decoder.decode(bytes(value)));
+const decodeJSON = (value: string | null, fallback: unknown = []): unknown =>
+  value === null ? fallback : JSON.parse(decoder.decode(bytes(value)));
 
 // Directory imports, saved projects and share links must pass the same checks
 // before any open document, compiler selection or dependency is replaced.
@@ -52,13 +53,13 @@ export function validateState(value: unknown) {
   const { source, modules, selected, flags: global, packages, locks: pins = {}, inputs } = decodeProject(value);
   const files = readProject(source, modules);
   const locks = validateLocks(pins);
-  const refs = new Map();
+  const refs = new Map<string, string | undefined>();
   for (const spec of packages) {
     const [name = '', ref, extra] = spec.split('@', 3);
     if (!/^\w[\w.-]{0,127}$/.test(name) || extra !== undefined) throw Error('Invalid package selection.');
     if (ref !== undefined && (ref.length > 128 || !packageRef.test(ref))) throw Error('Invalid package version.');
-    if (ref && Object.hasOwn(locks, name)) {
-      const pin = locks[name]!;
+    const pin = Object.hasOwn(locks, name) ? locks[name] : undefined;
+    if (ref && pin) {
       if (pin.startsWith('cdn-') || (pin.startsWith('tag-') && !pin.startsWith(`tag-${ref}:`))) {
         throw Error('A Git ref cannot use a different jsDelivr pin.');
       }
@@ -75,7 +76,7 @@ export function validateState(value: unknown) {
   return { files, selected: panes, packages, flags, locks, inputs: validateInputs(inputs) };
 }
 
-async function unpack(value: string) {
+async function unpack(value: string): Promise<unknown> {
   const stream = new Blob([bytes(value)]).stream().pipeThrough(new DecompressionStream('gzip'));
   const reader = stream.getReader(), chunks = [];
   let length = 0;
@@ -99,20 +100,25 @@ export async function readLink(hash: string, fallback: string) {
     throw Error('Invalid package selection.');
   }
   if (params.has('z') && ['b', 'files', 'i'].some(key => params.has(key))) throw Error('Conflicting project data.');
-  const payload = params.has('z') ? await unpack(params.get('z')!) : {
-    source: params.has('b') ? decoder.decode(bytes(params.get('b')!)) : fallback,
-    modules: params.has('files') ? decodeJSON(params.get('files')!) : [],
-    inputs: params.has('i') ? decodeJSON(params.get('i')!) : [],
+  const zipped = params.get('z'), source = params.get('b');
+  const payload = zipped !== null ? await unpack(zipped) : {
+    source: source !== null ? decoder.decode(bytes(source)) : fallback,
+    modules: decodeJSON(params.get('files')),
+    inputs: decodeJSON(params.get('i')),
   };
+  if (!payload || typeof payload !== 'object') throw Error('Invalid shared project.');
   const formats = (params.get('f') || '').split(',');
-  const options = params.has('o') ? decodeJSON(params.get('o')!) : [];
+  const options = decodeJSON(params.get('o'));
   if (!Array.isArray(options) || options.length > 6) throw Error('Invalid pane options.');
-  const ids = params.get('v') ? params.get('v')!.split(',') : [];
-  const selected = ids.map((id, i) => ({ ...options[i], id, format: formats[i] || 'run' }));
+  const versions = params.get('v');
+  const selected = (versions ? versions.split(',') : []).map((id, i) => {
+    const pane: unknown = options[i];
+    return { ...(pane && typeof pane === 'object' ? pane : {}), id, format: formats[i] || 'run' };
+  });
   const state = validateState({
     ...payload, selected, flags: params.get('flags') || '',
-    packages: params.has('p') ? params.get('p')!.split(',', packageLimit + 1) : [],
-    locks: params.has('r') ? decodeJSON(params.get('r')!) : {},
+    packages: params.get('p')?.split(',', packageLimit + 1) ?? [],
+    locks: decodeJSON(params.get('r'), {}),
   });
   if (!params.has('b') && !params.has('z') && !params.has('p')) return { ...state, packages: null };
   return state;

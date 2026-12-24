@@ -1,4 +1,4 @@
-import { protocol } from './protocol.ts';
+import { ansiColor, protocol } from './protocol.ts';
 
 // One module per worker. Only the formatter and its manifest cross the network.
 const base = new URL('../compilers/nimpretty/', self.location.href);
@@ -44,7 +44,7 @@ async function format(source) {
   const tool = await self.createTool({
     wasmBinary,
     printErr(line) {
-      const text = line.replace(/\x1b\[[0-9;]*m/g, '').replace('/tmp/input.nim', '');
+      const text = line.replace(ansiColor, '').replace('/tmp/input.nim', '');
       if (text.includes('Error:')) error = text;
     },
   });

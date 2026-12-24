@@ -687,7 +687,7 @@ SDL_Quit()`);
       const { devices } = await import(window.workspace);
       const io = devices(el.parentElement, { display: true });
       window.changes = [];
-      io.connect({ postMessage({ button, down }) { if (button) changes.push([button, down]); } });
+      io.connect({ postMessage({ button, down }) { if (button) window.changes.push([button, down]); } });
       el.addEventListener('pointerdown', event => { window.pointerId = event.pointerId; });
       el.hidden = false;
     });
@@ -696,7 +696,7 @@ SDL_Quit()`);
       await page.mouse.down({ button: 'middle' });
       const changes = await canvas.evaluate((el, type) => {
         if (type === 'blur') window.dispatchEvent(new Event('blur'));
-        else el.dispatchEvent(new PointerEvent(type, { pointerId }));
+        else el.dispatchEvent(new PointerEvent(type, { pointerId: window.pointerId }));
         return window.changes.splice(0);
       }, type);
       assert.deepEqual(changes, [['middle', true], ['middle', false]], type);

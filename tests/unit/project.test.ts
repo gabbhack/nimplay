@@ -15,22 +15,24 @@ const state: ProjectState = {
 const base = 'https://test.invalid/?embed=1';
 const legacy = (values: unknown) => Buffer.from(JSON.stringify(values)).toString('base64url');
 
-test('portable state excludes blobs and queued jobs keep their selected revision', () => {
-  const files = [{ path: 'a.bin', data: new Blob(['a']) }];
-  const installed = [{ name: 'kit', sha, files }];
+void test('portable state excludes blobs and queued jobs keep their selected revision', () => {
+  const data = new Blob(['a']);
+  const files = [{ path: 'a.bin', data }];
+  const kit = { name: 'kit', sha, files };
+  const installed = [kit];
   const captured = captureProject(state, installed);
-  installed[0] = { ...installed[0], sha: 'b'.repeat(40) };
+  installed[0] = { ...kit, sha: 'b'.repeat(40) };
   assert.deepEqual(toPortableState(captured), state);
   assert.deepEqual(toRunInput(captured).packages, [{ name: 'kit', sha, files }]);
-  assert.equal(toRunInput(captured).packages[0].files[0].data, files[0].data);
+  assert.equal(toRunInput(captured).packages[0]?.files[0]?.data, data);
   assert.deepEqual(toRunInput(captureProject(state, installed)).packages, []);
 });
 
-test('legacy Directory links, JSON projects and gzip fragments round trip without a browser', async () => {
+void test('legacy Directory links, JSON projects and gzip fragments round trip without a browser', async () => {
   const short = '#b=ZWNobyA0Mg&v=2.2.16&f=nif&p=kit@v1&r=' + legacy(state.locks);
   const old = await readLink(short, '');
   assert.equal(old.files.get('main.nim'), 'echo 42');
-  assert.equal(old.selected[0].format, 'nif');
+  assert.equal(old.selected[0]?.format, 'nif');
   assert.deepEqual(old.locks, state.locks);
   const saved = validateState(JSON.parse(JSON.stringify(state)));
   const compressed = '#z=' + gzipSync(JSON.stringify(state)).toString('base64url');
@@ -43,7 +45,7 @@ test('legacy Directory links, JSON projects and gzip fragments round trip withou
   }
 });
 
-test('invalid project, input, settings, pins and compiler metadata never reach the workspace', async () => {
+void test('invalid project, input, settings, pins and compiler metadata never reach the workspace', async () => {
   assert.throws(() => readSettings({ ...state, selected: [{ id: '../compiler' }] }));
   assert.throws(() => validateState({ ...state, modules: [['main.nim', 'overwrite']] }));
   assert.throws(() => validateState({ ...state, packages: ['kit@v2', 'kit@v1'] }));
@@ -57,7 +59,7 @@ test('invalid project, input, settings, pins and compiler metadata never reach t
   assert.throws(() => readCatalog([{ ...entry, files: { 'nim.js': { size: -1, sha256: 'a'.repeat(64) } } }]));
 });
 
-test('flag order and diff whitespace options remain explicit', () => {
+void test('flag order and diff whitespace options remain explicit', () => {
   assert.equal(normalizeFlags(' -d:danger  --checks:on  '), '-d:danger --checks:on');
   assert.deepEqual(parseFlags('-d:danger --checks:on --boundChecks:off'), {
     defines: ['danger'], opt: 'speed', checks: true, bounds: false,
