@@ -25,25 +25,15 @@ export interface ProjectState extends ProjectSelection {
 
 type PackageFiles = Pick<PackageNode, 'name' | 'sha' | 'files'>;
 
-export interface RunSnapshot {
-  state: ProjectState;
-  mounted: PackageFiles[];
+export function toRunInput(
+  { source, modules, flags, inputs, locks }: ProjectState,
+  installed: PackageFiles[],
+) {
+  const packages = installed.filter((pkg) => !Object.hasOwn(locks, pkg.name) || locks[pkg.name] === pkg.sha);
+  return { source, modules, flags, cases: inputs, packages };
 }
 
-export function captureProject(state: ProjectState, installed: PackageFiles[]): RunSnapshot {
-  const mounted = installed.filter(
-    (pkg) => !Object.hasOwn(state.locks, pkg.name) || state.locks[pkg.name] === pkg.sha,
-  );
-  return { state, mounted };
-}
-
-export function toPortableState({ state }: RunSnapshot) {
-  return state;
-}
-
-export function toRunInput({ state: { source, modules, flags, inputs }, mounted }: RunSnapshot) {
-  return { source, modules, flags, cases: inputs, packages: mounted };
-}
+export type RunSnapshot = ReturnType<typeof toRunInput>;
 
 export const maxCases = 16,
   maxLength = 16384;

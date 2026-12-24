@@ -13,7 +13,7 @@
   onDestroy(() => actions.clearHighlights(pane));
   const busy = $derived(batch || !!stage);
   const macro = $derived(format === 'macro');
-  const linuxVisible = $derived(format === 'run' && (compiler.supportsLinux || !!linux));
+  const linuxVisible = $derived(format === 'run' && (compiler.installation?.supportsLinux || !!linux));
   const flagTitle = $derived('Pane flags · ' + (pane.effective || 'Default'));
   const verb = $derived(
     format === 'check' ? 'Check' : format === 'run' ? 'Run' : 'Generate ' + (formatNames[format] ?? format),
@@ -110,7 +110,7 @@
       onchange={changeRuntime}
     >
       <option value="wasi">WASI</option>
-      <option value="linux" disabled={!jspi || !compiler.supportsLinux}>Linux ARM64</option>
+      <option value="linux" disabled={!jspi || !compiler.installation?.supportsLinux}>Linux ARM64</option>
     </select>
     <button
       class={['pane-flags', { active: !!pane.flags || !pane.inherit }]}
@@ -175,8 +175,8 @@
       onchange={(e) => changeMode(e.currentTarget.value)}
     >
       <option value="single">1 CPU</option>
-      <option value="threads" disabled={!compiler.threads}>1 CPU · Threads</option>
-      <option value="smp" disabled={!compiler.threads || !smp}>2 CPUs · Threads</option>
+      <option value="threads" disabled={!compiler.installation?.threads}>1 CPU · Threads</option>
+      <option value="smp" disabled={!compiler.installation?.threads || !smp}>2 CPUs · Threads</option>
     </select>
     <label>
       <input
@@ -197,9 +197,9 @@
       />ALSA audio
     </label>
     <small>
-      {!compiler.supportsLinux || !jspi
+      {!compiler.installation?.supportsLinux || !jspi
         ? 'Linux unavailable. Choose WASI or update the compiler and browser.'
-        : !compiler.threads
+        : !compiler.installation.threads
           ? 'Threads require Nim 2.4+.'
           : !smp
             ? '2 CPUs require COOP/COEP.'

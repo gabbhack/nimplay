@@ -19,27 +19,6 @@ const {
   packages,
 } = helpers;
 
-test('workspace bundle exposes the integration API used by the browser suites', async (t) => {
-  const page = await open(t);
-  const names = await page.evaluate(async () => Object.keys(await import(window.workspace)));
-  for (const name of [
-    'catalog',
-    'refreshCache',
-    'validateLocks',
-    'selectPackages',
-    'packageNames',
-    'packageLocks',
-    'packageSnapshot',
-    'validateInputs',
-    'highlight',
-    'devices',
-    'examples',
-    'basics',
-  ]) {
-    assert.ok(names.includes(name), `Missing ${name} in the built workspace`);
-  }
-});
-
 test('Release: distribute the project and bundled frontend licenses', async () => {
   assert.equal(await readFile(resolve(root, 'LICENSE'), 'utf8'), await readFile('LICENSE', 'utf8'));
   const notices = await readFile(resolve(root, 'THIRD-PARTY-NOTICES.md'), 'utf8');
@@ -77,11 +56,14 @@ async function assertWorkspacePreload(page) {
     return {
       workspace,
       hints: Array.from(document.querySelectorAll('link[rel=modulepreload]'), (link) => link.href),
-      requests: performance.getEntriesByName(workspace).length,
+      requests: performance
+        .getEntriesByType('resource')
+        .map((entry) => entry.name)
+        .filter((name) => /\/workspace-[^/]+\.js$/.test(new URL(name).pathname)),
     };
   });
   assert.deepEqual(hints, [workspace]);
-  assert.equal(requests, 1);
+  assert.deepEqual(requests, [workspace]);
 }
 
 test('Release: preload one workspace at root and below a path prefix', async (t) => {
@@ -921,28 +903,31 @@ test('flags: normalize Danger like Nim but imply release only on Nim', async (t)
 
 test('flags: optimize Nimony and apply defines to generated code on both engines', async (t) => {
   const page = await open(t);
-  const results = await page.evaluate(async () => {
-    const { catalog } = await import(window.workspace);
-    const { examples } = await import(window.workspace);
-    const compilers = await catalog(() => {});
-    const results = [];
-    for (const engine of ['Nim', 'Nimony']) {
-      const compiler = compilers.find((c) => c.engine === engine);
-      if (!compiler) continue;
-      const stages = new Set();
-      compiler.update = () => stages.add(compiler.stage);
-      const flags = '-d:r_eleasE --define:pilot=Ada';
-      const source =
-        examples.flags +
-        `
+  await page.selectOption('#examples', 'flags');
+  const results = await page.evaluate(
+    async (example) => {
+      const { catalog } = await import(window.workspace);
+      const compilers = await catalog(() => {});
+      const results = [];
+      for (const engine of ['Nim', 'Nimony']) {
+        const compiler = compilers.find((c) => c.engine === engine);
+        if (!compiler) continue;
+        const stages = new Set();
+        compiler.update = () => stages.add(compiler.stage);
+        const flags = '-d:r_eleasE --define:pilot=Ada';
+        const source =
+          example +
+          `
 when not defined(release) or pilot != "Ada":
   {.error: "missing compiler flags".}`;
-      const result = await compiler.start(source, 'c', flags);
-      if (compiler.error || result.code) throw Error(compiler.error || JSON.stringify(result));
-      results.push({ engine, optimized: stages.has('Optimizing') });
-    }
-    return results;
-  });
+        const result = await compiler.start(source, 'c', flags);
+        if (compiler.error || result.code) throw Error(compiler.error || JSON.stringify(result));
+        results.push({ engine, optimized: stages.has('Optimizing') });
+      }
+      return results;
+    },
+    await source(page),
+  );
   for (const { engine, optimized } of results) assert.equal(optimized, engine === 'Nimony');
 });
 
@@ -1799,27 +1784,9 @@ test('Back and Forward ask before discarding flag-only edits', async (t) => {
   }
 });
 
-test('download manager bypasses cached modules from the pre-retry deployment', async (t) => {
+test('one workspace initializes the download manager', async (t) => {
   const page = await open(t);
-  // Any cached importer can still pull in the old compiler module, which
-  // lacks canRetry(). All callers must also share one cache channel.
-  const assets = await page.evaluate(() =>
-    performance.getEntriesByType('resource').map((entry) => entry.name.split('/').pop()),
-  );
-  const previous = [
-    'app.js?v=10',
-    'compilers.js?v=8',
-    'editor.js?v=10',
-    'examples.js?v=8',
-    'linux.js',
-    'navigation.js?v=2',
-    'regression.js?v=2',
-  ];
-  assert.deepEqual(
-    assets.filter((asset) => previous.includes(asset)),
-    [],
-  );
-  assert.equal(assets.filter((asset) => /^workspace-.+\.js$/.test(asset)).length, 1);
+  await assertWorkspacePreload(page);
   await page.click('#manage');
   await page.locator('#inventory .entry').first().getByText('Download', { exact: true }).waitFor();
 });

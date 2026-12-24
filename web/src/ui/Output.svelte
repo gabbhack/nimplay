@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { download } from '../infrastructure/projects.ts';
   import type { Actions } from './app.ts';
   import { formatIssue } from './output.ts';
   import type { Diagnostic, DisplayResult, PlaygroundPane } from './panes.svelte.ts';
@@ -25,14 +26,6 @@
     })),
   );
   let inspecting = $state(false);
-
-  function download(data: Blob, name: string) {
-    const link = document.createElement('a');
-    link.download = name;
-    link.href = URL.createObjectURL(data);
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  }
 </script>
 
 {#snippet sourceLink(issue: Pick<Diagnostic, 'message' | 'location'>, text: string)}

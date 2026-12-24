@@ -1,11 +1,10 @@
 import { mb, type RunJob } from '../application/run-job.ts';
 import { downloadSize, type Installation } from '../infrastructure/compiler-cache.ts';
-import type { toRunInput } from '../domain/project.ts';
+import type { Pane, RunSnapshot } from '../domain/project.ts';
 import type { WorkerResult } from '../infrastructure/worker-replies.ts';
 
 export interface ScanCommands {
-  snapshot: () => ReturnType<typeof toRunInput>;
-  issueLink: (ids: string[], format: string) => Promise<string>;
+  snapshot: (selected: Pane[]) => { input: RunSnapshot; link: Promise<string> };
 }
 export interface Row {
   id: string;
@@ -88,7 +87,7 @@ function block(text: string, language = '') {
 
 function markdown(
   { range, comparison, binary }: Options,
-  input: ReturnType<typeof toRunInput>,
+  input: RunSnapshot,
   rows: (Row | undefined)[],
   summary: string,
   link: string,
@@ -139,13 +138,13 @@ function markdown(
 }
 
 export function createScan(
-  { snapshot, issueLink }: ScanCommands,
+  { snapshot }: ScanCommands,
   options: Options,
   report: (checked: Row[], message: string, done: boolean) => void,
 ) {
   const { range, binary, compare, format } = options;
   const rows: (Row | undefined)[] = [];
-  let input: ReturnType<typeof toRunInput>,
+  let input: RunSnapshot,
     job: RunJob | undefined,
     summary = '',
     link: Promise<string | undefined>,
@@ -183,11 +182,12 @@ export function createScan(
   async function search() {
     let compiler;
     try {
-      const { source, modules, flags, packages, cases } = (input = snapshot());
-      const ids = range
+      const selected = range
         .filter((_, i) => range.length <= 6 || i === 0 || i === range.length - 1)
-        .map((c) => c.id);
-      link = issueLink(ids, format).catch((error: unknown) => {
+        .map(({ id, revision }) => ({ id, format, revision }));
+      const captured = snapshot(selected);
+      const { source, modules, flags, packages, cases } = (input = captured.input);
+      link = captured.link.catch((error: unknown) => {
         linkError = error instanceof Error ? error.message : String(error);
         return undefined;
       });

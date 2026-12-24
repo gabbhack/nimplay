@@ -10,9 +10,9 @@ export const ansiColor = /\x1b\[[0-9;]*m/g;
 type Linux = NonNullable<Pane['linux']>;
 export interface RunInput {
   linux?: (Pick<Linux, 'mode'> & Partial<Linux>) | undefined;
-  modules?: RunSnapshot['state']['modules'];
-  cases?: RunSnapshot['state']['inputs'] | undefined;
-  packages?: RunSnapshot['mounted'];
+  modules?: RunSnapshot['modules'];
+  cases?: RunSnapshot['cases'] | undefined;
+  packages?: RunSnapshot['packages'];
   target?: string;
 }
 

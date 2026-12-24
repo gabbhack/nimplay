@@ -47,10 +47,12 @@ export class Workspace {
     };
   });
 
+  developmentFirst = $derived(
+    [...this.compilers].sort((a, b) => Number(!!b.revision) - Number(!!a.revision)),
+  );
   groups = $derived.by(() => {
-    const choices = [...this.compilers].sort((a, b) => Number(!!b.revision) - Number(!!a.revision));
     const grouped = new SvelteMap<string, Installation[]>();
-    for (const c of choices) {
+    for (const c of this.developmentFirst) {
       const name = c.revision ? 'Development' : c.name.slice(0, c.name.lastIndexOf('.'));
       const group = grouped.get(name) ?? [];
       group.push(c);

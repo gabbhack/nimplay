@@ -1,3 +1,4 @@
+import { readLibrary } from '../domain/compiler.ts';
 import type { Doc, Editor, Position } from 'codemirror';
 import type { Installation } from '../infrastructure/compiler-cache.ts';
 import { CodeMirror } from './codemirror.ts';
@@ -452,25 +453,11 @@ async function libraryFiles(compiler: Installation, signal: AbortSignal) {
   }
   const zipped = new Blob([await compiler.readFile('stdlib.gz', signal)]).stream();
   const raw = await new Response(zipped.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  const bytes = new Uint8Array(raw);
-  const header = bytes.indexOf(10);
-  const sizes: unknown = JSON.parse(decoder.decode(bytes.subarray(0, header)));
-  if (!sizes || typeof sizes !== 'object' || Array.isArray(sizes)) throw Error('Invalid library header.');
   const files = new Map<string, Uint8Array>();
-  let offset = header + 1;
-  for (const name of Object.keys(sizes)) {
-    const size: unknown = Reflect.get(sizes, name);
-    if (
-      typeof size !== 'number' ||
-      !Number.isSafeInteger(size) ||
-      size < 0 ||
-      offset + size > bytes.byteLength
-    )
-      throw Error('Invalid library offsets.');
+  for (const [name, data] of readLibrary(new Uint8Array(raw), decoder)) {
     if (name.startsWith('/nimony/lib/') && name.endsWith('.nim')) {
-      files.set(name.slice('/nimony/lib/'.length), bytes.subarray(offset, offset + size));
+      files.set(name.slice('/nimony/lib/'.length), data);
     }
-    offset += size;
   }
   if (!files.size) throw Error('This compiler has no bundled Nim sources.');
   return files;

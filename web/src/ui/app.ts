@@ -7,7 +7,7 @@ import { formatDocument } from './format.ts';
 import type { DiffControls } from './diff.ts';
 import { initNavigation } from './navigation.ts';
 import { initCommands, embedded } from './commands.ts';
-import { type Pane, captureProject, toPortableState, toRunInput } from '../domain/project.ts';
+import { type Pane, type ProjectState, toRunInput } from '../domain/project.ts';
 import { shareURL } from '../infrastructure/share.ts';
 import { initPackages, packageNames, packageSnapshot, packageLocks } from './package-selection.svelte.ts';
 import { createEditor } from './editor.ts';
@@ -115,22 +115,15 @@ export function start({
     clearProblem();
   }
 
-  function capture() {
-    return captureProject(
-      {
-        ...project.snapshot(),
-        selected: history.selection(),
-        flags: workspace.flags,
-        packages: packageNames(),
-        locks: packageLocks(),
-        inputs: input.snapshot(),
-      },
-      packageSnapshot(),
-    );
-  }
-
-  function getState() {
-    return toPortableState(capture());
+  function getState(selected = history.selection()): ProjectState {
+    return {
+      ...project.snapshot(),
+      selected,
+      flags: workspace.flags,
+      packages: packageNames(),
+      locks: packageLocks(),
+      inputs: input.snapshot(),
+    };
   }
 
   function projectLink() {
@@ -220,7 +213,7 @@ export function start({
   }
   // Snapshot once before entering the run queue, not when each slot opens.
   function snapshot() {
-    return toRunInput(capture());
+    return toRunInput(getState(), packageSnapshot());
   }
 
   function regressionFlags() {
@@ -313,17 +306,11 @@ export function start({
         compilers,
         copy,
         notice,
-        snapshot: () => ({ ...snapshot(), flags: regressionFlags() }),
-        issueLink: (ids, format) =>
-          shareURL({
-            ...getState(),
-            flags: regressionFlags(),
-            selected: ids.map((id) => ({
-              id,
-              format,
-              revision: compilers.find((c) => c.id === id)?.revision,
-            })),
-          }),
+        snapshot(selected) {
+          const state = getState(selected);
+          state.flags = regressionFlags();
+          return { input: toRunInput(state, packageSnapshot()), link: shareURL(state) };
+        },
       });
     } catch (error) {
       if (aborted()) return;
