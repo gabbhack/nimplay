@@ -7,6 +7,7 @@ import {
   install,
   checkLimits,
   projectGraph,
+  PackageFailure,
   registryIndex,
   type InstalledGraph,
 } from '../../web/src/domain/packages.ts';
@@ -204,27 +205,32 @@ function fixture(read: (signal: AbortSignal) => Promise<Blob>, latest: Installed
       approve: () => false,
     });
   });
-  return { events, result: Effect.either(operation).pipe(Effect.provide(services)) };
+  const result = Effect.either(operation).pipe(Effect.provide(services));
+  async function run(signal = new AbortController().signal) {
+    const value = await Effect.runPromise(result, { signal });
+    return value._tag === 'Left' ? value.left : value.right;
+  }
+  return { events, run };
 }
 
 void test('resolve all manifests first and keep a complete in-memory graph when storage fails', async () => {
-  const { events, result } = fixture(() => Promise.resolve(new Blob(['a'])), null);
-  const completed = await Effect.runPromise(result);
+  const { events, run } = fixture(() => Promise.resolve(new Blob(['a'])), null);
+  const completed = await run();
   assert.deepEqual(events.slice(0, 3), ['resolve:kit', 'resolve:common', 'read:kit0.nim']);
   assert.equal(events.at(-1), 'commit');
-  assert.equal(completed._tag, 'Right');
-  assert.equal(completed.right.stored.size, 0);
-  assert.deepEqual([...completed.right.temporary.keys()], ['kit', 'common']);
-  assert.equal(completed.right.locks.get('common'), newSha);
+  assert.ok(!(completed instanceof PackageFailure));
+  assert.equal(completed.stored.size, 0);
+  assert.deepEqual([...completed.temporary.keys()], ['kit', 'common']);
+  assert.equal(completed.locks.get('common'), newSha);
 });
 
 void test('a concurrent installation cannot replace the planned root or dependency pins', async () => {
-  const { result } = fixture(() => Promise.resolve(new Blob(['a'])), cached());
-  const completed = await Effect.runPromise(result);
-  assert.equal(completed._tag, 'Right');
+  const { run } = fixture(() => Promise.resolve(new Blob(['a'])), cached());
+  const completed = await run();
+  assert.ok(!(completed instanceof PackageFailure));
   for (const name of ['kit', 'common']) {
-    assert.equal(completed.right.stored.get(name)?.sha, oldSha);
-    assert.equal(completed.right.locks.get(name), newSha);
+    assert.equal(completed.stored.get(name)?.sha, oldSha);
+    assert.equal(completed.locks.get(name), newSha);
   }
 });
 
@@ -232,18 +238,71 @@ void test('an oversized concurrent cache is rejected at commit without memory fa
   const latest: InstalledGraph = new Map([
     ['other', { name: 'other', dependencies: [], files: [], size: 64 * 1024 * 1024 }],
   ]);
-  const { result } = fixture(() => Promise.resolve(new Blob(['a'])), latest);
-  const completed = await Effect.runPromise(result);
-  assert.equal(completed._tag, 'Left');
-  assert.equal(completed.left.action, 'Omit');
-  assert.equal(completed.left.latest, latest);
+  const { run } = fixture(() => Promise.resolve(new Blob(['a'])), latest);
+  const completed = await run();
+  assert.ok(completed instanceof PackageFailure);
+  assert.equal(completed.action, 'Omit');
+  assert.equal(completed.latest, latest);
   assert.equal(latest.size, 1);
+});
+
+void test('an already cancelled installation never resolves a dependency', async () => {
+  const { events, run } = fixture(() => Promise.resolve(new Blob()));
+  await assert.rejects(run(AbortSignal.abort()));
+  assert.deepEqual(events, []);
+});
+
+void test('out-of-order reads preserve file order and late cancellation leaves one complete commit', async () => {
+  const controller = new AbortController();
+  const first = Promise.withResolvers<Blob>();
+  let count = 0;
+  const { events, run } = fixture(() => {
+    const index = count++;
+    if (index === 0) return first.promise;
+    if (index === 4) first.resolve(new Blob(['0']));
+    return Promise.resolve(new Blob([String(index)]));
+  });
+  const result = await run(controller.signal);
+  controller.abort();
+  assert.ok(!(result instanceof PackageFailure));
+  const files = result.stored.get('kit')?.files ?? [];
+  assert.deepEqual(
+    files.map((file) => file.path),
+    Array.from({ length: 5 }, (_, i) => `kit${i}.nim`),
+  );
+  assert.deepEqual(await Promise.all(files.map((file) => file.data.text())), ['0', '1', '2', '3', '4']);
+  assert.equal(events.filter((event) => event === 'commit').length, 1);
+});
+
+void test('a failed file cancels its three siblings and keeps the original failure action', async () => {
+  for (const [failure, action] of [
+    [new TypeError('offline'), 'Retry'],
+    [new PackageFailure('too large', 'Omit'), 'Omit'],
+    [Error('invalid data'), 'Notice'],
+  ] as const) {
+    const signals: AbortSignal[] = [];
+    const { events, run } = fixture(
+      (signal) =>
+        new Promise((_, reject) => {
+          signals.push(signal);
+          if (signals.length === 4) reject(failure);
+          else signal.addEventListener('abort', () => reject(Error('Cancelled')), { once: true });
+        }),
+    );
+    const result = await run();
+    assert.ok(result instanceof PackageFailure);
+    assert.equal(result.message, 'kit: ' + failure.message);
+    assert.equal(result.action, action);
+    assert.equal(signals.length, 4);
+    assert.ok(signals.slice(0, 3).every((signal) => signal.aborted));
+    assert.equal(events.includes('commit'), false);
+  }
 });
 
 void test('interruption aborts four outstanding HTTP reads without committing a partial graph', async () => {
   const controller = new AbortController();
   const signals: AbortSignal[] = [];
-  const { events, result } = fixture(
+  const { events, run } = fixture(
     (signal) =>
       new Promise((_, reject) => {
         signals.push(signal);
@@ -251,7 +310,7 @@ void test('interruption aborts four outstanding HTTP reads without committing a 
         if (signals.length === 4) queueMicrotask(() => controller.abort());
       }),
   );
-  await assert.rejects(Effect.runPromise(result, { signal: controller.signal }));
+  await assert.rejects(run(controller.signal));
   assert.equal(signals.length, 4);
   assert.ok(signals.every((signal) => signal.aborted));
   assert.equal(events.includes('commit'), false);
