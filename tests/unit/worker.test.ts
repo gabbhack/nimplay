@@ -16,6 +16,24 @@ void test('worker replies require a known version, event type and payload', () =
     diagnostics: [],
   };
   assert.ok(isReply(valid));
+  const testCase = { input: '', expected: '', actual: '', code: 0, escaped: true };
+  const symbol = { name: 'write', kind: 'function' };
+  assert.ok(
+    isReply({ ...valid, cases: [testCase], wasm: new Blob(), imports: [{ ...symbol, module: 'wasi' }] }),
+  );
+  for (const invalid of [
+    { code: Number.MAX_SAFE_INTEGER + 1 },
+    { diagnostics: Array<unknown>(1) },
+    { wasm: { size: 0 } },
+    { nif: new Uint8Array() },
+    { imports: [symbol] },
+    { exports: [{ ...symbol, name: null }] },
+    { cases: [{ ...testCase, code: 0.5 }] },
+    { cases: [{ ...testCase, escaped: 'yes' }] },
+    { bridgeWarning: false },
+    { compiled: 1 },
+  ])
+    assert.ok(!isReply({ ...valid, ...invalid }));
   assert.ok(!isReply({ ...valid, version: 0 }));
   assert.ok(!isReply({ ...valid, diagnostics: [{}] }));
   assert.ok(!isReply({ version: protocol, type: 'stage', stage: 'Done' }));
@@ -28,6 +46,17 @@ void test('worker replies require a known version, event type and payload', () =
   );
   assert.ok(isReply({ version: protocol, type: 'formatted', output: 'discard' }));
   assert.ok(!isReply({ output: 'discard' }));
+});
+
+void test('display and PCM events require matching dimensions and binary views', () => {
+  const frame = { width: 800, height: 450, data: new Uint8ClampedArray(800 * 450 * 4) };
+  assert.ok(isReply({ version: protocol, type: 'frame', frame }));
+  assert.ok(!isReply({ version: protocol, type: 'frame', frame: { ...frame, width: 801 } }));
+  const format = { rate: 48000, channels: 2, frameBytes: 4 };
+  const pcm = { format, frames: 2, data: new Uint8Array(8) };
+  assert.ok(isReply({ version: protocol, type: 'pcm', pcm }));
+  for (const change of [{ frames: 1 }, { data: pcm.data.buffer }, { format: { ...format, channels: 3 } }])
+    assert.ok(!isReply({ version: protocol, type: 'pcm', pcm: { ...pcm, ...change } }));
 });
 
 void test('worker checks incoming job structure and binary handles before starting a tool', () => {

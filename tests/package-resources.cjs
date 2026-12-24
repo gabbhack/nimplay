@@ -482,6 +482,23 @@ proc show*() =
     assert.ok(!requests.includes(api(repo)));
   });
 
+  test('Packages: reject malformed Git and CDN metadata before downloading any source', async (t) => {
+    const responses = new Map();
+    const tree = github(responses, repo, { 'kit.nim': 'discard' });
+    tree.push({ type: 'tree', path: 'docs', mode: 1 });
+    const { download, requests, error, remove } = await setup(t, '', responses);
+    await download();
+    await error(/kit:/);
+    responses.set(api(repo), { status: 429 });
+    responses.set(listing('HEAD'), { json: { files: [{ name: '/kit.nim', size: 7, hash: false }] } });
+    await download();
+    await error(/jsDelivr fallback failed/);
+    assert.deepEqual(requests, [registry, api(repo), api(repo), listing('HEAD')]);
+    github(responses, repo, { 'kit.nim': 'discard' });
+    await download();
+    await remove.waitFor();
+  });
+
   test('Packages: retry an interrupted file without fetching completed files again', async (t) => {
     const responses = new Map();
     github(responses, repo, { 'kit.nim': 'discard', 'font.ttf': 'font' });
