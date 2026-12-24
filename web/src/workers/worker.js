@@ -1,4 +1,6 @@
-import { resourcePath, resourceKind } from '../../web/src/domain/package-resources.ts';
+import { resourcePath, resourceKind } from '../domain/package-resources.ts';
+import { protocol } from './protocol.ts';
+
 // A fresh worker owns exactly one program. No user source leaves this worker
 // for compilation; the main thread supplies the verified compiler files.
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
@@ -106,6 +108,7 @@ async function mountProject(fs, { modules = [], packages = [] }, linux) {
     write('/tmp', path, text);
   }
   if (!packages.length) return includes;
+
   for (const { name, files } of packages) {
     if (!/^\w[\w.-]*$/.test(name)) throw Error('Invalid package name.');
     for (const { path, data } of files) {
@@ -235,7 +238,7 @@ async function runWasm(bytes, format, execute) {
       binary.destroy();
     }
   }
-  postMessage({ stage: 'Running' });
+  postMessage({ version: protocol, type: 'stage', stage: 'Running' });
   const start = performance.now();
   try { return await execute(module); }
   catch (error) {
@@ -289,7 +292,7 @@ async function runLinux(files, result, options, { linux, cases }) {
     runtime.compiled = true;
     runtime.compileMs = performance.now() - started;
     // The display reports Running once Xwayland is ready for the guest.
-    postMessage({ stage: linux.display ? 'Starting display' : 'Running' });
+    postMessage({ version: protocol, type: 'stage', stage: linux.display ? 'Starting display' : 'Running' });
     const start = performance.now();
     try { return await runCases(program.run, cases); }
     finally { runtime.runMs = performance.now() - start; }
@@ -301,11 +304,11 @@ async function runLinux(files, result, options, { linux, cases }) {
 
 async function runNim(files, source, format, options, project) {
   const link = linksWasm(format);
-  postMessage({ stage: link || format === 'check' ? 'Checking' : 'Compiling' });
+  postMessage({ version: protocol, type: 'stage', stage: link || format === 'check' ? 'Checking' : 'Compiling' });
   const result = await compileNim(files, source, link ? 'run' : format, options, project);
   if (!link) return result;
   const { sources, header } = result;
-  postMessage({ stage: 'Compiling' });
+  postMessage({ version: protocol, type: 'stage', stage: 'Compiling' });
   if (format === 'run' && project.linux) return runLinux(files, result, options, project);
   loadScript(files, 'wasi');
   const sysroot = library(new Uint8Array(await unpack(files['sysroot.gz'])));
@@ -389,7 +392,7 @@ async function runNimony(files, source, format, { defines, opt, checks, bounds }
   // Bare --flags disables both checks. A trailing colon would consume the next argument.
   const modes = (bounds === false ? '' : 'b') + (checks === false ? '' : 'r');
   const flags = modes ? '--flags:' + modes : '--flags';
-  postMessage({ stage: 'Checking' });
+  postMessage({ version: protocol, type: 'stage', stage: 'Checking' });
   await stage('webparse', [], [id + '.p.nif']);
   const check = ['--base:.', '--cpu:wasm32', '--os:standalone', '--bits:32',
     '--define:nimNativeAlloc', ...defines.map(d => '--define:' + d), flags,
@@ -402,7 +405,7 @@ async function runNimony(files, source, format, { defines, opt, checks, bounds }
     return 0;
   }
 
-  postMessage({ stage: 'Compiling' });
+  postMessage({ version: protocol, type: 'stage', stage: 'Compiling' });
   const target = ['--bits:32', '--cpu:le', '--outdir:out'];
   await stage('shoggoth', ['c', ...target, '--os:Standalone', '--stdcachedir:/std',
     flags, '--isMain', '--app:console', id + '.s.nif'], ['out/' + id + '.x.nif'], checked);
@@ -411,7 +414,7 @@ async function runNimony(files, source, format, { defines, opt, checks, bounds }
     null, lowered);
   let input = 'out/' + id + '.c.nif';
   if (opt !== 'none') {
-    postMessage({ stage: 'Optimizing' });
+    postMessage({ version: protocol, type: 'stage', stage: 'Optimizing' });
     // Optimize all reachable modules together. Keep the originals in out/
     // for cross-module inlining; emit the optimized siblings in ./.
     await stage('shoggoth', ['opt', '--cpu:wasm32', '--bits:32', '--outdir:.', ...inputs],
@@ -454,12 +457,16 @@ async function runStandalone(module) {
   return code;
 }
 
-self.onmessage = async ({ data: { job } }) => {
+self.onmessage = async ({ data }) => {
+  const job = data?.payload;
   // Never let a malformed request fall back to Run mode.
-  if (!job?.format || !job.options) {
-    postMessage({ code: 1, output: '', stderr: 'Incompatible compiler client. Reload the page.\n', diagnostics: [] });
+  if (data?.version !== protocol || data.type !== 'compile' || typeof job?.format !== 'string' || !job.format ||
+      !job.options || !job.files ||
+      typeof job.source !== 'string' || !['Nim', 'Nimony'].includes(job.engine)) {
+    postMessage({ version: protocol, type: 'error', error: 'Incompatible compiler client. Reload the page.' });
     return;
   }
+  self.onmessage = null;
   const { engine, files, source, format, options, project = {} } = job;
   let code = 1, failure = '';
   started = performance.now();
@@ -477,9 +484,9 @@ self.onmessage = async ({ data: { job } }) => {
   // Emscripten may translate a thrown print callback into errno 29 (EIO).
   // Never compare a truncated stream or a host error as program stdout.
   if (bytesWritten > maxBytes) {
-    postMessage({ format, truncated: true, compiled: runtime.compiled, code: 1, output: '', stderr: limitMessage + '\n', diagnostics: [] });
+    postMessage({ version: protocol, type: 'result', format, truncated: true, compiled: runtime.compiled, code: 1, output: '', stderr: limitMessage + '\n', diagnostics: [] });
   } else {
     const result = generated ?? stdout.preview();
-    postMessage({ format, code, ...result, ...runtime, stderr: stderr.text() + failure, diagnostics });
+    postMessage({ version: protocol, type: 'result', format, code, ...result, ...runtime, stderr: stderr.text() + failure, diagnostics });
   }
 };

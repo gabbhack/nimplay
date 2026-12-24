@@ -1,3 +1,5 @@
+import { protocol } from './protocol.ts';
+
 // One module per worker. Only the formatter and its manifest cross the network.
 const base = new URL('../compilers/nimpretty/', self.location.href);
 const unavailable = 'Formatter unavailable. Connect or build it with tools/formatter.py.';
@@ -53,6 +55,12 @@ async function format(source) {
 }
 
 self.onmessage = async ({ data }) => {
-  try { postMessage({ output: await format(data) }); }
-  catch (error) { postMessage({ error: error instanceof TypeError ? unavailable : error.message }); }
+  try {
+    if (data?.version !== protocol || data.type !== 'format' || typeof data.source !== 'string') {
+      throw Error('Incompatible formatter client. Reload the page.');
+    }
+    postMessage({ version: protocol, type: 'formatted', output: await format(data.source) });
+  } catch (error) {
+    postMessage({ version: protocol, type: 'error', error: error instanceof TypeError ? unavailable : error.message });
+  }
 };
