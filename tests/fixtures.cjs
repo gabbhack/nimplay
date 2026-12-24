@@ -7,8 +7,8 @@ const { once } = require('node:events');
 const { resolve } = require('node:path');
 const root = resolve(__dirname, '..', process.env.NIMPLAY_SITE || 'dist');
 const { existsSync, readdirSync } = require('node:fs');
-const assets = resolve(root, '_astro');
-const workspace = existsSync(assets) && readdirSync(assets).find((name) => /^workspace\..+\.js$/.test(name));
+const assets = resolve(root, 'assets');
+const workspace = existsSync(assets) && readdirSync(assets).find((name) => /^workspace-.+\.js$/.test(name));
 const packages = require(resolve(root, 'compilers/index.json'));
 const nim = packages.find((p) => p.engine === 'Nim');
 const nimony = packages.find((p) => p.engine === 'Nimony');
@@ -37,7 +37,7 @@ async function open(t, fragment = '', { memory, touch = false } = {}) {
   if (workspace)
     await context.addInitScript((path) => {
       window.workspace = path;
-    }, './_astro/' + workspace);
+    }, './assets/' + workspace);
   const page = await context.newPage();
   if (memory || touch)
     await page.addInitScript((value) => {

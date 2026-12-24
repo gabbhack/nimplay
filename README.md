@@ -526,7 +526,7 @@ Switch the `nim` on PATH and repeat the Nim build to add a version. Each
 build writes `public/compilers/<id>/package.json` and updates the catalog. To
 refresh the catalog after changing packages, run `python3 tools/build.py index`.
 Run `npm run build` after updating the frontend or catalog. Use `nimble frontend`
-to build both the catalog and the static site. Astro writes the page and bundles.
+to build both the catalog and the static site. Vite builds the HTML, Svelte app and classic workers.
 The site step adds compiler assets, licenses and corresponding sources, then
 builds `dist/sw.js` from the final file digests.
 Deploy the entire `dist/` directory. Serve `.js` as JavaScript and enable HTTP compression for
@@ -691,7 +691,7 @@ ESLint checks the application, workers and tests with zero warnings allowed.
 All application code in `web/src/` uses strict TypeScript, including Svelte
 scripts and both classic workers. The browser and workers have separate type
 environments. ESLint applies type-aware rules and rejects JavaScript source
-files and untyped Svelte scripts there. Prettier handles Astro, Svelte,
+files and untyped Svelte scripts there. Prettier handles HTML, Svelte,
 JavaScript, TypeScript, CSS and JSON. Run `npm run format` and `ruff format tools`
 to apply formatting. Generated files and vendored CodeMirror are excluded.
 

@@ -43,7 +43,7 @@ test('workspace bundle exposes the integration API used by the browser suites', 
 test('Release: distribute the project and bundled frontend licenses', async () => {
   assert.equal(await readFile(resolve(root, 'LICENSE'), 'utf8'), await readFile('LICENSE', 'utf8'));
   const notices = await readFile(resolve(root, 'THIRD-PARTY-NOTICES.md'), 'utf8');
-  for (const file of ['svelte/LICENSE.md', 'effect/LICENSE', 'astro/LICENSE']) {
+  for (const file of ['svelte/LICENSE.md', 'effect/LICENSE']) {
     const text = await readFile(resolve('node_modules', file), 'utf8');
     assert.ok(notices.includes(text.trim()), file);
   }
@@ -105,7 +105,7 @@ test('Release: an embedded playground loads below a path prefix', async (t) => {
 test('Release: cannot enter input before the workspace can track edits', async (t) => {
   const page = await open(t);
   const gate = Promise.withResolvers();
-  await page.route('**/_astro/workspace.*.js', async (route) => {
+  await page.route('**/assets/workspace-*.js', async (route) => {
     await gate.promise;
     await route.continue();
   });
@@ -123,7 +123,7 @@ test('Release: cannot enter input before the workspace can track edits', async (
 test('Release: a missing playground bundle leaves visible reload guidance', async (t) => {
   const page = await open(t);
   const fallback = page.getByText(/Loading NimPlay.*reload/i);
-  await page.route('**/_astro/Playground.*.js', (route) => route.fulfill({ status: 404 }), { times: 1 });
+  await page.route('**/assets/index-*.js', (route) => route.fulfill({ status: 404 }), { times: 1 });
   await page.reload({ waitUntil: 'networkidle' });
   assert.ok(await fallback.isVisible());
   await page.reload();
@@ -141,7 +141,7 @@ for (const [failure, response] of [
   test(`Release: a ${failure} shows reload guidance`, async (t) => {
     const page = await open(t);
     await page.setViewportSize({ width: 360, height: 640 });
-    await page.route('**/_astro/workspace.*.js', (route) => route.fulfill(response));
+    await page.route('**/assets/workspace-*.js', (route) => route.fulfill(response));
     await page.reload({ waitUntil: 'networkidle' });
     assert.ok(await page.getByText(/Could not load the workspace.*Reload/).isVisible());
     assert.ok(await page.isDisabled('#run'));
@@ -1803,7 +1803,7 @@ test('download manager bypasses cached modules from the pre-retry deployment', a
     assets.filter((asset) => previous.includes(asset)),
     [],
   );
-  assert.equal(assets.filter((asset) => /^workspace\..+\.js$/.test(asset)).length, 1);
+  assert.equal(assets.filter((asset) => /^workspace-.+\.js$/.test(asset)).length, 1);
   await page.click('#manage');
   await page.locator('#inventory .entry').first().getByText('Download', { exact: true }).waitFor();
 });

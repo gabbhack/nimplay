@@ -1,15 +1,3 @@
----
-import Playground from '../ui/Playground.svelte';
-import '../ui/styles.css';
-import '../ui/runtime.css';
-import '../ui/projects.css';
-import '../ui/examples.css';
-import '../ui/diff.css';
-import '../ui/regression.css';
-import '../ui/navigation.css';
-import '../ui/commands.css';
----
-
 <!doctype html>
 <html lang="en">
   <head>
@@ -28,13 +16,12 @@ import '../ui/commands.css';
     <link rel="license" href="THIRD-PARTY-NOTICES.md" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="assets/logo_bw.png" />
-    <link rel="stylesheet" href="codemirror/lib/codemirror.css" />
-    <script is:inline src="codemirror/lib/codemirror.js"></script>
-    <script is:inline src="codemirror/mode/nim/nim.js"></script>
+    <link vite-ignore rel="stylesheet" href="codemirror/lib/codemirror.css" />
+    <script vite-ignore src="codemirror/lib/codemirror.js"></script>
+    <script vite-ignore src="codemirror/mode/nim/nim.js"></script>
   </head>
   <body data-view="editor">
-    <Playground client:only="svelte">
-      <p slot="fallback">Loading NimPlay… If the editor does not appear, reload the page.</p>
-    </Playground>
+    <p id="fallback">Loading NimPlay… If the editor does not appear, reload the page.</p>
+    <script type="module" src="./src/start.ts"></script>
   </body>
 </html>

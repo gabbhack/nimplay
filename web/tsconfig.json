@@ -1,13 +1,20 @@
 {
-  "extends": "astro/tsconfigs/strict",
   "compilerOptions": {
     "strict": true,
     "allowJs": false,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
-    "types": ["astro/client"]
+    "types": ["vite/client"],
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "skipLibCheck": true
   },
-  "include": [".astro/types.d.ts", "src/**/*"],
+  "include": ["src/**/*"],
   "exclude": ["src/workers"]
 }
