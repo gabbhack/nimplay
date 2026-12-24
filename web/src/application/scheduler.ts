@@ -1,5 +1,3 @@
-import * as Effect from 'effect/Effect';
-
 interface Ticket {
   cost: number;
   start: () => void;
@@ -24,26 +22,27 @@ export class Scheduler {
     }
   }
 
-  acquire(smp: boolean) {
-    // Register cleanup before waiting so interruption cannot lose a granted slot.
-    return Effect.acquireRelease(
-      Effect.sync(() => {
-        let start!: () => void;
-        const promise = new Promise<void>((resolve) => {
-          start = resolve;
-        });
-        const ticket = { cost: smp ? this.capacity : 1, start };
-        this.waiting.push(ticket);
-        this.schedule();
-        return { promise, ticket };
-      }),
-      ({ ticket }) =>
-        Effect.sync(() => {
-          const index = this.waiting.indexOf(ticket);
-          if (index >= 0) this.waiting.splice(index, 1);
-          else this.available += ticket.cost;
-          this.schedule();
-        }),
-    ).pipe(Effect.flatMap(({ promise }) => Effect.promise(() => promise)));
+  async run<A>(smp: boolean, signal: AbortSignal, work: () => Promise<A>): Promise<A> {
+    signal.throwIfAborted();
+    let start!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      start = resolve;
+    });
+    const ticket = { cost: smp ? this.capacity : 1, start };
+    signal.addEventListener('abort', start, { once: true });
+    this.waiting.push(ticket);
+    this.schedule();
+    try {
+      await ready;
+      signal.removeEventListener('abort', start);
+      signal.throwIfAborted();
+      return await work();
+    } finally {
+      // An abort can race admission. Release only if schedule already took the ticket.
+      const index = this.waiting.indexOf(ticket);
+      if (index >= 0) this.waiting.splice(index, 1);
+      else this.available += ticket.cost;
+      this.schedule();
+    }
   }
 }
