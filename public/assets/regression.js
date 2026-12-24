@@ -1,4 +1,4 @@
-import { downloadSize, mb } from './compilers.js?v=7';
+import { downloadSize, mb } from './compilers.js?v=8';
 
 // Each probe receives whether the result differs from the oldest version.
 function* bisect(count) {

@@ -252,7 +252,7 @@ footer, .package-note { color: var(--dim); padding: 10px 18px; border-top: 1px s
   text-overflow: ellipsis; font: 12px var(--mono); background: var(--bar);
 }
 .pane-flags.active { color: var(--accent); }
-@container (max-width: 615px) {
+@container (max-width: 760px) {
   #panes { grid-auto-rows: minmax(220px, 1fr); }
   .state { order: 2; flex: 1 1 40%; margin: 0 6px; }
   .pane-tools .pane-flags { order: 1; }

@@ -62,6 +62,8 @@ def metadata(folder, files):
 def describe(folder, engine, version, files, formats, revision=None):
     entry = {'id': folder.name, 'engine': engine, 'version': version,
              'formats': formats, 'files': metadata(folder, files)}
+    if engine == 'Nim':
+        entry['linux'] = True
     if revision:
         entry['revision'] = revision
     (folder / 'package.json').write_text(json.dumps(entry, indent=2) + '\n')
@@ -116,6 +118,17 @@ def catalog():
             item['folder'] = folder.name
         for entry in nim:
             entry['files'].update(shared)
+        # Old, locally cached compilers do not understand the ARM64 target.
+        linux = [e for e in nim if e.pop('linux', False)]
+        if linux:
+            from linux import build as build_linux
+            folder = PACKAGES / 'linux'
+            assets = {}
+            for layer, files in build_linux(folder).items():
+                for name, info in metadata(folder, files).items():
+                    assets[name] = {**info, 'layer': layer}
+            for entry in linux:
+                entry['linux'] = assets
     entries.sort(key=lambda e: (e['engine'] == 'Nim', 'revision' not in e,
                                 tuple(map(int, e['version'].split('.')))),
                  reverse=True)

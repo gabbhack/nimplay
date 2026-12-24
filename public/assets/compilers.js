@@ -21,31 +21,36 @@ async function sha256(bytes) {
 // expose the coarse deviceMemory estimate.
 const serial = navigator.deviceMemory <= 4 || navigator.userAgentData?.mobile ||
   matchMedia('(pointer: coarse)').matches;
-let available = serial ? 1 : 2;
+const capacity = serial ? 1 : 2;
+let available = capacity;
 const waiting = [];
 
-function acquireSlot(signal) {
-  if (available) {
-    available--;
-    return;
+// An SMP machine occupies both slots. Preserve FIFO even if a one-slot
+// job behind it could start sooner. Cancelling the head unblocks the next.
+function schedule() {
+  while (waiting.length && waiting[0].cost <= available) {
+    const { cost, signal, resolve } = waiting.shift();
+    available -= cost;
+    signal.onabort = null;
+    resolve();
   }
+}
+
+function acquireSlot(signal, cost) {
   return new Promise((resolve, reject) => {
-    const resume = () => {
-      signal.onabort = null;
-      resolve();
-    };
+    const job = { cost, signal, resolve };
     signal.onabort = () => {
-      waiting.splice(waiting.indexOf(resume), 1);
+      waiting.splice(waiting.indexOf(job), 1);
       reject(signal.reason);
+      schedule();
     };
-    waiting.push(resume);
+    waiting.push(job);
+    schedule();
   });
 }
 
-function releaseSlot() {
-  if (waiting.length) waiting.shift()();
-  else available++;
-}
+export const jspi = typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
+export const smp = globalThis.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined';
 
 export async function catalog(update) {
   // Snapshot before fetching: a slow response must not supersede a catalog
@@ -91,13 +96,25 @@ export function sizeOf(items, missing = false) {
 }
 
 export function downloadSize(panes) {
-  return sizeOf(panes.map(({ compiler, format }) => ({ files: compiler.filesFor(format) })), true);
+  return sizeOf(panes.map(({ compiler, format, linux }) => ({ files: compiler.filesFor(format, linux) })), true);
 }
 
 class Installations {
   constructor(entries, update) {
     this.files = new Map();
+    // Standalone download rows: Linux components are shared across versions,
+    // not required for a WASI installation and removable independently.
+    const labels = { core: 'Linux ARM64', display: 'Linux · SDL2 / X11', audio: 'Linux · ALSA', smp: 'Linux · SMP' };
+    const assets = entries.find(c => c.linux)?.linux;
+    this.layers = {};
+    if (assets) {
+      for (const [layer, name] of Object.entries(labels)) {
+        const files = Object.fromEntries(Object.entries(assets).filter(([, meta]) => meta.layer === layer));
+        this.layers[layer] = new Compiler({ id: 'linux', engine: 'Linux', name, files }, update, this);
+      }
+    }
     this.items = entries.map(entry => new Compiler(entry, update, this));
+    this.inventory = this.items.concat(Object.values(this.layers));
   }
 
   lock(action, signal) {
@@ -115,14 +132,14 @@ class Installations {
       return false;
     }
     const keys = new Set((await this.cache.keys()).map(req => req.url));
-    const incomplete = this.items.filter(item => !item.complete);
+    const incomplete = this.inventory.filter(item => !item.complete);
     for (const file of this.files.values()) file.cached = keys.delete(file.url);
     // If deletion leaves only SDK files, keep them removable on the last
     // frontend's row (or one Nim row on reload), not on every Nim version.
     this.sdkRow = this.items.find(c => c.engine === 'Nim' && c.hasFrontend) ||
       this.sdkRow || this.items.find(c => c.engine === 'Nim');
     for (const item of incomplete) if (item.complete) item.error = '';
-    for (const item of this.items) {
+    for (const item of this.inventory) {
       // Restoring the SDK can fill the last gap in another compiler. Its
       // remaining files have not been checked by the restoring compiler.
       if (!item.complete) item.verified = false;
@@ -140,7 +157,7 @@ class Installations {
   // Never delete an SDK still referenced by another frontend, including a
   // resumable one. If the inventory is unavailable, do not guess ownership.
   async remove(item) {
-    const others = this.items.filter(c => c !== item);
+    const others = this.inventory.filter(c => c !== item);
     const local = new Set(others.filter(c => c.files.some(f => !f.folder && f.memory)).flatMap(c => c.files));
     for (const file of item.files) if (!local.has(file)) file.memory = null;
     if (!this.cache) return;
@@ -209,14 +226,17 @@ class Component {
 }
 
 class Compiler {
-  constructor({ id, engine, version, revision, formats = [], files }, update, store) {
+  constructor({ id, engine, name, version, revision, formats = [], files, linux }, update, store) {
     this.store = store;
     this.installation = this;
     this.id = id;
     this.engine = engine;
     this.formats = [...formats, 'wasm', 'wat'];
     this.revision = revision;
-    this.name = revision ? (engine === 'Nim' ? 'Nim devel' : 'Nimony HEAD') : `${engine} ${version}`;
+    this.linux = !!linux;
+    const [major, minor] = version?.split('.').map(Number) || [];
+    this.threads = this.linux && (major > 2 || (major === 2 && minor >= 4));
+    this.name = revision ? (engine === 'Nim' ? 'Nim devel' : 'Nimony HEAD') : name || `${engine} ${version}`;
     this.label = revision ? `${this.name} · ${version} · ${revision.slice(0, 7)}` : this.name;
     this.files = Object.entries(files).map(([name, meta]) => {
       const url = new URL(`${meta.folder || id}/${name}?v=${meta.sha256}`, base).href;
@@ -248,7 +268,16 @@ class Compiler {
     }
   }
 
-  filesFor(format) {
+  layersFor(linux) {
+    if (!linux || !this.linux) return [];
+    const { core, display, audio, smp } = this.store.layers;
+    return [core, linux.display && display, linux.audio && audio, linux.mode === 'smp' && smp].filter(Boolean);
+  }
+
+  filesFor(format, linux) {
+    if (format === 'run' && linux && this.linux) {
+      return this.files.filter(file => !file.folder).concat(this.layersFor(linux).flatMap(layer => layer.files));
+    }
     return !format || ['run', 'wasm', 'wat'].includes(format) ? this.files : this.files.filter(file => !file.folder);
   }
 
@@ -299,7 +328,7 @@ class Compiler {
   // to fetch and before writing: another tab may install or remove the SDK.
   async load(signal, transfer, files) {
     if (files.every(f => f.memory)) {
-      if (files.length === this.files.length) this.installation.verified = true;
+      if (files === this.files) this.installation.verified = true;
       return files.map(f => f.memory);
     }
     const data = new Map(), repairs = new Set();
@@ -343,7 +372,7 @@ class Compiler {
         if (!persistent || !await this.commit(data, repairs, signal)) {
           for (const file of files) file.memory = data.get(file);
         }
-        if (files.length === this.files.length) this.installation.verified = true;
+        if (files === this.files) this.installation.verified = true;
       }, signal);
       signal.throwIfAborted();
       if (!missing) return files.map(f => data.get(f));
@@ -380,46 +409,63 @@ class Compiler {
 
   // No source means install only. A new worker for each execution also resets
   // compiler globals, WASM memory, and the filesystem between programs.
-  async start(source, format = 'run', flags = '', project = {}) {
+  async start(source, format = 'run', flags = '', project = {}, devices) {
     if (this.stage) return;
     const request = this.request = new AbortController();
     const { signal } = request;
     this.error = '';
     this.removalError = '';
-    let worker, timer, reserved = false;
+    let worker, timer, reserved = 0;
+    const linux = source !== undefined && format === 'run' ? project.linux : undefined;
     try {
       const options = parseFlags(flags);
       if (format !== 'run' && !this.formats.includes(format)) {
         throw Error(`Unsupported output format for ${this.name}`);
       }
+      if (linux) {
+        if (!this.linux) throw Error('This compiler does not support Linux ARM64.');
+        if (!jspi) throw Error('Linux requires WebAssembly JSPI. Select WASI or update your browser.');
+        if (linux.mode !== 'single' && !this.threads) throw Error('Linux threads require Nim 2.4 or newer.');
+        if (linux.mode === 'smp' && !smp) throw Error('Two CPUs require a cross-origin isolated page (COOP/COEP).');
+      }
       if (source !== undefined) {
         this.stage = 'Queued';
         this.update();
-        await acquireSlot(signal);
-        reserved = true;
+        const cost = linux?.mode === 'smp' ? capacity : 1;
+        await acquireSlot(signal, cost);
+        reserved = cost;
         signal.throwIfAborted();
       }
       const transfer = [];
       // Another pane can still see a missing SDK file while we wait for the
       // cache lock. Share the finished download until commit or memory fallback,
       // and release our interest immediately if the load fails or is cancelled.
-      const required = this.filesFor(source === undefined ? null : format);
+      const required = this.filesFor(source === undefined ? null : format, linux);
       const data = await this.load(signal, transfer, required).finally(() => {
         for (const file of required) file.release(this);
       });
       signal.throwIfAborted();
+      // A Linux run verifies the requested layers, not a WASI installation.
+      for (const layer of this.layersFor(linux)) layer.verified = true;
       if (source === undefined) return;
       this.stage = 'Starting';
       this.update();
       // v1 ignored format and always ran the source. Also nest the payload so
       // a stale worker served at the new URL cannot read the source or files.
-      worker = new Worker(new URL('./worker.js?v=8', import.meta.url));
+      worker = new Worker(new URL('./worker.js?v=9', import.meta.url));
       const files = Object.fromEntries(required.map((file, i) => [file.name, data[i]]));
       return await new Promise((resolve, reject) => {
         signal.onabort = () => resolve();
         timer = setTimeout(() => reject(Error('Execution timed out after 30 seconds.')), 30000);
         worker.onerror = event => reject(Error(event.message || 'Compiler worker stopped.'));
         worker.onmessage = ({ data }) => {
+          if (linux && (data.frame || data.pcm)) {
+            try {
+              if (data.frame) devices?.paint(data.frame);
+              else devices?.play(data.pcm);
+            } catch (error) { reject(error); }
+            return;
+          }
           if (!data.stage) {
             if (data.format !== format) return reject(Error('Incompatible compiler worker. Reload the page.'));
             return resolve(data);
@@ -428,7 +474,8 @@ class Compiler {
           this.update();
         };
         const job = { engine: this.engine, files, source, format, options,
-          project: this.engine === 'Nim' ? project : { cases: project.cases } };
+          project: this.engine === 'Nim' ? { ...project, linux } : { cases: project.cases } };
+        devices?.connect(worker);
         worker.postMessage({ job }, required.every(f => f.memory) ? [] : transfer);
       });
     } catch (error) {
@@ -438,7 +485,8 @@ class Compiler {
       request.abort();
       this.request = null;
       worker?.terminate();
-      if (reserved) releaseSlot();
+      available += reserved;
+      schedule();
       this.stage = '';
       this.update();
     }

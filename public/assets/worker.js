@@ -124,7 +124,24 @@ async function compileNim(files, source, format, { defines, opt, checks, bounds 
   fs.mkdir('/out');
   fs.writeFile('/tmp/main.nim', source);
   await mountProject(fs, project);
-  const args = [format, ...defines.map(d => 'define:' + d), 'opt:' + opt];
+  const linux = format === 'run' && project.linux;
+  if (linux) {
+    // Old releases assume TinyCC always means x86. Patch only the temporary
+    // Linux copy, never the original package, WASI, or generated-code views.
+    for (const path of ['/nim/lib/std/sysatomics.nim', '/nim/lib/system/atomics.nim']) {
+      if (!fs.analyzePath(path).exists) continue;
+      const original = fs.readFile(path, { encoding: 'utf8' });
+      let text = original;
+      if (text.includes('__tcc_cas')) {
+        text = text.replace('elif defined(tcc):', 'elif defined(tcc) and not defined(arm64):');
+      }
+      // cpuRelax's inline assembler is not accepted by ARM64 TinyCC.
+      text = text.replace('asm volatile("" ::: "memory");', '{ extern int sched_yield(void); sched_yield(); }');
+      if (text !== original) fs.writeFile(path, text);
+    }
+  }
+  const target = linux ? (linux.mode === 'single' ? 'linuxarm' : 'linuxthreads') : format;
+  const args = [target, ...defines.map(d => 'define:' + d), 'opt:' + opt];
   if (checks !== undefined) args.push('checks:' + (checks ? 'on' : 'off'));
   if (bounds !== undefined) args.push('boundchecks:' + (bounds ? 'on' : 'off'));
   const expand = format === 'macro' || format === 'arc';
@@ -202,9 +219,9 @@ async function runWasm(bytes, format, execute) {
   } finally { runtime.runMs = performance.now() - start; }
 }
 
-async function runCases(module, cases = []) {
+async function runCases(execute, cases = []) {
   if (cases[0]?.expected === undefined) {
-    return self.nimWasi.run(module, stdout.write, stderr.write, encoder.encode(cases[0]?.input ?? ''));
+    return execute(encoder.encode(cases[0]?.input ?? ''), stdout.write);
   }
   runtime.cases = [];
   let exit = 0;
@@ -212,9 +229,11 @@ async function runCases(module, cases = []) {
     const out = stream();
     let code = 1, trap;
     try {
-      code = await self.nimWasi.run(module, out.write, stderr.write, encoder.encode(input));
+      code = await execute(encoder.encode(input), out.write, cases.length > 1);
     } catch (error) {
-      if (bytesWritten > maxBytes) throw error;
+      // Propagate the Linux subprocess limit rather than reporting a case
+      // trap and starting the next case with a fresh allowance.
+      if (error.code === 'ENOBUFS' || bytesWritten > maxBytes) throw error;
       trap = error.message || String(error);
       logLine(`Case ${runtime.cases.length + 1}: ${trap}`);
     }
@@ -229,6 +248,31 @@ async function runCases(module, cases = []) {
   return exit;
 }
 
+async function runLinux(files, result, options, { linux, cases }) {
+  const assets = {};
+  await Promise.all(Object.keys(files).filter(name => name.endsWith('.gz')).map(async name => {
+    assets[name.slice(0, -3)] = await unpack(files[name]);
+  }));
+  loadScript(assets, 'linux');
+  if (linux.display) loadScript(assets, 'display');
+  runtime.linux = true;
+  let program;
+  try {
+    program = await self.nimLinux.build(result, assets, options.opt, maxBytes, stderr.write,
+      linux.display ? self.nimDisplay.start : null);
+    if (!program) return 1;
+    runtime.compiled = true;
+    runtime.compileMs = performance.now() - started;
+    postMessage({ stage: 'Running' });
+    const start = performance.now();
+    try { return await runCases(program.run, cases); }
+    finally { runtime.runMs = performance.now() - start; }
+  } catch (error) {
+    if (error.code === 'ENOBUFS') account(maxBytes + 1);
+    throw error;
+  } finally { await program?.stop(); }
+}
+
 async function runNim(files, source, format, options, project) {
   const link = linksWasm(format);
   postMessage({ stage: link || format === 'check' ? 'Checking' : 'Compiling' });
@@ -236,6 +280,7 @@ async function runNim(files, source, format, options, project) {
   if (!link) return result;
   const { sources, header } = result;
   postMessage({ stage: 'Compiling' });
+  if (format === 'run' && project.linux) return runLinux(files, result, options, project);
   loadScript(files, 'wasi');
   const sysroot = library(new Uint8Array(await unpack(files['sysroot.gz'])));
   sysroot.push(['nimbase.h', header]);
@@ -243,7 +288,8 @@ async function runNim(files, source, format, options, project) {
   const clang = await WebAssembly.compile(await unpack(files['clang.wasm.gz']));
   const lld = await WebAssembly.compile(await unpack(files['lld.wasm.gz']));
   const bytes = await self.nimWasi.build(clang, lld, sysroot, sources, stderr.write, options.opt);
-  return runWasm(bytes, format, module => runCases(module, project.cases));
+  return runWasm(bytes, format, module => runCases(
+    (input, write) => self.nimWasi.run(module, write, stderr.write, input), project.cases));
 }
 
 function library(bytes) {

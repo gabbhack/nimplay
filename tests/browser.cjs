@@ -62,10 +62,11 @@ function source(page) {
 }
 
 // A fresh worker for every invocation, including the second (invalid) source.
-test('all compilers: imports, UTF-8 output, version, diagnostics', async t => {
+async function checkCompilers(t, linux) {
   const page = await open(t);
   for (const pkg of packages) {
-    const result = await page.evaluate(async id => {
+    if (linux && !pkg.linux) continue;
+    const result = await page.evaluate(async ({ id, linux }) => {
       const { catalog } = await import('./assets/compilers.js');
       const compiler = (await catalog(() => {})).find(item => item.id === id);
       const valid = await compiler.start(`import std/strutils
@@ -93,6 +94,7 @@ else:
   import std/syncio
   echo "Nimony"
 echo "héllo".toUpperAscii()`, 'run', '', {
+        linux,
         modules: [['lib/bridge.nim', 'import helper, pkg/extra\nproc answer*(x: int): int = x + value + extraValue'],
           ['helper.nim', 'const value* = 1'], ['extra.nim', 'const extraValue* = 100']],
         // An ordinary nested import must pick the project helper, while
@@ -102,15 +104,15 @@ echo "héllo".toUpperAscii()`, 'run', '', {
           { path: 'helper.nim', data: new Blob(['const value* = 100']) },
         ] }],
       });
-      const invalid = await compiler.start('when not declared(echo): import std/syncio\nlet total = 123\necho totl');
+      const invalid = await compiler.start('when not declared(echo): import std/syncio\nlet total = 123\necho totl', 'run', '', { linux });
       await compiler.remove();
       return { valid, invalid, error: compiler.error };
-    }, pkg.id);
+    }, { id: pkg.id, linux });
     const label = `${pkg.id}: ${JSON.stringify(result)}`;
     assert.equal(result.error, '', label);
     assert.equal(result.valid?.code, 0, label);
     const expected = pkg.engine === 'Nim'
-      ? `${pkg.version}\nwasm32 true\n17\nuse 1\nuse 2\ndestroy 2\nHéLLO\ndestroy 1\n`
+      ? `${pkg.version}\n${linux ? 'arm64 false' : 'wasm32 true'}\n17\nuse 1\nuse 2\ndestroy 2\nHéLLO\ndestroy 1\n`
       : 'Nimony\nHéLLO\n';
     assert.equal(result.valid.output, expected, label);
     if (pkg.engine === 'Nim') {
@@ -124,7 +126,13 @@ echo "héllo".toUpperAscii()`, 'run', '', {
     assert.match(issue.message, /totl/);
     console.log('OK', pkg.id);
   }
-});
+}
+
+test('all compilers: imports, UTF-8 output, version, diagnostics', t => checkCompilers(t));
+if (packages.some(p => p.linux)) {
+  test('all Linux compilers: imports, UTF-8 output, version, diagnostics', t =>
+    checkCompilers(t, { mode: 'single', display: false, audio: false }));
+}
 
 test('generate the main module with every advertised backend without running it', async t => {
   const page = await open(t);
@@ -1361,7 +1369,7 @@ async function cachedFiles(page) {
 // with stale tab-local state, not just BroadcastChannel's fast path.
 async function ignoreCacheUpdates(...pages) {
   await Promise.all(pages.map(page => page.evaluate(async () => {
-    const { cacheChanges } = await import('./assets/compilers.js?v=7');
+    const { cacheChanges } = await import('./assets/compilers.js?v=8');
     if (cacheChanges) cacheChanges.onmessage = null;
   })));
 }
@@ -2605,3 +2613,4 @@ require('./navigation.cjs')(helpers);
 require('./commands.cjs')(helpers);
 require('./offline.cjs')(helpers);
 require('./development.cjs')(helpers);
+require('./linux.cjs')(helpers);
