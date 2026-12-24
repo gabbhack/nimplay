@@ -42,7 +42,7 @@ export function initExamples(load, compilers) {
       if (item.formats) option.dataset.formats = item.formats;
       if (compilers && item.selected) {
         option.disabled = item.selected.some(({ id, format, linux }) =>
-          !compilers.some(c => c.id === id && (!linux || (jspi && c.linux)) && (format === 'run' || c.formats.includes(format))));
+          !compilers.some(c => c.id === id && (!linux || (jspi && c.supportsLinux)) && (format === 'run' || c.formats.includes(format))));
       }
       group.append(option);
     }

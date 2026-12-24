@@ -197,7 +197,10 @@ proc generate(format: string) =
           graph.compilePipelineProject()
           if conf.errorCounter > 0: quit(1)
           return
-      when NimMajor >= 2: conf.initOrcDefines()
+      when NimMajor >= 2:
+        # Only generated-code views use the compiler's default memory manager.
+        # Linux Run has already selected ARC, just like WASI.
+        if not linuxArm: conf.initOrcDefines()
       if conf.exc == excNone:
         conf.exc = if conf.backend == backendCpp: excCpp else: excSetjmp
     if not conf.ccHasSaneOverflow:
