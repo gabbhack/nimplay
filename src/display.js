@@ -49,7 +49,7 @@ export async function start(vm, wasm) {
   postMessage({ stage: 'Running' });
   return {
     env: { NIMPLAY_DISPLAY: '1', DISPLAY: ':0', XDG_RUNTIME_DIR: '/run/user/0', WAYLAND_DISPLAY: 'wayland-0',
-      SDL_VIDEODRIVER: 'x11', SDL_RENDER_DRIVER: 'software', SDL_FRAMEBUFFER_ACCELERATION: '0' },
+      SDL_VIDEODRIVER: 'x11', SDL_VIDEO_DRIVER: 'x11', SDL_RENDER_DRIVER: 'software', SDL_FRAMEBUFFER_ACCELERATION: '0' },
     dispose() {
       clearInterval(timer);
       self.onmessage = null;

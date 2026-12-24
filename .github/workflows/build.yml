@@ -81,7 +81,7 @@ jobs:
         with:
           node-version: '24.x'
       - run: npm ci
-      - run: sudo apt-get update && sudo apt-get install -y libarchive-tools
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-tools clang lld
       - uses: actions/cache@v4
         with:
           path: build/linux

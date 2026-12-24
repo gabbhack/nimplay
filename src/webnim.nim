@@ -215,5 +215,14 @@ proc generate(format: string) =
     # replace the C entry point with wasi_main.c once ARC teardown is in place.
     if wasi: conf.globalOptions.incl optNoMain
     cgenWriteModules(graph.backend, conf)
+    if linuxArm:
+      # Let Nim resolve relative paths, macros and conditional .compile
+      # pragmas. The worker matches these names to installed package blobs;
+      # never forward custom compiler arguments, commands or linker flags.
+      var paths: seq[string]
+      for unit in conf.toCompile:
+        if CfileFlag.External in unit.flags:
+          paths.add normalizedPath(unit.cname.string)
+      if paths.len > 0: writeFile("/out/package-c", paths.join("\n"))
 
 generate(paramStr(1))

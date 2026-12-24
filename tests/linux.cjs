@@ -15,6 +15,9 @@ module.exports = ({ test, assert, open, run, source, setSource, packages, nimony
     assert.match(section('libbsd'), /Redistribution and use in source and binary forms/i);
     assert.match(section('libx11'), /Permission is hereby granted/i);
     assert.match(section('alsa-lib'), /GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1/);
+    for (const lib of ['sdl3', 'sdl3_ttf', 'sdl3_image']) {
+      assert.match(section(lib), /Permission is granted to anyone/i);
+    }
     const pins = await page.request.get(new URL('linux.sha256', page.url()).href);
     assert.ok(pins.ok());
     for (const [, file] of (await pins.text()).matchAll(/\/([^/\s]+\.apk)$/gm)) {
@@ -371,6 +374,39 @@ echo countProcessors(), " ", resultValue`;
     await canvas.press('KeyA');
     await page.locator('.state').filter({ hasText: 'Exit 0' }).waitFor();
     assert.equal(await page.textContent('.result'), 'Window closed\n');
+  });
+
+  test('Linux: SDL3, TTF and Image load together and a click reaches the window', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.check('.linux-display');
+    await setSource(page, `
+proc TTF_Init(): bool {.cdecl, importc, dynlib: "libSDL3_ttf.so.0".}
+proc IMG_Version(): cint {.cdecl, importc, dynlib: "libSDL3_image.so.0".}
+{.push cdecl, importc, dynlib: "libSDL3.so.0".}
+proc SDL_Init(flags: uint32): bool
+proc SDL_CreateWindow(title: cstring; w, h: cint; flags: uint64): pointer
+proc SDL_GetWindowSurface(win: pointer): pointer
+proc SDL_FillSurfaceRect(surface, rect: pointer; color: uint32): bool
+proc SDL_MapSurfaceRGB(surface: pointer; r, g, b: uint8): uint32
+proc SDL_UpdateWindowSurface(win: pointer): bool
+proc SDL_WaitEventTimeout(event: pointer; ms: cint): bool
+{.pop.}
+doAssert SDL_Init(0x20) and TTF_Init() and IMG_Version() >= 3000000
+let window = SDL_CreateWindow("Demo", 400, 300, 0)
+doAssert window != nil
+let frame = SDL_GetWindowSurface(window)
+doAssert SDL_FillSurfaceRect(frame, nil, SDL_MapSurfaceRGB(frame, 48, 150, 210))
+doAssert SDL_UpdateWindowSurface(window)
+var event: array[16, uint64]
+while SDL_WaitEventTimeout(addr event, 10000):
+  if uint32(event[0]) == 0x401: # SDL_EVENT_MOUSE_BUTTON_DOWN
+    echo "Hello"
+    break`);
+    const canvas = await runDisplay(page, 0x3096d2, 400, 225);
+    await canvas.click();
+    await page.locator('.state').filter({ hasText: 'Exit 0' }).waitFor();
+    assert.equal(await page.textContent('.result'), 'Hello\n');
   });
 
   async function checkStudioExit(page, canvas, expected) {

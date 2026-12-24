@@ -65,11 +65,44 @@ def download(line):
     return group, archive
 
 
+def sdl3(work, packages):
+    # Use SDL3's built-in software/X11 backend. Cross-compile its two small
+    # companion libraries against the pinned guest ABI, without pulling in
+    # HarfBuzz, GLib or external image codecs. Do not execute target binaries.
+    packages['sdl3_ttf@3.2.2-r0'] = ['libSDL3_ttf.so.0 (built from source)']
+    packages['sdl3_image@3.4.4-r1'] = ['libSDL3_image.so.0 (built from source)']
+    src = work / 'sdl'
+    for key, source in linux_notices.alpine_sources(packages).items():
+        if not key.startswith('sdl3'):
+            continue
+        dest = src / key.split('@')[0]
+        dest.mkdir(parents=True)
+        archive = linux_notices.source_archive(source)
+        subprocess.run(['bsdtar', '--no-same-owner', '--strip-components', '1',
+                        '-xf', archive, '-C', dest], check=True)
+
+    sdk = work / 'linux'
+    display = work / 'display/usr'
+    lib = display / 'lib'
+    for name in ('ttf', 'image'):
+        folder = src / ('sdl3_' + name)
+        soname = f'libSDL3_{name}.so.0'
+        files = sorted(path for path in (folder / 'src').glob('*.c') if path.name != 'IMG_xxx.c')
+        extra = ([lib / 'libfreetype.so.6'] if name == 'ttf' else
+                 ['-DUSE_STBIMAGE', '-DLOAD_PNG', '-DLOAD_JPG', '-DLOAD_BMP', '-DSAVE_PNG=0', '-DSAVE_JPG=0'])
+        subprocess.run(['clang', '--target=aarch64-linux-musl', '--sysroot=' + str(sdk),
+                        '-fuse-ld=lld', '-nostdlib', '-shared', '-fPIC', '-Oz', '-fvisibility=hidden',
+                        '-s', f'-Wl,-soname,{soname},-z,defs', '-o', lib / soname,
+                        '-I', src / 'sdl3/include', '-I', folder / 'include', '-I', display / 'include/freetype2',
+                        *files, *extra, lib / 'libSDL3.so.0', sdk / 'lib/libc.musl-aarch64.so.1'], check=True)
+
+
 def display(root):
     # Xwayland -shm needs GL loader libraries, but no GPU drivers. Keep
     # just the ELF dependencies and the X11 libraries SDL opens at runtime.
     lib = root / 'usr/lib'
-    pending = ['libSDL2-2.0.so.0', 'libX11.so.6', 'libXext.so.6', 'libXcursor.so.1',
+    pending = ['libSDL2-2.0.so.0', 'libSDL3_ttf.so.0', 'libSDL3_image.so.0',
+               'libX11.so.6', 'libXext.so.6', 'libXcursor.so.1',
                'libXi.so.6', 'libXrandr.so.2', 'libXfixes.so.3', 'libXss.so.1',
                'libXrender.so.1', 'libX11-xcb.so.1']
     keep = set()
@@ -151,6 +184,7 @@ def build(folder):
                 key = info['origin'] + '@' + info['pkgver']
                 packages.setdefault(key, []).append(archive.name)
                 shutil.copy(metadata, folder / (archive.name + '.txt'))
+        sdl3(Path(work), packages)
         for group in ('linux', 'audio', 'display'):
             layer(group, Path(work) / group, folder)
     for mod, names in [('unkernel', ['LICENSE', 'LICENSE-MIT', 'THIRD-PARTY.md']), ('wland', ['LICENSE'])]:
