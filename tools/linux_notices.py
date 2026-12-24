@@ -1,4 +1,5 @@
 """Notices and corresponding source, served alongside (not loaded by) Linux Run."""
+
 import hashlib
 import json
 import re
@@ -15,12 +16,21 @@ DIST = 'https://distfiles.alpinelinux.org/distfiles/v3.24/'
 # Full upstream trees, including unkernel's patches and build scripts and
 # Alpine's APKBUILD files, patches and configs for BusyBox, TinyCC and ALSA.
 ARCHIVES = {
-    'unkernel': ('pithings/unkernel', '8c60aa603a3e57e385b2abc7217702faf9a6cf81',
-                 '007b34370ac4c6376f071da8b91fd16b6307edaed3bf1ee2a5078e5fb0653d24'),
-    'wland': ('pithings/wland', 'e72f4c9c7577b7549a80096d028f5d255aa86df0',
-              '51531a7745f64918f5e17b2c31d6421469e2135876277a9c1f34667b803570a8'),
-    'aports': ('alpinelinux/aports', '45a0d26f95d0df04a333893536665219275ad52f',
-               'f595cda6771cc0993f710d1cb07ae7adb68380c8c0174f83aae1020184837638'),
+    'unkernel': (
+        'pithings/unkernel',
+        '8c60aa603a3e57e385b2abc7217702faf9a6cf81',
+        '007b34370ac4c6376f071da8b91fd16b6307edaed3bf1ee2a5078e5fb0653d24',
+    ),
+    'wland': (
+        'pithings/wland',
+        'e72f4c9c7577b7549a80096d028f5d255aa86df0',
+        '51531a7745f64918f5e17b2c31d6421469e2135876277a9c1f34667b803570a8',
+    ),
+    'aports': (
+        'alpinelinux/aports',
+        '45a0d26f95d0df04a333893536665219275ad52f',
+        'f595cda6771cc0993f710d1cb07ae7adb68380c8c0174f83aae1020184837638',
+    ),
 }
 KERNEL = 'linux-7.3.8.tar.xz'
 KERNEL_SHA = '92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec'
@@ -62,8 +72,11 @@ def source_archive(source):
     CACHE.mkdir(parents=True, exist_ok=True)
     archive = CACHE / filename
     # SDL_image is in testing, not in the stable distfiles mirror.
-    url = ('https://codeload.github.com/libsdl-org/SDL_image/tar.gz/refs/tags/release-3.4.4'
-           if filename == 'sdl3_image-3.4.4.tar.gz' else DIST + filename)
+    url = (
+        'https://codeload.github.com/libsdl-org/SDL_image/tar.gz/refs/tags/release-3.4.4'
+        if filename == 'sdl3_image-3.4.4.tar.gz'
+        else DIST + filename
+    )
     fetch(url, archive, digest)
     return archive
 
@@ -91,15 +104,22 @@ def alpine_notice(source):
 def check_recipes(sources, snapshot):
     # Match the actual distfile, not just a plausible name or package version.
     # Read APKBUILD as data; never source the shell scripts on the host.
-    paths = {f'{repo}/{key.split("@")[0]}/APKBUILD': key for key in sources for repo in ('main', 'community', 'testing')}
+    paths = {
+        f'{repo}/{key.split("@")[0]}/APKBUILD': key
+        for key in sources
+        for repo in ('main', 'community', 'testing')
+    }
     recipes = {paths[path]: text for path, text in members(snapshot, paths)}
     for key, (_, filename, _) in sources.items():
         _, version = key.split('@')
         ver, rel = version.rsplit('-r', 1)
         recipe = recipes.get(key, '').splitlines()
         checksum = hashlib.sha512((CACHE / filename).read_bytes()).hexdigest()
-        if (f'pkgver={ver}' not in recipe or f'pkgrel={rel}' not in recipe or
-                f'{checksum}  {filename}' not in recipe):
+        if (
+            f'pkgver={ver}' not in recipe
+            or f'pkgrel={rel}' not in recipe
+            or f'{checksum}  {filename}' not in recipe
+        ):
             raise ValueError(f'No matching Alpine recipe for {key} / {filename}')
 
 
@@ -137,7 +157,10 @@ def publish(folder, packages):
     if output.exists():
         shutil.rmtree(output)  # Do not advertise obsolete versions or extra kernel parts.
     output.mkdir()
-    with ThreadPoolExecutor(5) as pool, (folder / 'THIRD-PARTY-NOTICES.txt').open('w', encoding='utf-8') as out:
+    with (
+        ThreadPoolExecutor(5) as pool,
+        (folder / 'THIRD-PARTY-NOTICES.txt').open('w', encoding='utf-8') as out,
+    ):
         notices = pool.map(alpine_notice, sources.values())
         corresponding_source(output)
         for key, text in zip(sources, notices, strict=True):
@@ -145,8 +168,13 @@ def publish(folder, packages):
             if key.split('@')[0] in HOSTED:
                 src = CACHE / sources[key][1]
                 shutil.copyfile(src, output / src.name)
-        for name in ['libglvnd-LICENSE', 'unkernel-LICENSE', 'unkernel-LICENSE-MIT',
-                     'unkernel-THIRD-PARTY.md', 'wland-LICENSE']:
+        for name in [
+            'libglvnd-LICENSE',
+            'unkernel-LICENSE',
+            'unkernel-LICENSE-MIT',
+            'unkernel-THIRD-PARTY.md',
+            'wland-LICENSE',
+        ]:
             print(f'\n=== {name} ===', (folder / name).read_text(), sep='\n', file=out)
         print('\n=== wland protocols ===', *protocol_notices(), sep='\n', file=out)
     check_recipes(sources, output / f'aports-{ARCHIVES["aports"][1]}.tar.gz')
@@ -157,4 +185,6 @@ def publish(folder, packages):
             print(hashlib.sha256(path.read_bytes()).hexdigest(), path.name, sep='  ', file=sums)
     links = '\n'.join(f'<li><a href="sources/{p.name}" download>{p.name}</a></li>' for p in files)
     page = (ROOT / 'tools/linux-sources.html').read_text()
-    (folder / 'index.html').write_text(page.replace('<!-- files -->', links).replace('KERNEL_SHA256', KERNEL_SHA))
+    (folder / 'index.html').write_text(
+        page.replace('<!-- files -->', links).replace('KERNEL_SHA256', KERNEL_SHA)
+    )

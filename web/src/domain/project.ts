@@ -1,6 +1,9 @@
 import type { ProjectSelection } from './selection.ts';
 
-export interface Input { input: string; expected?: string }
+export interface Input {
+  input: string;
+  expected?: string;
+}
 export interface Pane {
   id: string;
   format: string;
@@ -31,7 +34,9 @@ export interface RunSnapshot {
 }
 
 export function captureProject(state: ProjectState, installed: PackageFiles[]): RunSnapshot {
-  const mounted = installed.filter(pkg => !Object.hasOwn(state.locks, pkg.name) || state.locks[pkg.name] === pkg.sha);
+  const mounted = installed.filter(
+    (pkg) => !Object.hasOwn(state.locks, pkg.name) || state.locks[pkg.name] === pkg.sha,
+  );
   return { state, mounted };
 }
 
@@ -43,18 +48,23 @@ export function toRunInput({ state: { source, modules, flags, inputs }, mounted 
   return { source, modules, flags, cases: inputs, packages: mounted };
 }
 
-export const maxCases = 16, maxLength = 16384;
+export const maxCases = 16,
+  maxLength = 16384;
 
 const array = (value: unknown): value is unknown[] => Array.isArray(value);
 
 // One plain stdin entry, or a list of tests (including expected empty output).
 export function validateInputs(cases: unknown = []): Input[] {
   const valid = (value: unknown) => typeof value === 'string' && value.length <= maxLength;
-  if (!array(cases) || cases.length > maxCases || !cases.every((item): item is Input => {
-    if (!item || typeof item !== 'object' || !('input' in item) || !valid(item.input)) return false;
-    const expected = 'expected' in item ? item.expected : undefined;
-    return valid(expected) || (cases.length === 1 && expected === undefined);
-  })) {
+  if (
+    !array(cases) ||
+    cases.length > maxCases ||
+    !cases.every((item): item is Input => {
+      if (!item || typeof item !== 'object' || !('input' in item) || !valid(item.input)) return false;
+      const expected = 'expected' in item ? item.expected : undefined;
+      return valid(expected) || (cases.length === 1 && expected === undefined);
+    })
+  ) {
     throw Error('Invalid input or test cases.');
   }
   return cases;

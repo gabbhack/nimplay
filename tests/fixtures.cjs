@@ -8,10 +8,10 @@ const { resolve } = require('node:path');
 const root = resolve(__dirname, '..', process.env.NIMPLAY_SITE || 'dist');
 const { existsSync, readdirSync } = require('node:fs');
 const assets = resolve(root, '_astro');
-const workspace = existsSync(assets) && readdirSync(assets).find(name => /^workspace\..+\.js$/.test(name));
+const workspace = existsSync(assets) && readdirSync(assets).find((name) => /^workspace\..+\.js$/.test(name));
 const packages = require(resolve(root, 'compilers/index.json'));
-const nim = packages.find(p => p.engine === 'Nim');
-const nimony = packages.find(p => p.engine === 'Nimony');
+const nim = packages.find((p) => p.engine === 'Nim');
+const nimony = packages.find((p) => p.engine === 'Nimony');
 let server, browser, url;
 
 before(async () => {
@@ -20,23 +20,35 @@ before(async () => {
   });
   const [message] = await Promise.race([
     once(server.stdout, 'data'),
-    once(server, 'exit').then(([code]) => { throw Error('Test server exited with code ' + code); }),
+    once(server, 'exit').then(([code]) => {
+      throw Error('Test server exited with code ' + code);
+    }),
   ]);
   url = 'http://127.0.0.1:' + message.toString().match(/port (\d+)/)[1] + '/';
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 });
-after(async () => { server?.kill(); await browser?.close(); });
+after(async () => {
+  server?.kill();
+  await browser?.close();
+});
 
 async function open(t, fragment = '', { memory, touch = false } = {}) {
   const context = await browser.newContext({ hasTouch: touch });
-  if (workspace) await context.addInitScript(path => { window.workspace = path; }, './_astro/' + workspace);
+  if (workspace)
+    await context.addInitScript((path) => {
+      window.workspace = path;
+    }, './_astro/' + workspace);
   const page = await context.newPage();
-  if (memory || touch) await page.addInitScript(value => {
-    Object.defineProperty(navigator, 'deviceMemory', { value });
-  }, memory);
+  if (memory || touch)
+    await page.addInitScript((value) => {
+      Object.defineProperty(navigator, 'deviceMemory', { value });
+    }, memory);
   const errors = [];
-  page.on('pageerror', e => errors.push(e.message));
-  t.after(async () => { await page.context().close(); assert.deepEqual(errors, []); });
+  page.on('pageerror', (e) => errors.push(e.message));
+  t.after(async () => {
+    await page.context().close();
+    assert.deepEqual(errors, []);
+  });
   page.setDefaultTimeout(15000);
   await page.goto(url + fragment);
   await page.waitForSelector('#run:enabled');
@@ -59,7 +71,7 @@ async function run(page, code = 0) {
 }
 
 function setSource(page, text) {
-  return page.evaluate(text => document.querySelector('.CodeMirror').CodeMirror.setValue(text), text);
+  return page.evaluate((text) => document.querySelector('.CodeMirror').CodeMirror.setValue(text), text);
 }
 
 function source(page) {
@@ -76,6 +88,20 @@ async function addFile(page, name, content) {
 }
 
 module.exports = {
-  test, assert, root, packages, nim, nimony, open, run, waitForExit, source, setSource, addFile, fileTab,
-  get url() { return url; },
+  test,
+  assert,
+  root,
+  packages,
+  nim,
+  nimony,
+  open,
+  run,
+  waitForExit,
+  source,
+  setSource,
+  addFile,
+  fileTab,
+  get url() {
+    return url;
+  },
 };

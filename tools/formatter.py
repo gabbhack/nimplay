@@ -1,4 +1,5 @@
 """Build the standalone formatter with the official Nim distribution."""
+
 import json
 import shutil
 from pathlib import Path

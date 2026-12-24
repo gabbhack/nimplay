@@ -13,7 +13,7 @@ function archive(sources, header, includes) {
       files.push(['././@LongLink', encoder.encode(path + '\0'), 'L'], ['packages/long-name', data]);
     } else files.push([path, data]);
   }
-  const padded = size => Math.ceil(size / 512) * 512;
+  const padded = (size) => Math.ceil(size / 512) * 512;
   const tar = new Uint8Array(files.reduce((n, [, file]) => n + 512 + padded(file.length), 1024));
   let pos = 0;
   for (const [path, file, type = '0'] of files) {
@@ -38,9 +38,11 @@ export async function build({ sources, header, includes }, files, opt, maxBuffer
   const cpus = files['smp'] ? 2 : 1;
   const kernel = new Uint8Array(await new Blob([files['kernel'], files['smp'] || '']).arrayBuffer());
   const sound = files['audio.tar'] && {
-    onChunk(pcm) { postMessage({ version: protocol, type: 'pcm', pcm }, [pcm.data.buffer]); },
+    onChunk(pcm) {
+      postMessage({ version: protocol, type: 'pcm', pcm }, [pcm.data.buffer]);
+    },
   };
-  const layers = ['linux.tar', 'display.tar', 'audio.tar'].filter(name => files[name]);
+  const layers = ['linux.tar', 'display.tar', 'audio.tar'].filter((name) => files[name]);
   const binary = '/tmp/main';
   const units = sources.map((_, i) => `/tmp/${i + 1}.c`);
   const buffer = { encoding: 'buffer', maxBuffer };
@@ -68,11 +70,16 @@ export async function build({ sources, header, includes }, files, opt, maxBuffer
 
   try {
     await boot();
-    const unpack = await vm.exec('tar', ['-xf', '-', '-C', '/'], { input: archive(sources, header, includes) });
+    const unpack = await vm.exec('tar', ['-xf', '-', '-C', '/'], {
+      input: archive(sources, header, includes),
+    });
     if (unpack.exitCode !== 0) throw Error(unpack.stderr);
     const flags = { none: '-O0', size: '-Os', speed: '-O2' };
-    const link = await vm.exec('tcc', [flags[opt], '-w', '-I/tmp', '-o', binary,
-      ...units, '-lm', '-ldl', '-lpthread'], buffer);
+    const link = await vm.exec(
+      'tcc',
+      [flags[opt], '-w', '-I/tmp', '-o', binary, ...units, '-lm', '-ldl', '-lpthread'],
+      buffer,
+    );
     writeError(link.stderr);
     if (link.signal) throw Error(`Linux C compiler stopped (signal ${link.signal}).`);
     if (link.exitCode !== 0) {
@@ -108,7 +115,7 @@ export async function build({ sources, header, includes }, files, opt, maxBuffer
       const result = await vm.exec(binary, [], { ...buffer, input, env: screen?.env });
       writeOutput(result.stdout);
       writeError(result.stderr);
-      return result.exitCode ?? (128 + (result.signal || 0));
+      return result.exitCode ?? 128 + (result.signal || 0);
     },
   };
 }

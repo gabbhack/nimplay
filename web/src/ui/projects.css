@@ -1,26 +1,110 @@
-#file-tree .tree { overflow: auto; padding: 8px; font: 13px/1.5 var(--mono); }
-#file-tree details { margin-left: 16px; }
-#file-tree summary { cursor: pointer; color: var(--dim); padding: 6px 0; }
-#file-tree button[aria-pressed] { display: block; min-width: 100%; text-align: left; padding-left: 16px; }
-#file-tree [aria-pressed=true] { color: var(--accent); background: var(--bar); }
+#file-tree .tree {
+  overflow: auto;
+  padding: 8px;
+  font: 13px/1.5 var(--mono);
+}
+#file-tree details {
+  margin-left: 16px;
+}
+#file-tree summary {
+  cursor: pointer;
+  color: var(--dim);
+  padding: 6px 0;
+}
+#file-tree button[aria-pressed] {
+  display: block;
+  min-width: 100%;
+  text-align: left;
+  padding-left: 16px;
+}
+#file-tree [aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--bar);
+}
 
-#project-manager { width: min(520px, 94vw); font-size: 13px; }
-.project-body, .project-transfer { padding: 12px 16px; }
-.project-body { overflow: auto; }
-.project-body label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-#autosave { margin: 0; accent-color: var(--accent); width: 16px; height: 16px; }
-.project-body form, #project-list > div, .project-transfer > div + div { display: flex; gap: 6px; margin-top: 8px; }
-#project-name { min-width: 0; flex: 1; background: var(--canvas); border: 1px solid var(--line); padding: 8px; border-radius: 3px; font: inherit; }
-#save-project { background: var(--accent); color: #242010; font-weight: 600; }
-#project-status { color: var(--accent); overflow-wrap: anywhere; }
-#project-status:not(:empty), #project-list { margin-top: 10px; }
-#project-list, .project-transfer { color: var(--dim); }
-#project-list > div { align-items: center; }
-#project-list span { flex: 1; overflow-wrap: anywhere; color: var(--text); }
-#project-list button, .project-transfer button { color: var(--text); background: var(--bar); }
-#project-list button:hover, .project-transfer button:hover { color: var(--accent); }
-.project-transfer { border-top: 1px solid var(--line); }
-.project-transfer button { flex: 1; white-space: normal; }
+#project-manager {
+  width: min(520px, 94vw);
+  font-size: 13px;
+}
+.project-body,
+.project-transfer {
+  padding: 12px 16px;
+}
+.project-body {
+  overflow: auto;
+}
+.project-body label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+#autosave {
+  margin: 0;
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+.project-body form,
+#project-list > div,
+.project-transfer > div + div {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+#project-name {
+  min-width: 0;
+  flex: 1;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  padding: 8px;
+  border-radius: 3px;
+  font: inherit;
+}
+#save-project {
+  background: var(--accent);
+  color: #242010;
+  font-weight: 600;
+}
+#project-status {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+#project-status:not(:empty),
+#project-list {
+  margin-top: 10px;
+}
+#project-list,
+.project-transfer {
+  color: var(--dim);
+}
+#project-list > div {
+  align-items: center;
+}
+#project-list span {
+  flex: 1;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+#project-list button,
+.project-transfer button {
+  color: var(--text);
+  background: var(--bar);
+}
+#project-list button:hover,
+.project-transfer button:hover {
+  color: var(--accent);
+}
+.project-transfer {
+  border-top: 1px solid var(--line);
+}
+.project-transfer button {
+  flex: 1;
+  white-space: normal;
+}
 @media (max-height: 480px) {
-  #project-manager[open] { display: block; overflow: auto; }
+  #project-manager[open] {
+    display: block;
+    overflow: auto;
+  }
 }

@@ -2,14 +2,16 @@ import { main, checkName } from '../domain/project.ts';
 
 // One CodeMirror document per module: switching files preserves cursors, undo
 // histories and clean marks, and never changes the compilation entry point.
-const $ = selector => document.querySelector(selector);
+const $ = (selector) => document.querySelector(selector);
 export function createProject(editor) {
   const docs = new Map([[main, editor.getDoc()]]);
   const tabs = $('#file-tabs');
   const dialog = $('#file-dialog');
   const input = $('#file-name');
   const error = $('#file-error');
-  let current = main, renaming = null, structureChanged = false;
+  let current = main,
+    renaming = null,
+    structureChanged = false;
 
   const tree = document.createElement('dialog');
   tree.id = 'file-tree';
@@ -39,7 +41,11 @@ export function createProject(editor) {
     for (const [path, tab] of buttons) tab.setAttribute('aria-pressed', path === name);
     browse.textContent = `▾ ${docs.size} files · ${name}`;
     browse.title = `Browse project files · ${name}`;
-    for (let folder = buttons.get(name).parentElement; folder.tagName === 'DETAILS'; folder = folder.parentElement) {
+    for (
+      let folder = buttons.get(name).parentElement;
+      folder.tagName === 'DETAILS';
+      folder = folder.parentElement
+    ) {
       folder.open = true;
     }
     $('#rename-file').hidden = $('#delete-file').hidden = name === main;
@@ -53,10 +59,12 @@ export function createProject(editor) {
     buttons.clear();
     const list = tree.querySelector('.tree');
     list.replaceChildren();
-    const folders = new Map(), grouped = docs.size > 5;
+    const folders = new Map(),
+      grouped = docs.size > 5;
     if (grouped) tabs.append(browse);
     for (const path of docs.keys()) {
-      let parent = tabs, filename = path;
+      let parent = tabs,
+        filename = path;
       if (grouped) {
         parent = list;
         const parts = path.split('/');
@@ -79,7 +87,10 @@ export function createProject(editor) {
       const tab = document.createElement('button');
       tab.textContent = filename;
       tab.title = path;
-      tab.onclick = () => { tree.close(); show(path, true); };
+      tab.onclick = () => {
+        tree.close();
+        show(path, true);
+      };
       buttons.set(path, tab);
       parent.append(tab);
     }
@@ -96,7 +107,7 @@ export function createProject(editor) {
   }
 
   function wouldDiscard(files) {
-    if (!structureChanged && [...docs.values()].every(doc => doc.isClean())) return false;
+    if (!structureChanged && [...docs.values()].every((doc) => doc.isClean())) return false;
     return files.size !== docs.size || [...docs].some(([name, doc]) => files.get(name) !== doc.getValue());
   }
 
@@ -114,15 +125,20 @@ export function createProject(editor) {
   $('#add-file').onclick = () => ask(false);
   $('#rename-file').onclick = () => ask(true);
   $('#cancel-file').onclick = () => dialog.close();
-  dialog.querySelector('form').onsubmit = event => {
+  dialog.querySelector('form').onsubmit = (event) => {
     event.preventDefault();
     let name = input.value.trim();
     if (!name.endsWith('.nim')) name += '.nim';
     if (renaming === name) return dialog.close();
     const others = new Map(docs);
     if (renaming) others.delete(renaming);
-    try { checkName(name, others); }
-    catch (e) { error.textContent = e.message; input.focus(); return; }
+    try {
+      checkName(name, others);
+    } catch (e) {
+      error.textContent = e.message;
+      input.focus();
+      return;
+    }
     const doc = renaming ? docs.get(renaming) : new CodeMirror.Doc('', 'nim');
     if (renaming) docs.delete(renaming);
     docs.set(name, doc);
@@ -145,5 +161,15 @@ export function createProject(editor) {
     observer.disconnect();
     tree.remove();
   }
-  return { destroy, docs, get current() { return current; }, snapshot, show, reset, wouldDiscard };
+  return {
+    destroy,
+    docs,
+    get current() {
+      return current;
+    },
+    snapshot,
+    show,
+    reset,
+    wouldDiscard,
+  };
 }

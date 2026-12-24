@@ -36,13 +36,19 @@ async function share(page) {
 async function offlinePage(page, url, build) {
   const response = await page.goto(url);
   assert.ok(response.fromServiceWorker());
-  assert.ok(await response.text() === readFileSync(join(build, 'index.html'), 'utf8'), 'Offline HTML from ' + build);
+  assert.ok(
+    (await response.text()) === readFileSync(join(build, 'index.html'), 'utf8'),
+    'Offline HTML from ' + build,
+  );
   await page.waitForSelector('#run:enabled');
   const catalog = await page.evaluate(async () => (await fetch('compilers/index.json')).text());
-  assert.ok(catalog === readFileSync(join(build, 'compilers/index.json'), 'utf8'), 'Offline catalog from ' + build);
+  assert.ok(
+    catalog === readFileSync(join(build, 'compilers/index.json'), 'utf8'),
+    'Offline catalog from ' + build,
+  );
 }
 
-test('Offline: upgrade and rollback preserve open tabs, drafts, saved projects and pinned links', async t => {
+test('Offline: upgrade and rollback preserve open tabs, drafts, saved projects and pinned links', async (t) => {
   let page = await open(t);
   const url = page.url();
   const context = page.context();
@@ -51,9 +57,12 @@ test('Offline: upgrade and rollback preserve open tabs, drafts, saved projects a
   await page.click('#offline');
   await page.getByRole('button', { name: 'Disable offline' }).waitFor();
   await page.click('#dismiss');
-  const disconnect = route => route.abort('internetdisconnected');
+  const disconnect = (route) => route.abort('internetdisconnected');
 
-  for (const [from, to, name, prefix] of [[previous, current, 'Previous', '#z='], [current, previous, 'Current', '#b=']]) {
+  for (const [from, to, name, prefix] of [
+    [previous, current, 'Previous', '#z='],
+    [current, previous, 'Current', '#b='],
+  ]) {
     const draft = 'echo "draft ' + name + '"';
     const project = 'echo "' + name + '"';
     const shared = (prefix === '#z=' ? '# hello 🌍\n'.repeat(200) : '') + project + ' # shared';
@@ -65,8 +74,10 @@ test('Offline: upgrade and rollback preserve open tabs, drafts, saved projects a
     // Python serves a false 304 for a restored sw.js with an older timestamp.
     // Clear Chromium's HTTP cache while keeping the installed offline shell.
     await (await context.newCDPSession(page)).send('Network.clearBrowserCache');
-    const registration = await page.evaluateHandle(async () => (await navigator.serviceWorker.ready).update());
-    if (changed) await page.waitForFunction(reg => reg.waiting?.state === 'installed', registration);
+    const registration = await page.evaluateHandle(async () =>
+      (await navigator.serviceWorker.ready).update(),
+    );
+    if (changed) await page.waitForFunction((reg) => reg.waiting?.state === 'installed', registration);
 
     // Keep the first tab open. A second offline tab must still get the outgoing shell.
     await context.route('**/*', disconnect);
