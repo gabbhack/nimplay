@@ -97,13 +97,13 @@ export function start({ compilersView, projectsView, regressionView, editorHost,
         editing.inherit = inherit;
         savedLayout = null;
         clearProblem();
-        update();
+        render();
       }
     } else if (text !== flags) {
       flags = text;
       projects?.changed();
       clearProblem();
-      update();
+      render();
     }
   }
 
