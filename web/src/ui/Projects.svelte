@@ -166,7 +166,7 @@
 
 <svelte:window
   onpagehide={() => storage?.flush()}
-  onstorage={(event) => {
+  onstorage={(event: StorageEvent) => {
     // Another tab wrote this draft while a local edit was still pending.
     if (event.key === historyEntry().nimplayDraft) storage?.flush();
   }}
