@@ -499,21 +499,46 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
 Open <http://127.0.0.1:8000/>. Either compiler can be built independently.
-Rebuild old Nim compiler packages to enable compiler inspection.
+Rebuild old Nim packages to generate `stdlib.json`. Its offsets are checked against
+`nim.data` before the library browser can use the index.
 Switch the `nim` on PATH and repeat the Nim build to add a version. Each
 build writes `public/compilers/<id>/package.json` and updates the catalog. To
 refresh the catalog after changing packages, run `python3 tools/build.py index`.
-Run `npm run build` after updating the frontend or catalog.
+Run `npm run build` after updating the frontend or catalog. Use `nimble frontend`
+to build both the catalog and the static site. Astro writes the page and bundles.
+The site step adds compiler assets, licenses and corresponding sources, then
+builds `dist/sw.js` from the final file digests.
 Deploy the entire `dist/` directory. Serve `.js` as JavaScript and enable HTTP compression for
 `.js`, `.wasm` and `.data`. Serve all `.gz` files **without** the
 `Content-Encoding: gzip` header. The worker uses `DecompressionStream`.
 
 `tools/nim.sha256` pins the official releases. On Linux, `tools/build-series.sh 2.4`
-reproduces one CI job. Other choices include `1.6`, `2.0`, `2.2` and `nimony`.
+reproduces one CI job. Other choices include `1.6`, `2.0`, `2.2`, `nimony`
+and `formatter`. The formatter is built separately using Nim 2.4.4.
 CI uses `--no-index` to build the series in parallel, assembles the shared
 files once in `tools/build.py index` and tests the combined catalog before deploying
 `master` to `gh-pages`. Generated files under `build/` and `public/compilers/`
 and the static site `dist/` are ignored. The compiler download is not part of the initial page load.
+
+### Release and rollback
+
+CI exercises the built `dist/` and uploads that same directory for publication.
+Before replacing a site, keep its complete release. The previous `gh-pages`
+commit contains the exact site, including the service worker and the catalog.
+To rehearse the upgrade and rollback locally, supply a saved release directory.
+
+```sh
+git fetch origin gh-pages
+mkdir -p build/previous
+git archive origin/gh-pages | tar -xf - -C build/previous
+NIMPLAY_PREVIOUS_SITE=build/previous npm run test:upgrade
+```
+
+To roll back, republish the entire saved directory, replacing all files from
+the failed release. Keep its HTML, worker, offline manifest, sources and catalog
+together. Open offline tabs keep their current shell until they close. The next
+visit activates the waiting release. Local projects and package caches retain
+their existing storage formats.
 
 ### Building the development compilers
 
@@ -527,6 +552,7 @@ nimony_revision=$(gh api repos/nim-lang/nimony/commits/HEAD --jq .sha)
 tools/build-series.sh devel --no-index
 tools/build-series.sh nimony --no-index --revision "$nimony_revision"
 python3 tools/build.py index
+npm run build
 ```
 
 GitHub Actions resolves the commits for every build, including a daily

@@ -87,7 +87,7 @@ if line == "stop": quit(17)`);
   test('Input validation rejects invalid share data before use', async t => {
     const page = await open(t);
     const valid = await page.evaluate(async () => {
-      const { validateInputs } = await import(window.workspace || './assets/runtime.js');
+      const { validateInputs } = await import(window.workspace);
       const plain = { input: 'a' }, test = { input: 'x', expected: '' };
       return [[], [plain], [test, test], null, [null], [plain, test], [{ input: 5 }],
         [{ input: 'x', expected: false }], [{ input: 'x'.repeat(16385) }], Array(17).fill(test)]
@@ -122,7 +122,7 @@ if line == "stop": quit(17)`);
   test('Nimony Check stops after semantic analysis and Run flags ignored input', { skip: !nimony }, async t => {
     const page = await open(t, '#v=' + nimony.id);
     const results = await page.evaluate(async () => {
-      const { catalog } = await import(window.workspace || './assets/compilers.js');
+      const { catalog } = await import(window.workspace);
       const compiler = (await catalog(() => {})).find(p => p.engine === 'Nimony');
       const stages = new Set();
       compiler.update = () => stages.add(compiler.stage);
