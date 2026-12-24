@@ -1,0 +1,158 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import {
+  canonicalSelection, install, checkLimits, projectGraph, registryIndex, type InstalledGraph,
+} from '../../web/src/domain/packages.ts';
+import { manifest } from '../../web/src/domain/nimble.ts';
+import { resourceKind, resourcePath, sourceFiles } from '../../web/src/domain/package-resources.ts';
+import {
+  RegistryService, Storage, Transport, loadRegistry, changePackage,
+} from '../../web/src/application/packages.ts';
+
+const oldSha = 'a'.repeat(40), newSha = 'b'.repeat(40);
+const registry = registryIndex([
+  { name: 'kit', url: 'https://github.com/x/kit', method: 'git' },
+  { name: 'common', url: 'https://github.com/x/common', method: 'git' },
+  { name: 'OldCommon', alias: 'common' },
+]);
+const roots = new Map([['kit', undefined]]);
+function cached(): InstalledGraph {
+  return new Map([
+    ['kit', { name: 'kit', direct: true, sha: oldSha, dependencies: ['common'], files: [], size: 1 }],
+    ['common', { name: 'common', sha: oldSha, dependencies: [], files: [], size: 64 * 1024 * 1024 - 1 }],
+  ]);
+}
+
+test('Nimble reads only top-level literals and refuses computed expressions', () => {
+  const values = manifest(`description = """
+requires "wrong"
+"""
+srcDir = "lib"; installExt = @["H", ".bin"]
+requires("nim >= 1.6", "common")
+task test, "not executed":
+  requires "ignored"`);
+  assert.equal(values.dir, 'lib');
+  assert.deepEqual(values.extensions, ['h', 'bin']);
+  assert.deepEqual([...values.requires], ['common']);
+  assert.throws(() => manifest('requires "kit" & suffix'), /Use string literals/);
+  assert.throws(() => manifest('installExt = @["h"] & extra'), /Use string literals/);
+});
+
+test('resource filtering preserves paths and distinguishes C units from headers', () => {
+  const entries = ['kit.nim', 'Kit.H', 'A.inc', 'файлы/a 2.bin', 'other.C', 'source.c', 'x/../y.h']
+    .map(path => ({ path, size: 1 }));
+  const files = sourceFiles(entries, entries.filter(f => resourcePath(f.path)), '', 'kit');
+  assert.deepEqual(files.files.map(f => resourceKind(f.path)), ['module', 'header', 'header', 'asset', 'unit']);
+  assert.equal(files.size, 5);
+  assert.equal(files.skipped.length, 2);
+});
+
+test('a stale shared graph cannot change project pins, including an unresolved alias', () => {
+  const graph = cached();
+  const pins = projectGraph(graph, roots, new Map(), true).pins;
+  graph.set('common', { ...graph.get('common')!, sha: newSha });
+  const selected = projectGraph(graph, roots, pins, true);
+  assert.equal(selected.pins.get('common'), oldSha);
+  assert.deepEqual(selected.mounted.map(pkg => pkg.name), ['kit']);
+  const aliased = new Map([...roots, ['old_common', 'v2']]);
+  assert.deepEqual(projectGraph(graph, aliased, new Map(), false).mounted.map(pkg => pkg.name), ['kit']);
+  const canonical = canonicalSelection(registry, aliased, new Map([['OldCommon', newSha]]));
+  assert.equal(canonical.roots.get('common'), 'v2');
+  assert.equal(canonical.locks.get('common'), newSha);
+  assert.throws(() => canonicalSelection(registry, new Map([...aliased, ['common', 'v1']]), pins), /Conflicting/);
+  assert.throws(() => canonicalSelection(registry, roots, new Map([...pins, ['OldCommon', newSha]])), /Conflicting/);
+});
+
+test('Replace releases orphaned dependencies before checking the size limit', () => {
+  const graph = cached();
+  const replacement: InstalledGraph = new Map([['kit', { name: 'kit', dependencies: [], files: [], size: 10 }]]);
+  const next = install(graph, 'kit', replacement, true, roots, new Map());
+  assert.deepEqual([...next.keys()], ['kit']);
+  checkLimits(next);
+  assert.throws(() => checkLimits(new Map([...graph, ...replacement])), /size limit/);
+  assert.throws(() => checkLimits(new Map([['kit', { ...graph.get('kit')!, files: Array(4097) }]])), /file limit/);
+});
+
+function fixture(read: (signal: AbortSignal) => Promise<Blob>, latest: InstalledGraph | null = new Map()) {
+  const events: string[] = [];
+  const services = Layer.mergeAll(
+    Layer.succeed(RegistryService, async () => registry),
+    Layer.succeed(Transport, async ({ name }) => {
+      events.push('resolve:' + name);
+      const files = Array.from({ length: 5 }, (_, i) => ({ path: name + i + '.nim', size: 1 }));
+      return {
+        files, sha: newSha, requires: new Set(name === 'kit' ? ['common'] : []), size: 5, root: '', skipped: [],
+        read: (file, signal) => { events.push('read:' + file.path); return read(signal); },
+      };
+    }),
+    Layer.succeed(Storage, {
+      initial: new Map(),
+      commit: async mutate => { events.push('commit'); return latest && mutate(latest); },
+    }),
+  );
+  const operation = Effect.gen(function* () {
+    const index = yield* loadRegistry;
+    return yield* changePackage({
+      item: index.get('kit')!, index, replace: false, stored: new Map(), temporary: new Map(), installed: new Map(),
+      roots, locks: new Map(), progress: () => {}, approve: () => false,
+    });
+  });
+  return { events, result: Effect.either(operation).pipe(Effect.provide(services)) };
+}
+
+test('resolve all manifests first and keep a complete in-memory graph when storage fails', async () => {
+  const { events, result } = fixture(async () => new Blob(['a']), null);
+  const completed = await Effect.runPromise(result);
+  assert.deepEqual(events.slice(0, 3), ['resolve:kit', 'resolve:common', 'read:kit0.nim']);
+  assert.equal(events.at(-1), 'commit');
+  assert.equal(completed._tag, 'Right');
+  assert.equal(completed.right.stored.size, 0);
+  assert.deepEqual([...completed.right.temporary.keys()], ['kit', 'common']);
+  assert.equal(completed.right.locks.get('common'), newSha);
+});
+
+test('an oversized concurrent cache is rejected at commit without memory fallback', async () => {
+  const latest: InstalledGraph = new Map([['other', { name: 'other', dependencies: [], files: [], size: 64 * 1024 * 1024 }]]);
+  const { result } = fixture(async () => new Blob(['a']), latest);
+  const completed = await Effect.runPromise(result);
+  assert.equal(completed._tag, 'Left');
+  assert.equal(completed.left.action, 'Omit');
+  assert.equal(completed.left.latest, latest);
+  assert.equal(latest.size, 1);
+});
+
+test('interruption aborts four outstanding HTTP reads without committing a partial graph', async () => {
+  const controller = new AbortController();
+  const signals: AbortSignal[] = [];
+  const { events, result } = fixture(signal => new Promise((_, reject) => {
+    signals.push(signal);
+    signal.addEventListener('abort', () => reject(signal.reason));
+    if (signals.length === 4) queueMicrotask(() => controller.abort());
+  }));
+  await assert.rejects(Effect.runPromise(result, { signal: controller.signal }));
+  assert.equal(signals.length, 4);
+  assert.ok(signals.every(signal => signal.aborted));
+  assert.equal(events.includes('commit'), false);
+});
+
+test('offline Remove and Use preserve unknown alias pins until registry lookup', async () => {
+  const installed = cached();
+  installed.set('extra', { name: 'extra', direct: true, dependencies: [], sha: oldSha, files: [], size: 0 });
+  for (const removing of [true, false]) {
+    const selection = new Map(roots);
+    if (removing) selection.set('extra', undefined);
+    const { pins } = projectGraph(installed, selection, new Map([['OldCommon', newSha]]), false);
+    const job = changePackage({
+      item: installed.get('extra')!, index: undefined, replace: false, stored: installed, temporary: new Map(), installed,
+      roots: selection, locks: pins, progress: () => {}, approve: () => false,
+    });
+    const updated = await Effect.runPromise(job.pipe(
+      Effect.provideService(Transport, async () => { throw Error('Unexpected request'); }),
+      Effect.provideService(Storage, { initial: installed, commit: async mutate => mutate(installed) }),
+    ));
+    assert.equal(updated.locks.get('OldCommon'), newSha);
+    assert.equal(updated.locks.has('common'), false);
+  }
+});

@@ -494,16 +494,17 @@ npm ci
 python3 tools/build.py nim      # or: nimble wasm
 python3 tools/build.py nimony   # or: nimble nimony
 python3 tools/formatter.py      # full Nim 2.4.4 distribution
-python3 -m http.server 8000 --bind 127.0.0.1 --directory public
+npm run build
+python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
 Open <http://127.0.0.1:8000/>. Either compiler can be built independently.
 Rebuild old Nim compiler packages to enable compiler inspection.
 Switch the `nim` on PATH and repeat the Nim build to add a version. Each
 build writes `public/compilers/<id>/package.json` and updates the catalog. To
-regenerate the catalog and the offline worker after editing the frontend or
-changing packages, run `python3 tools/build.py index` (or `nimble frontend`).
-Deploy the entire `public/` directory. Serve `.js` as JavaScript and enable HTTP compression for
+refresh the catalog after changing packages, run `python3 tools/build.py index`.
+Run `npm run build` after updating the frontend or catalog.
+Deploy the entire `dist/` directory. Serve `.js` as JavaScript and enable HTTP compression for
 `.js`, `.wasm` and `.data`. Serve all `.gz` files **without** the
 `Content-Encoding: gzip` header. The worker uses `DecompressionStream`.
 
@@ -605,6 +606,9 @@ Tests use Node 24.20+ and start their own loopback server.
 
 ```sh
 npm ci
+npm run check
+npm run test:unit
+npm run build
 npx playwright install chromium  # or set CHROMIUM to a local Chromium executable
 npm test
 ```
