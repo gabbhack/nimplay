@@ -15,6 +15,17 @@ async function download(page, selector) {
 }
 
 module.exports = ({ test, assert, open, source, setSource, addFile, packages }) => {
+  test('Projects: local data remains accessible when the compiler catalog fails', async t => {
+    const page = await open(t);
+    await page.route('**/compilers/index.json', route => route.fulfill({ status: 404 }));
+    await page.reload();
+    await page.getByText('Compiler catalog unavailable.', { exact: false }).first().waitFor();
+    const projects = page.getByRole('button', { name: 'Projects', exact: true });
+    assert.ok(await projects.isEnabled());
+    await projects.click();
+    await page.locator('#project-name').waitFor();
+  });
+
   test('Projects: autosave on reload, named snapshots, cancelled replacements and opt-out', async t => {
     const page = await open(t);
     const original = await source(page);

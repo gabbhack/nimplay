@@ -3,22 +3,23 @@ import { catalog, mb, downloadSize, cacheChanges, refreshCache } from './compile
 import { examples, initExamples, clearLesson } from './examples.js';
 import { normalizeFlags } from '../../web/src/domain/flags.ts';
 import { initInput, renderRuntime } from './runtime.js';
-import { initRuntime, devices } from './linux.js';
+import { devices } from './linux.js';
 import { formatDocument } from './format.js';
 import { highlight } from './highlight.js';
-import { initDiff, clearHighlights, renderDiff } from './diff.js';
+import { createDiff } from './diff.js';
 import { initNavigation } from './navigation.js';
 import { initCommands, embedded } from './commands.js';
 import { captureProject, toPortableState, toRunInput } from '../../web/src/domain/project.ts';
 import { readLink, validateState, shareURL } from '../../web/src/infrastructure/share.ts';
 import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from '../../web/src/ui/Packages.svelte';
-import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js';
+import { runtime } from '../../web/src/application/runtime.ts';
+import { createEditor } from './editor.js';
 
-export async function start({ compilersView, projectsView, regressionView }) {
-const $ = selector => document.querySelector(selector);
+export function start({ compilersView, projectsView, regressionView, editorHost, flagDialog, ui, signal }) {
+const { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy, destroy } = createEditor(editorHost);
 const panes = [];
-const run = $('#run');
-const diff = $('#diff');
+const { clearHighlights, renderDiff, advance, scroll, redraw } = createDiff(panes, update, ui);
+const $ = selector => document.querySelector(selector);
 const formatNames = { run: 'Run', c: 'C', cpp: 'C++', llvm: 'LLVM IR', nif: 'NIF', js: 'JS',
   wasm: 'WASM', wat: 'WAT', check: 'Check', macro: 'Expand Macro', arc: 'Expand ARC', ast: 'AST', typed: 'Typed AST' };
 const limit = 6;
@@ -27,33 +28,11 @@ let cleanInputs = '[]';
 let compilers = [], revision = 0, batch, frame, projects, applying, closeRegression;
 
 function view(name) {
-  document.body.dataset.view = name;
-  for (const button of document.querySelectorAll('nav button')) {
-    button.setAttribute('aria-pressed', button.dataset.view === name);
-  }
+  ui.view(name);
   if (name === 'editor') editor.refresh();
 }
-for (const button of document.querySelectorAll('nav button')) button.onclick = () => view(button.dataset.view);
-view('editor');
 
-const divider = $('#divider');
-function split(percent) {
-  const width = Math.min(70, Math.max(30, percent));
-  $('main').style.setProperty('--split', width + '%');
-  divider.setAttribute('aria-valuenow', width.toFixed());
-}
-divider.onpointerdown = e => divider.setPointerCapture(e.pointerId);
-divider.onpointermove = e => {
-  if (divider.hasPointerCapture(e.pointerId)) split(e.clientX * 100 / innerWidth);
-};
-divider.ondblclick = () => split(55);
-divider.onkeydown = e => {
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') split(+divider.ariaValueNow + (e.key === 'ArrowLeft' ? -2 : 2));
-};
-
-const flagDialog = $('#flag-settings');
-const flagInput = $('#compiler-flags');
-let flags = '', cleanFlags = '', editing, paneEdits = false;
+let flags = '', cleanFlags = '', paneEdits = false;
 function effective(pane, global = flags) {
   return [pane.inherit && global, pane.flags].filter(Boolean).join(' ');
 }
@@ -62,46 +41,13 @@ function layout() {
     id: compiler.id, format, flags, inherit, target, linux, revision: compiler.revision,
   }));
 }
-function setFlags(text) {
-  flags = text;
-  $('#flags').classList.toggle('active', !!flags);
-  $('#flags').title = flags || 'Compiler flags';
-}
 function editFlags(pane) {
-  editing = pane;
-  $('#flag-title').textContent = pane ? pane.compiler.name + ' · Pane flags' : 'Compiler flags';
-  $('label[for=compiler-flags]').textContent = pane ? 'Options for this pane' : 'Apply to all inheriting panes';
-  $('#inherit-label').hidden = !pane;
-  $('#inherit').checked = pane?.inherit ?? true;
-  flagInput.value = pane ? pane.flags : flags;
-  $('#flag-error').textContent = '';
-  flagDialog.showModal();
+  flagDialog.open(pane, flags);
 }
-$('#flags').onclick = () => editFlags();
-$('#cancel-flags').onclick = () => flagDialog.close();
-flagInput.oninput = () => { $('#flag-error').textContent = ''; };
-for (const preset of document.querySelectorAll('#presets button')) {
-  preset.onclick = () => {
-    flagInput.value = preset.dataset.flags;
-    $('#flag-error').textContent = '';
-    flagInput.focus();
-  };
-}
-flagDialog.querySelector('form').onsubmit = event => {
-  event.preventDefault();
-  let text;
-  const inherit = $('#inherit').checked;
-  try {
-    text = normalizeFlags(flagInput.value);
-    if (editing) normalizeFlags(effective({ flags: text, inherit }));
-    else {
-      for (const pane of savedLayout || panes) normalizeFlags(effective(pane, text));
-    }
-  } catch (error) {
-    $('#flag-error').textContent = error.message;
-    flagInput.focus();
-    return;
-  }
+function applyFlags(editing, value, inherit) {
+  const text = normalizeFlags(value);
+  if (editing) normalizeFlags(effective({ flags: text, inherit }));
+  else for (const pane of savedLayout || panes) normalizeFlags(effective(pane, text));
   if (editing) {
     if (editing.flags !== text || editing.inherit !== inherit) {
       paneEdits = true;
@@ -113,13 +59,12 @@ flagDialog.querySelector('form').onsubmit = event => {
       update();
     }
   } else if (text !== flags) {
-    setFlags(text);
+    flags = text;
     projects?.changed();
     clearProblem();
     update();
   }
-  flagDialog.close();
-};
+}
 
 function capture() {
   return captureProject({ ...project.snapshot(), selected: panes.length ? layout() : selected, flags,
@@ -128,25 +73,19 @@ function capture() {
 
 function getState() { return toPortableState(capture()); }
 
-$('#share').onclick = async () => {
+async function share() {
   try { await copy(await shareURL(getState()), 'Link copied'); }
   catch (error) { notice(error.message); }
-};
+}
 function refreshDownloads(event) {
   // Keep the last known inventory if storage becomes unavailable.
   refreshCache(compilers, event?.data).then(update).catch(() => {});
 }
-$('#manage').onclick = () => {
+function manage() {
   compilersView.open(compilers, panes);
   refreshDownloads();
-};
-if (cacheChanges) cacheChanges.onmessage = refreshDownloads;
-
-function progress(el, compiler) {
-  el.hidden = compiler.stage !== 'Downloading';
-  el.max = compiler.transferSize || compiler.size;
-  el.value = compiler.bytes || 0;
 }
+if (cacheChanges) cacheChanges.onmessage = refreshDownloads;
 
 // Adapt inherited settings when choosing a different compiler. Explicit
 // settings from a project or link must not silently switch targets.
@@ -173,10 +112,23 @@ function current(pane, result) {
   return result && result.revision === revision && result.flags === effective(pane);
 }
 
+let groups = [], scrollToLast = false, failure = '';
+function paneState(pane) {
+  const { compiler: c, format, linux, result, unavailable, target, saved, inherit, formats } = pane;
+  return { pane, compiler: c, format, linux, result, unavailable, target, saved, inherit, formats,
+    stage: c.stage, size: c.transferSize || c.size, bytes: c.bytes || 0, status: c.status, error: c.error,
+    complete: c.complete, partial: c.partial, stale: result && !current(pane, result),
+    missing: unavailable ? 0 : downloadSize([pane]), local: pane.flags, flags: effective(pane) };
+}
+
 function update() {
   // Network chunks may arrive hundreds of times per second.
-  if (frame) return;
-  frame = requestAnimationFrame(() => {
+  if (frame || signal.aborted || applying) return;
+  frame = requestAnimationFrame(render);
+}
+
+function render() {
+    cancelAnimationFrame(frame);
     frame = null;
     const running = batch || panes.some(p => p.compiler.stage);
     const blocked = panes.some(p => p.unavailable);
@@ -184,216 +136,97 @@ function update() {
     const generating = panes.filter(p => p.format !== 'run').length;
     const mixed = generating > 0 && generating < panes.length;
     const action = panes.every(p => p.format === 'check') ? 'Check' : mixed ? 'Run & generate' : generating ? 'Generate' : 'Run';
-    run.disabled = !panes.length || (!running && blocked);
-    $('#examples').disabled = !!running;
-    run.title = blocked && !running ? 'Choose available compilers and output formats first' :
+    const title = blocked && !running ? 'Choose available compilers and output formats first' :
       `${running ? 'Stop' : action} (Ctrl / Cmd + Enter)`;
-    run.querySelector('use').setAttribute('href', running ? '#stop' : '#play');
-    run.querySelector('span').textContent = running ? 'Stop' : blocked ? 'Check panes' :
+    const label = running ? 'Stop' : blocked ? 'Check panes' :
       missing ? `Download & ${mixed ? 'start' : action.toLowerCase()} · ${mb(missing)}` :
       panes.length > 1 && !mixed ? action + ' all' : action;
-    $('#compare').disabled = !!batch || panes.length >= limit || !nextCompiler();
-    diff.hidden = panes.length < 2;
     const first = panes[0]?.result;
-    diff.disabled = !first || !panes.slice(1).some(p => comparable(first, p.result));
-    const reference = diff.getAttribute('aria-pressed') === 'true' ? first : null;
-    for (const pane of panes) {
-      const { compiler: c, el, result } = pane;
-      renderOutput(pane, reference);
-      const state = el.querySelector('.state');
-      const error = el.querySelector('.load-error');
-      const problem = pane.unavailable || c.error;
-      if (error.textContent !== problem) error.textContent = problem;
-      const stale = result && !current(pane, result);
-      if (result) for (const link of el.querySelectorAll('button.issue')) link.disabled = stale;
-      const missing = pane.unavailable ? 0 : downloadSize([pane]);
-      const local = el.querySelector('.pane-flags');
-      local.disabled = !!c.stage;
-      for (const input of el.querySelectorAll('.linux-options input')) input.disabled = !!(c.stage || batch);
-      el.querySelector('.target').disabled = !!(c.stage || batch);
-      local.classList.toggle('active', !!pane.flags || !pane.inherit);
-      local.title = 'Pane flags · ' + (effective(pane) || 'Default');
-      local.textContent = pane.flags || (pane.inherit ? 'Flags' : 'Default');
-      local.setAttribute('aria-label', local.title);
-      el.querySelector('.duplicate').disabled = !c.installation || !!batch || panes.length >= limit;
-      state.textContent = pane.unavailable ? 'Unavailable' : c.stage ? c.status : c.error ? 'Failed' :
-        missing ? (c.partial ? `Partial · ${mb(missing)} remaining` : `Not downloaded · ${mb(missing)}`) : stale ? 'Outdated' :
-        result ? `Exit ${result.code}` : c.complete ? c.status : 'Ready';
-      state.classList.toggle('failed', !!(problem || result?.code));
-      state.title = pane.unavailable || (pane.format === 'run' && pane.linux ? 'Linux ARM64 · TinyCC' : c.status);
-      if (c.installation) progress(el.querySelector('progress'), c);
-      el.querySelector('.single use').setAttribute('href', c.stage ? '#stop' : '#play');
-      const single = el.querySelector('.single');
-      const verb = pane.format === 'check' ? 'Check' : pane.format === 'run' ? 'Run' : `Generate ${formatNames[pane.format]}`;
-      single.title = pane.unavailable || (c.stage ? 'Stop' : !missing ? verb :
-        `Download & ${verb[0].toLowerCase() + verb.slice(1)} · ${mb(missing)}`);
-      single.setAttribute('aria-label', `${single.title} (${c.name})`);
-      single.disabled = !!(pane.unavailable || (batch && !c.stage));
-      el.querySelector('.copy').disabled = !result || result.escaped || (result.format !== 'run' && !!result.code);
-      const close = el.querySelector('.close');
-      close.hidden = panes.length === 1;
-      close.disabled = !!batch;
-      for (const select of el.querySelectorAll('select')) select.disabled = !!(c.stage || batch);
+    const rows = panes.map(paneState);
+    ui.render({ rows, flags, groups, limit, failure, title, label, running: !!running, batch: !!batch,
+      disabled: !panes.length || (!running && blocked), ready: !!compilers.length, projectsReady: !!projects,
+      compare: !batch && panes.length < limit && !!nextCompiler(),
+      diff: first && panes.slice(1).some(p => comparable(first, p.result)) });
+    for (const { pane, stale } of rows) {
+      renderOutput(pane, ui.diff ? first : null);
+      if (pane.result) for (const link of pane.el.querySelectorAll('button.issue')) link.disabled = stale;
+    }
+    if (scrollToLast) {
+      panes.at(-1)?.el.scrollIntoView({ block: 'nearest' });
+      scrollToLast = false;
     }
     compilersView.refresh(compilers, panes);
-  });
 }
 
-function refreshChoices() {
-  const choices = [...compilers].sort((a, b) => Number(!!b.revision) - Number(!!a.revision));
-  for (const { el, compiler } of panes) {
-    const select = el.querySelector('.compiler');
-    select.replaceChildren();
-    let group;
-    select.title = compiler.label;
-    if (!compiler.installation) select.append(unavailableOption(compiler.id));
-    for (const c of choices) {
-      const label = c.revision ? 'Development' : c.name.slice(0, c.name.lastIndexOf('.'));
-      if (group?.label !== label) {
-        group = document.createElement('optgroup');
-        group.label = label;
-        select.append(group);
-      }
-      const option = new Option(c.name, c.id, false, c === compiler.installation);
-      if (c.revision) option.title = c.label;
-      group.append(option);
-    }
-  }
-  update();
-}
-
-function unavailableOption(value) {
-  const option = new Option(`${value} (unavailable)`, value, false, true);
-  option.disabled = true;
-  return option;
+function refreshFormats(pane, switching = false) {
+  const { compiler } = pane;
+  pane.formats = compiler.installation ? ['run', ...compiler.formats] : [];
+  // Adapt only a previously valid format on an explicit compiler switch.
+  if (switching && !pane.unavailable && !pane.formats.includes(pane.format)) pane.format = 'run';
+  pane.unavailable = !compiler.installation ? `${compiler.id} is unavailable. Choose another compiler.` :
+    !pane.formats.includes(pane.format) ? `${compiler.name} cannot generate ${pane.format}. Choose another format or compiler.` : '';
 }
 
 function addPane(compiler, format = 'run', { id, flags = '', inherit = true, target = '', linux, revision: saved } = {}) {
   if ((!compiler && !id) || panes.length >= limit) return;
-  const el = $('#pane').content.firstElementChild.cloneNode(true);
   const pane = { compiler: compiler?.fork() ?? { id, name: id, label: id, revision: saved },
-    el, format, flags, inherit, target, linux };
+    format, flags, inherit, target, linux, saved };
+  refreshFormats(pane);
   panes.push(pane);
-  $('#panes').append(el);
-  const picker = el.querySelector('.format');
-  const name = el.querySelector('.target');
-  const build = el.querySelector('.build');
-  function showBuild(saved) {
-    const { revision, label } = pane.compiler;
-    build.hidden = !revision || !pane.compiler.installation;
-    if (build.hidden) return;
-    build.textContent = label;
-    build.href = `https://github.com/nim-lang/${pane.compiler.engine}/commit/${revision}`;
-    build.title = revision;
-    if (saved && saved !== revision) build.append(` · Saved with ${saved.slice(0, 7)}`);
-  }
-  showBuild(saved);
-  function showTarget() {
-    const macro = pane.format === 'macro';
-    name.parentElement.hidden = !macro && pane.format !== 'arc';
-    name.previousElementSibling.textContent = macro ? 'Macro' : 'Procedure';
-    name.placeholder = macro ? 'e.g. twice' : 'e.g. demo';
-    name.value = pane.target;
-    name.setCustomValidity('');
-  }
-  name.oninput = () => {
-    projects?.changed();
-    savedLayout = null;
-    paneEdits = true;
-    pane.target = name.value.trim();
-    name.setCustomValidity('');
-    pane.result = null;
-    pane.compiler.failure = null;
-    clearProblem();
-    update();
-  };
-  const refreshRuntime = initRuntime(pane, () => {
-    projects?.changed();
-    savedLayout = null;
-    paneEdits = true;
-    pane.result = null;
-    pane.compiler.failure = null;
-    clearProblem();
-    update();
-  });
-  function refreshFormats(switching = false) {
-    const { compiler } = pane;
-    const choices = compiler.installation ? ['run', ...compiler.formats] : [];
-    // Only adapt a previously valid format on an explicit compiler switch.
-    if (switching && !pane.unavailable && !choices.includes(pane.format)) pane.format = 'run';
-    pane.unavailable = !compiler.installation ? `${compiler.id} is unavailable. Choose another compiler.` :
-      !choices.includes(pane.format) ? `${compiler.name} cannot generate ${pane.format}. Choose another format or compiler.` : '';
-    showTarget();
-    refreshRuntime();
-    picker.replaceChildren(...choices.map(f => new Option(formatNames[f], f, false, f === pane.format)));
-    if (pane.unavailable) picker.prepend(unavailableOption(pane.format));
-  }
-  refreshFormats();
-  picker.onchange = () => {
-    projects?.changed();
-    savedLayout = null;
-    pane.format = picker.value;
-    pane.compiler.failure = null;
-    refreshFormats();
-    pane.result = null;
-    clearProblem();
-    update();
-  };
-  el.querySelector('.compiler').onchange = e => {
-    projects?.changed();
-    savedLayout = null;
-    pane.compiler = compilers.find(c => c.id === e.target.value).fork();
-    pane.linux = inheritedLinux(pane.compiler, pane.linux);
-    showBuild();
-    refreshFormats(true);
-    pane.result = null;
-    clearProblem();
-    refreshChoices();
-  };
-  el.querySelector('.pane-flags').onclick = () => editFlags(pane);
-  el.querySelector('.duplicate').onclick = () => {
-    projects?.changed();
-    savedLayout = null;
-    addPane(pane.compiler, pane.format, pane);
-    $('#panes').lastChild.scrollIntoView({ block: 'nearest' });
-  };
-  el.querySelector('.close').onclick = () => {
-    projects?.changed();
-    savedLayout = null;
-    pane.compiler.request?.abort();
-    clearHighlights(pane);
-    panes.splice(panes.indexOf(pane), 1);
-    el.remove();
-    clearProblem();
-    refreshChoices();
-  };
-  el.querySelector('.single').onclick = () => {
-    if (pane.compiler.stage) pane.compiler.request.abort();
-    else execute(pane, snapshot(), revision);
-  };
-  el.querySelector('.copy').onclick = () => {
-    // Don't copy Diff annotations into the program's output.
-    if (!pane.result) return;
-    const { diagnostics, stderr, output, format, code } = pane.result;
-    if (format !== 'run' && !code) return copy(output, `${formatNames[format]} copied`);
-    const separator = stderr && output && !stderr.endsWith('\n') ? '\n' : '';
-    copy([...diagnostics.map(formatIssue), stderr + separator + output].join('\n'), 'Output copied');
-  };
-  refreshChoices();
+  update();
 }
-$('#compare').onclick = () => {
+
+function layoutChanged() {
   projects?.changed();
   savedLayout = null;
-  const first = panes[0], compiler = nextCompiler();
-  addPane(compiler, first.format, { ...first, linux: inheritedLinux(compiler, first.linux) });
-  $('#panes').lastChild.scrollIntoView({ block: 'nearest' });
-};
+}
 
-initDiff(panes, update);
-diff.onclick = () => {
-  diff.setAttribute('aria-pressed', diff.getAttribute('aria-pressed') !== 'true');
-  update();
-};
+function configure(pane, settings) {
+  layoutChanged();
+  if (!settings.compiler && !settings.format) paneEdits = true;
+  Object.assign(pane, settings);
+  pane.el.querySelector('.target').setCustomValidity('');
+  if (!('target' in settings)) pane.el.querySelector('canvas').hidden = true;
+  refreshFormats(pane, !!settings.compiler);
+  pane.result = null;
+  pane.compiler.failure = null;
+  clearProblem();
+  render();
+}
+
+function switchCompiler(pane, id) {
+  const compiler = compilers.find(c => c.id === id).fork();
+  configure(pane, { compiler, saved: undefined, linux: inheritedLinux(compiler, pane.linux) });
+}
+
+function duplicate(pane, compiler) {
+  layoutChanged();
+  addPane(compiler ?? pane.compiler, pane.format, compiler ? { ...pane, linux: inheritedLinux(compiler, pane.linux) } : pane);
+  scrollToLast = true;
+  render();
+}
+
+function remove(pane) {
+  layoutChanged();
+  pane.compiler.request?.abort();
+  clearHighlights(pane);
+  panes.splice(panes.indexOf(pane), 1);
+  clearProblem();
+  render();
+}
+
+function runOne(pane) {
+  if (pane.compiler.stage) pane.compiler.request.abort();
+  else execute(pane, snapshot(), revision);
+}
+
+function copyOutput(result) {
+  if (!result) return;
+  const { diagnostics, stderr, output, format, code } = result;
+  if (format !== 'run' && !code) return copy(output, `${formatNames[format]} copied`);
+  const separator = stderr && output && !stderr.endsWith('\n') ? '\n' : '';
+  copy([...diagnostics.map(formatIssue), stderr + separator + output].join('\n'), 'Output copied');
+}
 
 function formatIssue(issue) {
   const file = issue.file.startsWith('/packages/') ? issue.file.slice(1) :
@@ -543,7 +376,7 @@ function stop() {
   for (const pane of panes) pane.compiler.request?.abort();
 }
 
-run.onclick = async () => {
+async function run() {
   if (batch || panes.some(p => p.compiler.stage)) return stop();
   if (panes.some(p => p.unavailable)) return;
   view('results');
@@ -556,23 +389,22 @@ run.onclick = async () => {
     batch = null;
     update();
   }
-};
-document.addEventListener('keydown', e => {
+}
+function shortcut(e) {
   if (e.altKey && e.shiftKey && e.code === 'KeyF' && !$('dialog[open]') && !e.repeat) {
     e.preventDefault();
     formatDocument(editor, notice);
   }
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('dialog[open]') && !e.repeat) {
     e.preventDefault();
-    run.click();
+    $('#run').click();
   }
-});
+}
 
 let currentUrl, position = 0, selected = [], savedLayout;
 function loadPanes(layout) {
   panes.forEach(clearHighlights);
   panes.length = 0;
-  $('#panes').replaceChildren();
   for (const item of layout) {
     addPane(compilers.find(c => c.id === item.id), item.format, item);
   }
@@ -581,11 +413,12 @@ function loadPanes(layout) {
     addPane(compilers[0]);
     addPane(compilers.find(c => c.engine !== compilers[0].engine));
   }
+  render();
 }
 
 // Only narrow the comparison for engine-specific examples. Restore the
 // original versions and formats unless the user has since changed the panes.
-$('#examples').onchange = ({ target }) => {
+function example({ target }) {
   const option = target.selectedOptions[0];
   const engine = option.parentElement.dataset.engine;
   if (engine) {
@@ -605,7 +438,7 @@ $('#examples').onchange = ({ target }) => {
   editor.setValue(examples[target.value]);
   target.value = '';
   editor.focus();
-};
+}
 
 function wouldDiscard(link) {
   const cases = JSON.stringify(input.snapshot());
@@ -625,7 +458,7 @@ function applyState(link) {
   input.reset(link.inputs);
   cleanInputs = JSON.stringify(link.inputs);
   cleanFlags = link.flags;
-  setFlags(cleanFlags);
+  flags = cleanFlags;
   savedLayout = null;
   project.reset(link.files);
   if (selectPackages(link.packages ?? (embedded ? [] : null), link.locks)) notice('Open Packages to review unresolved dependencies.');
@@ -655,7 +488,7 @@ async function navigate() {
   let link;
   try { link = await readLink(location.hash, examples.squares); }
   catch { notice('Invalid share link'); }
-  if (location.href !== destination) return;
+  if (signal.aborted || location.href !== destination) return;
   if (!link && !currentUrl && location.hash) {
     history.replaceState(history.state, '', location.href.split('#')[0]);
     return navigate();
@@ -680,16 +513,22 @@ async function navigate() {
   projects?.openedLink(draft);
   applyState(link);
 }
+async function load() {
 await initPackages(() => { clearProblem(); revised(); });
+if (signal.aborted) return;
 if (!embedded) {
   projects = projectsView.init({ getState, loadState, notice });
-  $('#projects').onclick = projectsView.open;
+  update();
 }
-window.addEventListener('hashchange', navigate);
+window.addEventListener('hashchange', navigate, { signal });
 await navigate();
 
 try {
+  if (signal.aborted) return;
   compilers = await catalog(update);
+  if (signal.aborted) return;
+  const choices = [...compilers].sort((a, b) => Number(!!b.revision) - Number(!!a.revision));
+  groups = [...Map.groupBy(choices, c => c.revision ? 'Development' : c.name.slice(0, c.name.lastIndexOf('.')))];
   initExamples(loadState, compilers);
   for (const group of document.querySelectorAll('#examples [data-engine]')) {
     group.disabled = !compilers.some(c => c.engine === group.dataset.engine);
@@ -697,7 +536,7 @@ try {
   loadPanes(selected);
   const navigation = initNavigation({ editor, project, notice, compilers, view, current: () => panes[0].compiler });
   initCommands({
-    navigation, view, copy, notice, format: () => formatDocument(editor, notice), share: () => shareURL(getState()),
+    navigation, view, copy, notice, signal, format: () => formatDocument(editor, notice), share: () => shareURL(getState()),
   });
   closeRegression = regressionView.init({
     compilers, copy, notice,
@@ -708,11 +547,24 @@ try {
       })),
     }),
   });
-  $('#regression').onclick = regressionView.open;
-  $('#regression').disabled = false;
 } catch (error) {
-  $('#panes').textContent = error.message;
+  if (signal.aborted) return;
+  failure = error.message;
+  update();
   compilersView.fail(error.message);
   view('results');
 }
+}
+
+signal.addEventListener('abort', () => {
+  stop();
+  if (cacheChanges) cacheChanges.onmessage = null;
+  panes.forEach(clearHighlights);
+  cancelAnimationFrame(frame);
+  destroy();
+  void runtime.dispose();
+}, { once: true });
+return { load, share, manage, run, shortcut, example, view, editFlags, applyFlags, formats: formatNames,
+  switchCompiler, configure, duplicate, remove, runOne, copyOutput, compare: () => duplicate(panes[0], nextCompiler()),
+  advance, scroll, redraw, update };
 }

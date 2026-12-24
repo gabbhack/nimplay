@@ -83,10 +83,10 @@ def nim_compiler(revision=None):
     describe(folder, 'Nim', version, ['nim.js', 'nim.data', 'nim.wasm'], formats, revision)
 
 
-def offline(site=PACKAGES.parent):
+def offline(site):
     paths = ['index.html', 'manifest.webmanifest', 'compilers/index.json',
              'compilers/fflate.js', 'compilers/wabt/wabt.js']
-    for folder in ('assets', 'examples', 'codemirror', '_astro'):
+    for folder in ('assets', 'codemirror', '_astro'):
         paths.extend(path.relative_to(site).as_posix() for path in (site / folder).rglob('*')
                      if path.is_file())
     files = {}
@@ -147,7 +147,6 @@ def catalog():
                                 tuple(map(int, e['version'].split('.')))),
                  reverse=True)
     (PACKAGES / 'index.json').write_text(json.dumps(entries, indent=2) + '\n')
-    offline()
     print('Available:', ', '.join(e['id'] for e in entries))
 
 

@@ -30,7 +30,8 @@ export function createProject(editor) {
   function revealTab() {
     buttons.get(current)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
-  new ResizeObserver(revealTab).observe(tabs);
+  const observer = new ResizeObserver(revealTab);
+  observer.observe(tabs);
 
   function show(name, focus = false) {
     current = name;
@@ -140,5 +141,9 @@ export function createProject(editor) {
     return { source: docs.get(main).getValue(), modules };
   }
   refresh(main, false);
-  return { docs, get current() { return current; }, snapshot, show, reset, wouldDiscard };
+  function destroy() {
+    observer.disconnect();
+    tree.remove();
+  }
+  return { destroy, docs, get current() { return current; }, snapshot, show, reset, wouldDiscard };
 }

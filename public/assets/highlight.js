@@ -90,7 +90,7 @@ export function highlight(code, format, root) {
     for (const [block, visible] of pending) {
       if (block.contains(anchorNode) || block.contains(focusNode)) continue;
       if (visible) paint(block, formats[format]);
-      else block.textContent = block.textContent;
+      else block.replaceChildren(block.textContent);
       pending.delete(block);
     }
     if (pending.size) document.addEventListener('selectionchange', flush);

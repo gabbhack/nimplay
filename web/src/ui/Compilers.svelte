@@ -4,7 +4,7 @@
   import { offlineRegistration, toggleOffline } from '../../../public/assets/offline.js';
 
   type Compiler = Awaited<ReturnType<typeof catalog>>[number];
-  type Pane = { compiler: Compiler; format: string; linux?: object };
+  type Pane = { compiler: ReturnType<Compiler['fork']>; format: string; linux?: import('../domain/project.ts').Pane['linux'] };
   let dialog: HTMLDialogElement;
   let rows = $state.raw<ReturnType<typeof row>[]>([]);
   let total = $state(0);
@@ -52,7 +52,7 @@
       downloading: progress.stage === 'Downloading', bytes: progress.bytes || 0, size: progress.transferSize || progress.size,
       activate() {
         if (panes.some(p => p.compiler.stage && uses(p))) return;
-        if (c.stage) c.request.abort();
+        if (c.stage) c.request?.abort();
         else if (c.installed) c.remove();
         else c.install(panes.map(p => p.compiler));
       },

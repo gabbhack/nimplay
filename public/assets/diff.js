@@ -1,6 +1,5 @@
 import { maxLines, split, matches } from '../../web/src/domain/diff.ts';
-const diff = document.querySelector('#diff');
-let panes, update, next, sync, hide, spaces, comments;
+export function createDiff(panes, update, ui) {
 let changes = [], current = -1;
 
 const highlights = CSS.highlights && window.StaticRange && window.Highlight?.prototype.add;
@@ -15,13 +14,12 @@ function refreshBase() {
   changes[current]?.pane.stdout.style.removeProperty('--change');
   current = -1;
   changes = [];
-  next.disabled = true;
-  next.textContent = 'Next change';
+  ui.changes(0);
   panes[0].reference = undefined;
   update();
 }
 
-export function clearHighlights(pane) {
+function clearHighlights(pane) {
   pane.highlight?.disconnect();
   pane.highlight = null;
   if (!pane.diff) return;
@@ -69,12 +67,12 @@ function paint(pane, display, blocks) {
   output.replaceChildren(fragment);
 }
 
-export function renderDiff(pane, reference) {
+function renderDiff(pane, reference) {
   const { output, format } = pane.result;
   const first = reference === null;
   const peers = first && pane === panes[0] ? panes.slice(1).filter(p => p.diff && p.reference === output) : [];
   if (first && !peers.length) return plainText(pane.stdout, output);
-  const lines = split(output, format, comments.checked), base = first ? lines : split(reference, format, comments.checked);
+  const lines = split(output, format, ui.comments), base = first ? lines : split(reference, format, ui.comments);
   if (Math.max(base.length, lines.length) > maxLines) {
     const note = document.createElement('div');
     note.className = 'diff-note';
@@ -88,7 +86,7 @@ export function renderDiff(pane, reference) {
   function row(line, anchor, changed) {
     if (!changed) {
       block = null;
-      if (hide.checked) return;
+      if (ui.hide) return;
     }
     if (separator) display += '\n';
     if (changed && !block) {
@@ -104,11 +102,11 @@ export function renderDiff(pane, reference) {
 
   if (first) {
     changes = peers.flatMap(peer => peer.diff.blocks);
-    next.disabled = !changes.length;
+    ui.changes(changes.length);
     lines.forEach((line, i) => row(line, i, peers.some(p => p.diff.removed[i])));
   } else {
     let i = 0, j = 0;
-    for (const [end, stop] of matches(base, lines, spaces.checked)) {
+    for (const [end, stop] of matches(base, lines, ui.spaces)) {
       removed.fill(1, i, end);
       while (i < end || j < stop) {
         // Insertions lie just before the next shared line in the reference.
@@ -139,7 +137,7 @@ function align(source, jump) {
   const anchor = source.diff.anchors[row];
   for (const pane of panes) {
     if (!pane.diff?.anchors.length) continue;
-    if (pane === source ? jump === undefined : !sync.checked) continue;
+    if (pane === source ? jump === undefined : !ui.sync) continue;
     const target = viewport(pane);
     const { anchors } = pane.diff;
     const index = pane === source ? row : anchors.findIndex(value => value >= anchor);
@@ -160,35 +158,22 @@ function advance() {
   pane.stdout.style.setProperty('--change', row + 'lh');
   pane.el.scrollIntoView({ block: 'nearest' });
   align(pane, row);
-  next.textContent = `Next change · ${current + 1}/${changes.length}`;
+  ui.changes(changes.length, current + 1);
 }
 
-export function initDiff(list, redraw) {
-  panes = list;
-  update = redraw;
-  const tools = document.createElement('div');
-  tools.id = 'diff-tools';
-  tools.innerHTML = `
-    <button id="diff-next" disabled>Next change</button>
-    <label><input id="diff-sync" type="checkbox" checked>Sync scroll</label>
-    <label><input id="diff-hide" type="checkbox">Hide common</label>
-    <label><input id="diff-spaces" type="checkbox">Ignore whitespace</label>
-    <label><input id="diff-comments" type="checkbox">Ignore compiler comments</label>`;
-  diff.closest('.toolbar').after(tools);
-  [next, sync, hide, spaces, comments] = tools.querySelectorAll('button, input');
-  next.onclick = advance;
-  tools.onchange = event => {
-    if (event.target === sync) return;
+function redraw() {
     for (const pane of panes) if (pane.reference != null) pane.reference = undefined;
     update();
-  };
-  document.querySelector('#panes').addEventListener('scroll', ({ target }) => {
-    if (!sync.checked || !target.matches('.output')) return;
+}
+
+function scroll({ target }) {
+    if (!ui.sync || !target.matches('.output')) return;
     const pane = panes.find(p => p.el.contains(target));
     if (!pane?.diff?.anchors.length) return;
     // Consume a programmatic scroll once, even if the user later returns here.
     const { scrollTop, scrollLeft } = pane.diff;
     pane.diff.scrollTop = pane.diff.scrollLeft = null;
     if (target.scrollTop !== scrollTop || target.scrollLeft !== scrollLeft) align(pane);
-  }, true);
+}
+return { clearHighlights, renderDiff, advance, scroll, redraw };
 }
