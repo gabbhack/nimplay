@@ -40,7 +40,10 @@ export function createDiff(panes: DiffPane[], update: () => void, ui: DiffContro
     current = -1;
 
   const highlights =
-    'highlights' in CSS && 'StaticRange' in window && 'Highlight' in window && 'add' in Highlight.prototype;
+    typeof CSS.highlights === 'object' &&
+    typeof StaticRange === 'function' &&
+    typeof Highlight === 'function' &&
+    typeof Highlight.prototype.add === 'function';
   if (highlights) {
     CSS.highlights.set('diff', new Highlight());
     CSS.highlights.set('diff-removed', new Highlight());
