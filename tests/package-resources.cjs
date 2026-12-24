@@ -504,7 +504,8 @@ proc show*() =
     github(responses, repo, { 'kit.nim': 'discard', 'font.ttf': 'font' });
     const { page, requests, download, remove } = await setup(t, '', responses);
     let interrupted = 0;
-    await page.route(
+    // Keep the one-shot reset on the same router as the retry response.
+    await page.context().route(
       raw(sha, 'font.ttf'),
       (route) => {
         interrupted++;
