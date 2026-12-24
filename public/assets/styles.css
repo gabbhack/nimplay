@@ -144,6 +144,7 @@ h2 { font-size: 15px; font-weight: 550; margin: 0; }
 .flag-actions { justify-content: flex-end; border-top: 1px solid var(--line); padding: 10px 18px; }
 #apply-flags { background: var(--accent); color: #242010; padding: 0 16px; font-weight: 600; }
 #inventory { overflow: auto; }
+#linux-notices { min-height: 0; padding: 0; color: #87c6ee; }
 .entry { padding: 10px 18px; gap: 10px; }
 .entry + .entry { border-top: 1px solid var(--line); }
 .entry > div { flex: 1; }
@@ -252,7 +253,7 @@ footer, .package-note { color: var(--dim); padding: 10px 18px; border-top: 1px s
   text-overflow: ellipsis; font: 12px var(--mono); background: var(--bar);
 }
 .pane-flags.active { color: var(--accent); }
-@container (max-width: 615px) {
+@container (max-width: 760px) {
   #panes { grid-auto-rows: minmax(220px, 1fr); }
   .state { order: 2; flex: 1 1 40%; margin: 0 6px; }
   .pane-tools .pane-flags { order: 1; }

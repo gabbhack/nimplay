@@ -1,0 +1,416 @@
+module.exports = ({ test, assert, open, run, setSource, packages, nimony, corruptFile, trackPackageDownloads }) => {
+  const nim = packages.find(p => p.linux && p.id === '2.4.4');
+  if (!nim) return;
+
+  test('Linux: the manager links to packaged notices and corresponding source', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.click('#manage');
+    const link = page.getByRole('link', { name: 'Linux licenses and source' });
+    await link.waitFor();
+    await page.goto(new URL(await link.getAttribute('href'), page.url()).href);
+    const notices = await page.request.get(new URL('THIRD-PARTY-NOTICES.txt', page.url()).href);
+    assert.ok(notices.ok());
+    const text = await notices.text();
+    const section = name => text.split(`=== ${name}@`)[1]?.split('\n=== ')[0];
+    assert.match(section('libbsd'), /Redistribution and use in source and binary forms/i);
+    assert.match(section('libx11'), /Permission is hereby granted/i);
+    assert.match(section('alsa-lib'), /GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1/);
+    const pins = await page.request.get(new URL('linux.sha256', page.url()).href);
+    assert.ok(pins.ok());
+    for (const [, file] of (await pins.text()).matchAll(/\/([^/\s]+\.apk)$/gm)) {
+      assert.ok(text.includes('\n' + file + '\n'), file);
+    }
+    const links = await page.locator('a[download]').allTextContents();
+    for (const component of ['alsa-lib', 'tcc', 'aports', 'busybox', 'linux', 'unkernel', 'wland']) {
+      assert.ok(links.some(name => name.startsWith(component + '-')), component);
+    }
+  });
+
+  test('Linux: mixed targets share the frontend and survive sharing and format changes', async t => {
+    const page = await open(t);
+    await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+    const requests = [];
+    page.on('request', r => requests.push(new URL(r.url()).pathname));
+    await page.selectOption('#examples', 'linux-layout');
+    const targets = page.locator('.runtime');
+    assert.deepEqual(await targets.evaluateAll(all => all.map(el => el.value)), ['wasi', 'linux']);
+    assert.deepEqual(requests.filter(path => path.includes('/compilers/')), []);
+    await run(page);
+    assert.deepEqual(await page.locator('.result').allTextContents(), ['wasm32: 32-bit int\n', 'arm64: 64-bit int\n']);
+    assert.equal(await page.locator('.download-wasm').count(), 1);
+    for (const [name, meta] of Object.entries(nim.files)) {
+      assert.equal(requests.filter(p => p === `/compilers/${meta.folder || nim.id}/${name}`).length, 1, name);
+    }
+    for (const [name, meta] of Object.entries(nim.linux)) {
+      assert.equal(requests.includes('/compilers/linux/' + name), meta.layer === 'core', name);
+    }
+    assert.ok(!requests.some(p => p.includes('/sources/') || p.includes('NOTICES')));
+    await page.click('#share');
+    await page.getByText('Link copied', { exact: true }).waitFor();
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    await page.goto('about:blank');
+    await page.goto(link);
+    await targets.last().waitFor();
+    assert.deepEqual(await targets.evaluateAll(all => all.map(el => el.value)), ['wasi', 'linux']);
+    const formats = page.locator('.format');
+    await formats.last().selectOption('wasm');
+    assert.ok(await targets.last().isHidden());
+    await formats.last().selectOption('run');
+    assert.equal(await targets.last().inputValue(), 'linux');
+  });
+
+  test('Linux: Compare in C view does not copy Linux options into Nimony', { skip: !nimony }, async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.selectOption('.format', 'c');
+    await page.click('#compare');
+    assert.equal(await page.locator('.compiler').last().inputValue(), nimony.id);
+    await page.locator('.format').last().selectOption('run');
+    assert.equal(await page.locator('.runtime').last().inputValue(), 'wasi');
+    await page.locator('.single').last().click();
+    await page.locator('.state').last().filter({ hasText: 'Exit 0' }).waitFor();
+    await page.locator('.format').first().selectOption('run');
+    assert.equal(await page.locator('.runtime').first().inputValue(), 'linux');
+  });
+
+  test('Linux: WASI quick example temporarily replaces the runtime and restores its options', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.selectOption('.linux-options select', 'threads');
+    const display = page.locator('.linux-options input').first();
+    await display.check();
+    await page.selectOption('#examples', 'wasm');
+    assert.equal(await page.inputValue('.runtime'), 'wasi');
+    await run(page);
+    assert.match(await page.textContent('.result'), /^Target: wasm32/);
+    await page.selectOption('#examples', 'squares');
+    assert.equal(await page.inputValue('.runtime'), 'linux');
+    assert.equal(await page.inputValue('.linux-options select'), 'threads');
+    assert.ok(await display.isChecked());
+  });
+
+  test('Linux: Retry belongs only to the failed layer and does not download WASI', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.click('.duplicate');
+    await page.locator('.linux-options').last().locator('input').first().check();
+    const errors = page.locator('.load-error');
+    for (const [i, file] of ['kernel.gz', 'display.tar.gz'].entries()) {
+      await page.route(`**/${file}?*`, route => route.fulfill({ status: 503 }), { times: 1 });
+      await page.locator('.single').nth(i).click();
+      await errors.nth(i).getByText(`${file}: HTTP 503`).waitFor();
+    }
+    await page.click('#manage');
+    const rows = page.locator('#inventory .entry');
+    const core = rows.filter({ hasText: 'Linux ARM64' });
+    const display = rows.filter({ hasText: 'Linux · SDL2' });
+    assert.equal(await rows.getByText('Retry', { exact: true }).count(), 2);
+    assert.doesNotMatch(await rows.first().innerText(), /503|Retry/);
+    assert.match(await core.innerText(), /kernel.gz: HTTP 503/);
+    assert.match(await display.innerText(), /display.tar.gz: HTTP 503/);
+    const requested = trackPackageDownloads(page);
+    await core.getByText('Retry').click();
+    await core.getByText(/Downloaded/).waitFor();
+    assert.deepEqual(requested.sort(), Object.keys(nim.linux).filter(f => nim.linux[f].layer === 'core').sort());
+    assert.equal(await errors.first().textContent(), '');
+    assert.match(await errors.last().textContent(), /display.tar.gz: HTTP 503/);
+    await display.getByText('Retry').click();
+    await display.getByText(/Downloaded/).waitFor();
+    assert.equal(await errors.last().textContent(), '');
+  });
+
+  test('Linux: a successful run in another pane supersedes a stale download error in the manager', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.click('.duplicate');
+    await page.route('**/kernel.gz?*', route => route.fulfill({ status: 503 }), { times: 1 });
+    await page.locator('.single').first().click();
+    const error = page.locator('.load-error').first();
+    await error.getByText('kernel.gz: HTTP 503').waitFor();
+    await page.locator('.single').last().click();
+    await page.locator('.state').last().filter({ hasText: 'Exit 0' }).waitFor();
+    await page.click('#manage');
+    const core = page.locator('#inventory .entry').filter({ hasText: 'Linux ARM64' });
+    const status = await core.innerText();
+    assert.match(status, /Downloaded/);
+    assert.match(status, /Remove/);
+    assert.doesNotMatch(status, /503|Retry/);
+    assert.equal(await error.textContent(), 'kernel.gz: HTTP 503');
+  });
+
+  test('Linux: retrying the frontend does not install the WASI SDK', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.route('**/nim.wasm?*', route => route.fulfill({ status: 503 }), { times: 1 });
+    await page.click('#run');
+    await page.locator('.load-error').getByText('nim.wasm: HTTP 503').waitFor();
+    await page.click('#manage');
+    const rows = page.locator('#inventory .entry');
+    assert.equal(await rows.getByText('Retry', { exact: true }).count(), 1);
+    const requested = trackPackageDownloads(page);
+    await rows.first().getByText('Retry', { exact: true }).click();
+    await rows.first().getByText('Remove', { exact: true }).waitFor();
+    assert.deepEqual(requested.sort(), Object.keys(nim.files).filter(f => !nim.files[f].folder).sort());
+    assert.match(await rows.first().innerText(), /Partial/);
+    assert.equal(await page.textContent('.load-error'), '');
+  });
+
+  test('Linux: one expected-output case starts without compiler scratch files', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await setSource(page, `import std/os
+echo fileExists("/tmp/1.c"), " ", fileExists("/tmp/nimbase.h")`);
+    await page.click('#input');
+    await page.check('#test-mode');
+    await page.locator('#inputs textarea').nth(1).fill('false false');
+    await run(page);
+    assert.equal(await page.locator('.case-results .pass').count(), 1, await page.textContent('.result'));
+  });
+
+  test('Linux: guest loopback and filesystem isolated across panes and stdin cases', async t => {
+    const older = packages.find(p => p.linux && p.id === '1.6.0') || nim;
+    const page = await open(t, `#v=${nim.id},${older.id}`, { memory: 8 });
+    for (const target of await page.locator('.runtime').all()) await target.selectOption('linux');
+    await setSource(page, `import std/[net, os]
+echo fileExists("/tmp/1.c"), " ", fileExists("/tmp/nimbase.h")
+doAssert not fileExists("/tmp/marker")
+writeFile("/tmp/marker", stdin.readLine())
+let server = newSocket()
+server.bindAddr(Port(19643), "127.0.0.1")
+server.listen()
+sleep(100)
+echo readFile("/tmp/marker")
+server.close()`);
+    await page.click('#input');
+    await page.check('#test-mode');
+    await page.click('#add-case');
+    for (const [i, text] of ['first', 'second'].entries()) {
+      await page.locator('#inputs textarea').nth(i * 2).fill(text);
+      await page.locator('#inputs textarea').nth(i * 2 + 1).fill('false false\n' + text);
+    }
+    const requests = [];
+    page.on('request', r => requests.push(new URL(r.url()).pathname));
+    await run(page);
+    assert.equal(await page.locator('.case-results .pass').count(), 4, await page.locator('.result').allTextContents());
+    assert.equal(requests.filter(p => p.endsWith('/linux/kernel.gz')).length, 1);
+    assert.ok(!requests.some(p => p.includes('/wasi/')));
+  });
+
+  test('Linux: threads on one CPU and opt-in SMP on isolated origins only', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    const mode = page.locator('.linux-options select');
+    const program = `import std/cpuinfo
+var resultValue: int
+proc calculate() {.thread.} = resultValue = 42
+var thread: Thread[void]
+createThread(thread, calculate)
+joinThread(thread)
+echo countProcessors(), " ", resultValue`;
+    for (const cpus of [1, 2]) {
+      if (cpus === 2) {
+        await page.route('**/*', async route => {
+          const response = await route.fetch();
+          await route.fulfill({ response, headers: { ...response.headers(),
+            'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' } });
+        });
+        await page.reload();
+      }
+      await page.selectOption('.runtime', 'linux');
+      assert.equal(await mode.locator('[value=smp]').isDisabled(), cpus === 1);
+      await mode.selectOption(cpus === 1 ? 'threads' : 'smp');
+      await setSource(page, program);
+      await run(page);
+      assert.equal(await page.textContent('.result'), `${cpus} 42\n`);
+    }
+  });
+
+  async function runDisplay(page) {
+    await page.click('#run');
+    const canvas = page.locator('.output canvas');
+    await canvas.waitFor();
+    await page.waitForFunction(() => {
+      const ctx = document.querySelector('.output canvas').getContext('2d');
+      const [r, g, b] = ctx.getImageData(100, 100, 1, 1).data;
+      return r === 48 && g === 150 && b === 210;
+    });
+    return canvas;
+  }
+
+  test('Linux: SDL2 paints the real display and accepts keyboard input', async t => {
+    const page = await open(t);
+    await page.selectOption('#examples', 'linux-sdl');
+    const canvas = await runDisplay(page);
+    await canvas.press('KeyA');
+    await page.locator('.state').filter({ hasText: 'Exit 0' }).waitFor();
+    assert.equal(await page.textContent('.result'), 'Window closed\n');
+  });
+
+  test('Linux: SDL2 releases overlapping mouse buttons in press order', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.check('.linux-display');
+    await setSource(page, `{.push dynlib: "libSDL2-2.0.so.0", importc, cdecl.}
+proc SDL_Init(flags: uint32): cint
+proc SDL_CreateWindowAndRenderer(w, h, flags: cint; window, renderer: ptr pointer): cint
+proc SDL_SetRenderDrawColor(renderer: pointer; r, g, b, a: uint8): cint
+proc SDL_RenderClear(renderer: pointer): cint
+proc SDL_RenderPresent(renderer: pointer)
+proc SDL_WaitEvent(event: pointer): cint
+proc SDL_GetMouseState(x, y: ptr cint): uint32
+proc SDL_Quit()
+{.pop.}
+doAssert SDL_Init(32) == 0
+var window, renderer: pointer
+doAssert SDL_CreateWindowAndRenderer(800, 450, 0, addr window, addr renderer) == 0
+discard SDL_SetRenderDrawColor(renderer, 48, 150, 210, 255)
+discard SDL_RenderClear(renderer)
+SDL_RenderPresent(renderer)
+var event: array[16, uint64]
+while SDL_WaitEvent(addr event) != 0:
+  case event[0] and 0xffffffff'u64
+  of 0x401: echo "down ", event[2] and 0xff # SDL_MouseButtonEvent.button
+  of 0x402: echo "up ", event[2] and 0xff
+  of 0x300: break # SDL_KEYDOWN after the last release
+  else: discard
+echo "mask ", SDL_GetMouseState(nil, nil)
+SDL_Quit()`);
+    const canvas = await runDisplay(page);
+    await canvas.hover();
+    for (const button of ['left', 'right']) await page.mouse.down({ button });
+    for (const button of ['left', 'right']) await page.mouse.up({ button });
+    await canvas.press('KeyA');
+    await page.locator('.state').filter({ hasText: 'Exit 0' }).waitFor();
+    assert.equal(await page.textContent('.result'), 'down 1\ndown 3\nup 1\nup 3\nmask 0\n');
+  });
+
+  test('Linux: interrupted drags release held buttons before the next physical mouseup', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    const canvas = page.locator('.output canvas');
+    await canvas.evaluate(async el => {
+      const { devices } = await import('./assets/linux.js');
+      const io = devices(el.parentElement, { display: true });
+      window.changes = [];
+      io.connect({ postMessage({ button, down }) { if (button) changes.push([button, down]); } });
+      el.addEventListener('pointerdown', event => { window.pointerId = event.pointerId; });
+      el.hidden = false;
+    });
+    await canvas.hover();
+    for (const type of ['pointercancel', 'lostpointercapture', 'blur']) {
+      await page.mouse.down({ button: 'middle' });
+      const changes = await canvas.evaluate((el, type) => {
+        if (type === 'blur') window.dispatchEvent(new Event('blur'));
+        else el.dispatchEvent(new PointerEvent(type, { pointerId }));
+        return window.changes.splice(0);
+      }, type);
+      assert.deepEqual(changes, [['middle', true], ['middle', false]], type);
+      await page.mouse.up({ button: 'middle' });
+    }
+    assert.deepEqual(await page.evaluate(() => window.changes), []);
+  });
+
+  test('Linux: a cancelled program releases its worker and the verified SDK works offline', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    const requests = [];
+    page.on('request', r => requests.push(new URL(r.url()).pathname));
+    await setSource(page, `import std/os
+writeFile("/tmp/marker", "old")
+while true: sleep(100)`);
+    await page.click('#run');
+    await page.locator('.state').filter({ hasText: 'Running' }).waitFor();
+    await page.click('#run');
+    await page.waitForFunction(() => document.querySelector('#run span').textContent !== 'Stop');
+    await page.context().setOffline(true);
+    await setSource(page, `import std/os
+doAssert not fileExists("/tmp/marker")
+echo "ready"
+quit(7)`);
+    await run(page, 7);
+    assert.equal(await page.textContent('.result'), 'ready\n');
+    assert.equal(requests.filter(path => path.endsWith('/linux/kernel.gz')).length, 1);
+    assert.ok(!requests.some(path => path.includes('/wasi/')));
+    await page.click('#manage');
+    const core = page.locator('#inventory .entry').filter({ hasText: 'Linux ARM64' });
+    await core.getByRole('button', { name: 'Remove' }).click();
+    await core.getByRole('button', { name: 'Download' }).waitFor();
+    assert.ok(await page.evaluate(async () => {
+      const keys = await (await caches.open('nimplay-compilers-v1')).keys();
+      return keys.some(k => k.url.includes('/nim.wasm')) && !keys.some(k => k.url.includes('/linux/'));
+    }));
+  });
+
+  test('Linux: failed offline repair invalidates only the damaged installation', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    const rows = page.locator('#inventory .entry');
+    const frontend = rows.filter({ hasText: 'Nim ' + nim.version });
+    const core = rows.filter({ hasText: 'Linux ARM64' });
+    await page.click('#manage');
+    for (const row of [frontend, core]) {
+      await row.getByText('Download', { exact: true }).click();
+      await row.getByText(/Downloaded/).waitFor();
+    }
+    await page.click('#dismiss');
+    await corruptFile(page, 'kernel.gz');
+    await page.context().setOffline(true);
+    await page.selectOption('.runtime', 'linux');
+    await page.click('#run');
+    await page.locator('.state').filter({ hasText: 'Failed' }).waitFor();
+    await page.selectOption('.runtime', 'wasi');
+    await page.click('#manage');
+    assert.match(await frontend.locator('span').innerText(), /Downloaded/);
+    assert.match(await core.locator('span').innerText(), /Not verified/);
+    await page.context().setOffline(false);
+    const requested = trackPackageDownloads(page);
+    await core.getByText('Verify', { exact: true }).click();
+    await core.getByText(/Downloaded/).waitFor();
+    assert.deepEqual(requested, ['kernel.gz']);
+  });
+
+  test('Linux: enforce the combined output limit even in a set of test cases', async t => {
+    const page = await open(t);
+    const results = await page.evaluate(async id => {
+      const { catalog } = await import('./assets/compilers.js');
+      const compiler = (await catalog(() => {})).find(p => p.id === id);
+      const linux = { mode: 'single' }, cases = [{ input: '', expected: '' }, { input: '', expected: '' }];
+      const results = [];
+      for (const n of [150000, 270000]) {
+        const result = await compiler.start(`import std/strutils\necho "x".repeat(${n})`, 'run', '', { linux, cases });
+        results.push([result.code, result.output.length, result.stderr]);
+      }
+      return results;
+    }, nim.id);
+    for (const result of results) assert.deepEqual(result, [1, 0, 'Output limit reached (256 KiB)\n']);
+  });
+
+  test('Linux: ALSA delivers stereo frames to Web Audio without a display', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    // Observe real scheduled buffers. Write only silence; no speaker required.
+    await page.evaluate(() => {
+      const start = AudioBufferSourceNode.prototype.start;
+      window.stereoFrames = 0;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        if (this.buffer.numberOfChannels === 2) window.stereoFrames += this.buffer.length;
+        return start.apply(this, args);
+      };
+    });
+    await page.selectOption('.runtime', 'linux');
+    await page.check('.linux-audio');
+    await setSource(page, `{.push dynlib: "libasound.so.2", cdecl, importc.}
+proc snd_pcm_open(p: ptr pointer, name: cstring, stream, mode: cint): cint
+proc snd_pcm_set_params(p: pointer, fmt, access: cint, ch, rate: cuint, resample: cint, latency: cuint): cint
+proc snd_pcm_writei(p, data: pointer, frames: culong): clong
+proc snd_pcm_drain(p: pointer): cint
+proc snd_pcm_close(p: pointer): cint
+{.pop.}
+var samples: array[48000, int16]
+var pcm: pointer
+doAssert snd_pcm_open(addr pcm, "hw:0,0", 0, 0) == 0
+doAssert snd_pcm_set_params(pcm, 2, 3, 2, 48000, 1, 100000) == 0
+doAssert snd_pcm_writei(pcm, addr samples[0], 24000) == 24000
+doAssert snd_pcm_drain(pcm) == 0
+discard snd_pcm_close(pcm)`);
+    await run(page);
+    assert.ok(await page.evaluate(() => window.stereoFrames > 0));
+    assert.ok(await page.locator('.output canvas').isHidden());
+  });
+};

@@ -10,6 +10,8 @@
     "esbuild-wasm": "0.28.2",
     "fflate": "0.8.3",
     "playwright": "1.57.0",
-    "wabt": "1.0.39"
+    "unkernel": "0.3.0-261211-8c60aa6",
+    "wabt": "1.0.39",
+    "wland": "0.1.0-261208-e72f4c9"
   }
 }

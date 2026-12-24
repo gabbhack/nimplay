@@ -33,3 +33,16 @@
   .wasm-bar { padding-inline: 6px; }
   .case-results th, .case-results td { padding: 4px; }
 }
+
+.pane-tools .runtime { width: 116px; color: var(--accent); }
+.linux-options { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 0 12px 4px; font-size: 13px; }
+.linux-options select { background: var(--bar); padding: 0 4px; }
+.linux-options label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+.linux-options input { accent-color: var(--accent); }
+.linux-options small { color: var(--dim); }
+.output canvas { display: block; width: min(100%, 800px); margin: 0 auto 8px; touch-action: none; }
+.output canvas:focus { outline: 2px solid var(--accent); }
+@container (max-width: 760px) {
+  .pane-tools .runtime { order: 1; }
+  #panes:has(.linux-options:not([hidden])) { grid-auto-rows: minmax(330px, 1fr); }
+}
