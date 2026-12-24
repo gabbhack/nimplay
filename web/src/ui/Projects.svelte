@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { projectStorage, readFiles } from '../../../public/assets/projects.js';
+  import { projectStorage, readFiles } from '../infrastructure/projects.js';
 
   type Commands = {
     getState: () => unknown;

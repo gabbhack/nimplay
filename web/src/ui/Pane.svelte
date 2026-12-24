@@ -1,5 +1,5 @@
 <script>
-  import { jspi, smp, mb } from '../../../public/assets/compilers.js';
+  import { jspi, smp, mb } from '../application/run-job.ts';
 
   let { row, groups, actions, batch, count, limit } = $props();
   const { pane, compiler, format, linux, result, unavailable, stage, missing, stale } = $derived(row);

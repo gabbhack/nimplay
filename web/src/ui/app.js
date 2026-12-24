@@ -1,7 +1,8 @@
-import { comparable } from '../../web/src/domain/diff.ts';
-import { catalog, mb, downloadSize, cacheChanges, refreshCache } from './compilers.js';
+import { comparable } from '../domain/diff.ts';
+import { mb } from '../application/run-job.ts';
+import { catalog, downloadSize, cacheChanges, refreshCache } from '../infrastructure/compiler-cache.ts';
 import { examples, initExamples, clearLesson } from './examples.js';
-import { normalizeFlags } from '../../web/src/domain/flags.ts';
+import { normalizeFlags } from '../domain/flags.ts';
 import { initInput, renderRuntime } from './runtime.js';
 import { devices } from './linux.js';
 import { formatDocument } from './format.js';
@@ -9,10 +10,10 @@ import { highlight } from './highlight.js';
 import { createDiff } from './diff.js';
 import { initNavigation } from './navigation.js';
 import { initCommands, embedded } from './commands.js';
-import { captureProject, toPortableState, toRunInput } from '../../web/src/domain/project.ts';
-import { readLink, validateState, shareURL } from '../../web/src/infrastructure/share.ts';
-import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from '../../web/src/ui/Packages.svelte';
-import { runtime } from '../../web/src/application/runtime.ts';
+import { captureProject, toPortableState, toRunInput } from '../domain/project.ts';
+import { readLink, validateState, shareURL } from '../infrastructure/share.ts';
+import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './Packages.svelte';
+import { runtime } from '../application/runtime.ts';
 import { createEditor } from './editor.js';
 
 export function start({ compilersView, projectsView, regressionView, editorHost, flagDialog, ui, signal }) {

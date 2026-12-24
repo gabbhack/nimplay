@@ -1,4 +1,4 @@
-import { main, checkName } from '../../web/src/domain/project.ts';
+import { main, checkName } from '../domain/project.ts';
 
 // One CodeMirror document per module: switching files preserves cursors, undo
 // histories and clean marks, and never changes the compilation entry point.

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { mb, sizeOf, type catalog } from '../../../public/assets/compilers.js';
-  import { offlineRegistration, toggleOffline } from '../../../public/assets/offline.js';
+  import { mb } from '../application/run-job.ts';
+  import { sizeOf, type catalog } from '../infrastructure/compiler-cache.ts';
+  import { offlineRegistration, toggleOffline } from '../infrastructure/offline.js';
 
   type Compiler = Awaited<ReturnType<typeof catalog>>[number];
   type Pane = { compiler: ReturnType<Compiler['fork']>; format: string; linux?: import('../domain/project.ts').Pane['linux'] };
