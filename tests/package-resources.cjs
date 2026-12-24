@@ -86,6 +86,40 @@ module.exports = ({ test, assert, open, run, setSource, packages, root }) => {
   }
 
   const linux = { skip: !packages.some((p) => p.linux && p.id === '2.4.4') };
+  test('Packages: Linux never truncates the selected C source path', linux, async (t) => {
+    const page = await open(t);
+    const path = ('a'.repeat(199) + '/').repeat(5) + 'fffffhi.c';
+    assert.equal(Buffer.byteLength('/packages/kit/' + path), 1023);
+    const compile = (selected, includeShort = true) =>
+      linuxRun(page, 'import kit\necho fromC()', {
+        'kit.nim': `{.compile: "${selected}".}\nproc fromC*(): cint {.importc.}`,
+        ...(includeShort ? { [path]: 'int fromC(void) { return 11; }' } : {}),
+        ...(selected === path ? {} : { [selected]: 'int fromC(void) { return 42; }' }),
+      });
+    const valid = await compile(path);
+    assert.equal(valid.output, '11\n', valid.stderr);
+    for (const includeShort of [true, false]) {
+      const long = await compile(path + '.c', includeShort);
+      assert.equal(long.code, 1, long.output);
+      assert.match(long.stderr, /1023 bytes/);
+    }
+  });
+
+  test('Packages: Linux rejects ambiguous header paths at the TinyCC limit', linux, async (t) => {
+    const page = await open(t);
+    const path = ('a'.repeat(199) + '/').repeat(5) + 'fffffhi.h';
+    const result = await linuxRun(
+      page,
+      `proc fromC(): cint {.importc, header: "/packages/kit/${path}.h".}\necho fromC()`,
+      {
+        [path]: 'static int fromC(void) { return 11; }',
+        [path + '.h']: 'static int fromC(void) { return 42; }',
+      },
+    );
+    assert.equal(result.code, 1, result.output);
+    assert.match(result.stderr, /1023 bytes/);
+  });
+
   test('Packages: Linux explains a missing package C list on older Nim bridges', linux, async (t) => {
     const page = await open(t);
     const entries = structuredClone(packages);
@@ -101,6 +135,7 @@ module.exports = ({ test, assert, open, run, setSource, packages, root }) => {
     // Some unversioned builds did report nonempty lists.
     const supported = await linuxRun(page, source, files);
     assert.equal(supported.output, '42\n', supported.stderr);
+    assert.equal(supported.bridgeWarning, undefined);
 
     // Hide the report as in the older bridge, keeping the real Nim and TinyCC builds.
     const js =
@@ -123,6 +158,12 @@ self.createTool = async (options) => {
     assert.match(old.stderr, /undefined symbol 'fromC'/);
     assert.match(old.stderr, /Nim bridge.*\.compile.*rebuild/i);
 
+    const ambiguous = await linuxRun(page, 'proc missing(): cint {.importc.}\necho missing()', {
+      'unused.c': 'int unused(void) { return 1; }',
+    });
+    assert.match(ambiguous.stderr, /undefined symbol 'missing'/);
+    assert.match(ambiguous.stderr, /If your package uses/);
+
     const header = await linuxRun(
       page,
       'proc answer(): cint {.importc, header: "/packages/kit/a.h".}\necho answer()',
@@ -133,6 +174,7 @@ self.createTool = async (options) => {
     );
     assert.equal(header.output, '7\n', header.stderr);
     assert.equal(header.stderr, '');
+    assert.match(header.bridgeWarning, /If your package uses/);
 
     const unrelated = await linuxRun(page, 'proc missing(): cint {.importc.}\necho missing()', {});
     assert.match(unrelated.stderr, /undefined symbol 'missing'/);
@@ -142,6 +184,7 @@ self.createTool = async (options) => {
     pkg.packageC = true;
     const broken = await linuxRun(page, source, files);
     assert.match(broken.stderr, /Nim bridge.*missing.*package C list/i);
+    assert.doesNotMatch(broken.stderr, /undefined symbol/);
   });
 
   test('Packages: Linux Run and test cases keep build inputs private', linux, async (t) => {
@@ -428,6 +471,7 @@ proc show*() =
     await remove.waitFor();
     await remove.click();
     await remove.waitFor({ state: 'hidden' });
+    page.once('dialog', (dialog) => dialog.accept());
     await page.goto(page.url().split('#')[0] + '#b=&v=2.4.4&p=kit@' + sha);
     await page.getByText('1 missing', { exact: true }).waitFor();
     await page.click('#packages');
@@ -605,6 +649,7 @@ proc show*() =
         assert.match(locks.kit, /^tag-v1\.2\.3:[a-f0-9]{64}$/);
         await remove.click();
         await page.locator('#package-status').filter({ hasText: '0 installed' }).waitFor();
+        page.once('dialog', (dialog) => dialog.accept());
         await page.goto(
           page.url().split('#')[0] +
             '#b=&p=kit&r=' +

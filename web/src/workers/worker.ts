@@ -28,6 +28,8 @@ function messageOf(error: unknown) {
 // for compilation; the main thread supplies the verified compiler files.
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 const encoder = new TextEncoder();
+const tccPathLimit = 1023;
+const tccPathError = `Linux TinyCC paths must fit in ${tccPathLimit} bytes including /packages/<name>/.`;
 const diagnostics: WorkerResult['diagnostics'][number][] = [];
 const maxBytes = 256 * 1024;
 const limitMessage = 'Output limit reached (256 KiB)';
@@ -148,6 +150,15 @@ async function mountProject(fs: ToolFS, { modules = [], packages = [] }: RunInpu
       }
     }
   }
+  if (linux) {
+    // TinyCC truncates long includes and can silently open a different file.
+    for (const path of includes.keys()) {
+      const bytes = encoder.encode('/' + path);
+      if (bytes.length > tccPathLimit && includes.has(decoder.decode(bytes.subarray(1, tccPathLimit)))) {
+        throw Error(tccPathError);
+      }
+    }
+  }
   return includes;
 }
 
@@ -241,6 +252,7 @@ async function compileNim(
       if (!path.startsWith('/packages/') || !path.endsWith('.c') || !includes.has(path.slice(1))) {
         throw Error('Linux .compile requires a C source in an installed package.');
       }
+      if (encoder.encode(path).length > tccPathLimit) throw Error(tccPathError);
       // A numbered translation unit keeps tool arguments fixed while nested
       // quoted includes resolve relative to the original C source.
       sources.push(encoder.encode(`#include "${path}"\n`));
@@ -329,6 +341,12 @@ async function runCases(execute: Execute, cases: RunInput['cases'] = []) {
 
 async function runLinux(job: Job, result: NimBuild, linux: NonNullable<RunInput['linux']>) {
   const { files, options } = job;
+  // An unversioned bridge may only emit a nonempty list. Never guess which .c files Nim selected.
+  const missingList =
+    !result.hasPackageCList && [...result.includes.keys()].some((path) => path.endsWith('.c'));
+  if (missingList && job.packageC && job.bridgeVersion === 1) {
+    throw Error('The Nim bridge is missing its package C list. Rebuild this compiler.');
+  }
   const assets: Files = {};
   await Promise.all(
     Object.keys(files)
@@ -350,23 +368,13 @@ async function runLinux(job: Job, result: NimBuild, linux: NonNullable<RunInput[
       stderr.write,
       linux.display ? self.nimDisplay.start : null,
     );
-    if (!program) {
-      // Older bridges can omit an empty list. Unused .c files and textual includes are valid.
-      if (
-        !result.hasPackageCList &&
-        stderr.text().includes('tcc: error: undefined symbol ') &&
-        [...result.includes.keys()].some((path) => path.endsWith('.c'))
-      ) {
-        const reason =
-          job.packageC && job.bridgeVersion === 1
-            ? 'The Nim bridge is missing its package C list.'
-            : 'This Nim bridge does not report package C sources.';
-        logLine(
-          `${reason} For Linux {.compile.}, choose a compiler with package C support or rebuild this one.`,
-        );
-      }
-      return 1;
+    if (missingList) {
+      const hint =
+        'The Nim bridge listed no C sources. If your package uses {.compile.}, rebuild this compiler or select a newer build.';
+      if (program) runtime.bridgeWarning = hint;
+      else logLine(hint);
     }
+    if (!program) return 1;
     runtime.compiled = true;
     runtime.compileMs = performance.now() - started;
     // The display reports Running once Xwayland is ready for the guest.
