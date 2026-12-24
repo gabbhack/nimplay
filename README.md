@@ -122,6 +122,9 @@ and its current catalog. Download each compiler you intend to run and install
 any required packages before disconnecting. Use the formatter once online
 to cache it. An installable app can also be added to the home screen in
 supporting browsers. Close other NimPlay tabs to let an updated copy activate.
+An update or rollback can change individual compiler or SDK files. If a run
+needs new files while offline, reconnect and choose **Run** again. NimPlay
+checks cached files and downloads only missing or damaged components.
 Disabling offline mode removes the saved app and keeps the compiler cache.
 Browser storage limits and eviction still apply.
 
@@ -544,6 +547,7 @@ CI exercises the built `dist/` and uploads that same directory for publication.
 Before replacing a site, keep its complete release. The previous `gh-pages`
 commit contains the exact site, including the service worker and the catalog.
 To rehearse the upgrade and rollback locally, supply a saved release directory.
+Include Nim 2.4.4 in both builds for the offline run and repair check.
 
 ```sh
 git fetch origin gh-pages
