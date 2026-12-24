@@ -94,7 +94,7 @@
         const problem = result.left;
         if (problem.latest) {
           selection.stored = problem.latest;
-          if (!selection.conflict) selection.locks = selection.graph.pins;
+          selection.resolve();
           selection.changed?.();
         }
         error = problem.message;

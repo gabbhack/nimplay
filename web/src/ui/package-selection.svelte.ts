@@ -32,7 +32,15 @@ class PackageSelection {
     this.conflict = '';
     if (this.index) {
       try {
-        Object.assign(this, canonicalSelection(this.index, this.roots, this.locks, this.installed));
+        const { roots, locks, labels } = canonicalSelection(
+          this.index,
+          this.roots,
+          this.locks,
+          this.installed,
+        );
+        this.roots = roots;
+        this.locks = locks;
+        for (const [name, label] of labels) this.labels.set(name, label);
       } catch (e) {
         this.conflict = e instanceof Error ? e.message : String(e);
       }
