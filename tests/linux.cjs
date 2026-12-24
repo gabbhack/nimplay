@@ -257,9 +257,7 @@ echo countProcessors(), " ", resultValue`;
     }
   });
 
-  test('Linux: SDL2 paints the real display and accepts keyboard input', async t => {
-    const page = await open(t);
-    await page.selectOption('#examples', 'linux-sdl');
+  async function runDisplay(page) {
     await page.click('#run');
     const canvas = page.locator('.output canvas');
     await canvas.waitFor();
@@ -268,9 +266,79 @@ echo countProcessors(), " ", resultValue`;
       const [r, g, b] = ctx.getImageData(100, 100, 1, 1).data;
       return r === 48 && g === 150 && b === 210;
     });
+    return canvas;
+  }
+
+  test('Linux: SDL2 paints the real display and accepts keyboard input', async t => {
+    const page = await open(t);
+    await page.selectOption('#examples', 'linux-sdl');
+    const canvas = await runDisplay(page);
     await canvas.press('KeyA');
     await page.locator('.state').filter({ hasText: 'Exit 0' }).waitFor();
     assert.equal(await page.textContent('.result'), 'Window closed\n');
+  });
+
+  test('Linux: SDL2 releases overlapping mouse buttons in press order', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.check('.linux-display');
+    await setSource(page, `{.push dynlib: "libSDL2-2.0.so.0", importc, cdecl.}
+proc SDL_Init(flags: uint32): cint
+proc SDL_CreateWindowAndRenderer(w, h, flags: cint; window, renderer: ptr pointer): cint
+proc SDL_SetRenderDrawColor(renderer: pointer; r, g, b, a: uint8): cint
+proc SDL_RenderClear(renderer: pointer): cint
+proc SDL_RenderPresent(renderer: pointer)
+proc SDL_WaitEvent(event: pointer): cint
+proc SDL_GetMouseState(x, y: ptr cint): uint32
+proc SDL_Quit()
+{.pop.}
+doAssert SDL_Init(32) == 0
+var window, renderer: pointer
+doAssert SDL_CreateWindowAndRenderer(800, 450, 0, addr window, addr renderer) == 0
+discard SDL_SetRenderDrawColor(renderer, 48, 150, 210, 255)
+discard SDL_RenderClear(renderer)
+SDL_RenderPresent(renderer)
+var event: array[16, uint64]
+while SDL_WaitEvent(addr event) != 0:
+  case event[0] and 0xffffffff'u64
+  of 0x401: echo "down ", event[2] and 0xff # SDL_MouseButtonEvent.button
+  of 0x402: echo "up ", event[2] and 0xff
+  of 0x300: break # SDL_KEYDOWN after the last release
+  else: discard
+echo "mask ", SDL_GetMouseState(nil, nil)
+SDL_Quit()`);
+    const canvas = await runDisplay(page);
+    await canvas.hover();
+    for (const button of ['left', 'right']) await page.mouse.down({ button });
+    for (const button of ['left', 'right']) await page.mouse.up({ button });
+    await canvas.press('KeyA');
+    await page.locator('.state').filter({ hasText: 'Exit 0' }).waitFor();
+    assert.equal(await page.textContent('.result'), 'down 1\ndown 3\nup 1\nup 3\nmask 0\n');
+  });
+
+  test('Linux: interrupted drags release held buttons before the next physical mouseup', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    const canvas = page.locator('.output canvas');
+    await canvas.evaluate(async el => {
+      const { devices } = await import('./assets/linux.js');
+      const io = devices(el.parentElement, { display: true });
+      window.changes = [];
+      io.connect({ postMessage({ button, down }) { if (button) changes.push([button, down]); } });
+      el.addEventListener('pointerdown', event => { window.pointerId = event.pointerId; });
+      el.hidden = false;
+    });
+    await canvas.hover();
+    for (const type of ['pointercancel', 'lostpointercapture', 'blur']) {
+      await page.mouse.down({ button: 'middle' });
+      const changes = await canvas.evaluate((el, type) => {
+        if (type === 'blur') window.dispatchEvent(new Event('blur'));
+        else el.dispatchEvent(new PointerEvent(type, { pointerId }));
+        return window.changes.splice(0);
+      }, type);
+      assert.deepEqual(changes, [['middle', true], ['middle', false]], type);
+      await page.mouse.up({ button: 'middle' });
+    }
+    assert.deepEqual(await page.evaluate(() => window.changes), []);
   });
 
   test('Linux: a cancelled program releases its worker and the verified SDK works offline', async t => {
