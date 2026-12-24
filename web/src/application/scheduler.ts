@@ -26,17 +26,21 @@ export class Scheduler {
 
   acquire(smp: boolean) {
     // Register cleanup before waiting so interruption cannot lose a granted slot.
-    return Effect.acquireRelease(Effect.sync(() => {
-      const { promise, resolve } = Promise.withResolvers<undefined>();
-      const ticket = { cost: smp ? this.capacity : 1, start: () => resolve(undefined) };
-      this.waiting.push(ticket);
-      this.schedule();
-      return { promise, ticket };
-    }), ({ ticket }) => Effect.sync(() => {
-      const index = this.waiting.indexOf(ticket);
-      if (index >= 0) this.waiting.splice(index, 1);
-      else this.available += ticket.cost;
-      this.schedule();
-    })).pipe(Effect.flatMap(({ promise }) => Effect.promise(() => promise)));
+    return Effect.acquireRelease(
+      Effect.sync(() => {
+        const { promise, resolve } = Promise.withResolvers<undefined>();
+        const ticket = { cost: smp ? this.capacity : 1, start: () => resolve(undefined) };
+        this.waiting.push(ticket);
+        this.schedule();
+        return { promise, ticket };
+      }),
+      ({ ticket }) =>
+        Effect.sync(() => {
+          const index = this.waiting.indexOf(ticket);
+          if (index >= 0) this.waiting.splice(index, 1);
+          else this.available += ticket.cost;
+          this.schedule();
+        }),
+    ).pipe(Effect.flatMap(({ promise }) => Effect.promise(() => promise)));
   }
 }

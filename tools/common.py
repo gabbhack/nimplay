@@ -1,4 +1,5 @@
 """Build helpers shared by the two browser toolchains."""
+
 import gzip
 import hashlib
 import json

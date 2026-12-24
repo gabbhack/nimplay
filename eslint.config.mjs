@@ -6,7 +6,14 @@ import globals from 'globals';
 import ts from 'typescript-eslint';
 
 export default defineConfig(
-  globalIgnores(['build/', 'dist/', 'web/.astro/', 'public/codemirror/', 'public/compilers/', 'public/sw.js']),
+  globalIgnores([
+    'build/',
+    'dist/',
+    'web/.astro/',
+    'public/codemirror/',
+    'public/compilers/',
+    'public/sw.js',
+  ]),
   js.configs.recommended,
   {
     linterOptions: { reportUnusedDisableDirectives: 'error' },

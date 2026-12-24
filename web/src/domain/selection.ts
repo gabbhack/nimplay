@@ -13,9 +13,12 @@ function validPin(sha: unknown) {
 }
 
 export function validateLocks(locks: unknown): Record<string, string> {
-  if (!locks || Object.getPrototypeOf(locks) !== Object.prototype || Object.keys(locks).length > packageLimit ||
-      Object.entries(locks).some(([name, sha]) => !/^\w[\w.-]{0,127}$/.test(name) ||
-        !validPin(sha))) {
+  if (
+    !locks ||
+    Object.getPrototypeOf(locks) !== Object.prototype ||
+    Object.keys(locks).length > packageLimit ||
+    Object.entries(locks).some(([name, sha]) => !/^\w[\w.-]{0,127}$/.test(name) || !validPin(sha))
+  ) {
     throw Error('Invalid package revisions.');
   }
   return locks as Record<string, string>;

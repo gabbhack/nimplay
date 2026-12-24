@@ -2,7 +2,12 @@
 // First match wins: comments and literals must hide keywords inside them.
 function syntax(rules) {
   const names = Object.keys(rules);
-  const pattern = new RegExp(Object.values(rules).map(re => `(${re.source})`).join('|'), 'g');
+  const pattern = new RegExp(
+    Object.values(rules)
+      .map((re) => `(${re.source})`)
+      .join('|'),
+    'g',
+  );
   return { names, pattern };
 }
 
@@ -11,18 +16,24 @@ const number = /\b(?:0[xX][\da-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)[uUlLfFn]*\
 const comment = /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/;
 const def = /\b[a-zA-Z_][\w$]*(?=[ \t]*\)?\()/;
 const c = syntax({
-  comment, string,
-  keyword: /#\s*\w+|\b(?:auto|break|case|catch|class|const|constexpr|continue|default|do|else|enum|extern|for|goto|if|inline|namespace|new|register|return|sizeof|static|struct|switch|template|thread_local|throw|try|typedef|union|using|volatile|while)\b/,
+  comment,
+  string,
+  keyword:
+    /#\s*\w+|\b(?:auto|break|case|catch|class|const|constexpr|continue|default|do|else|enum|extern|for|goto|if|inline|namespace|new|register|return|sizeof|static|struct|switch|template|thread_local|throw|try|typedef|union|using|volatile|while)\b/,
   type: /\b(?:bool|char|double|float|int|long|short|signed|size_t|unsigned|void|u?int\d+_t|N[UIBF]\d*|NIM_CHAR|NCSTRING|Nim\w+|TFrame)\b/,
   atom: /\b(?:true|false|nullptr|NULL|NIM_TRUE|NIM_FALSE)\b/,
   meta: /\b[A-Z_][A-Z_0-9]+\b|<[\w./]+\.h>/,
-  def, number,
+  def,
+  number,
 });
 const js = syntax({
-  comment, string: /"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|`(?:\\.|[^`\\])*`?/,
-  keyword: /\b(?:async|await|break|case|catch|class|const|continue|default|delete|do|else|export|finally|for|function|if|import|in|instanceof|let|new|of|return|switch|this|throw|try|typeof|var|void|while|yield)\b/,
+  comment,
+  string: /"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|`(?:\\.|[^`\\])*`?/,
+  keyword:
+    /\b(?:async|await|break|case|catch|class|const|continue|default|delete|do|else|export|finally|for|function|if|import|in|instanceof|let|new|of|return|switch|this|throw|try|typeof|var|void|while|yield)\b/,
   atom: /\b(?:true|false|null|undefined|NaN|Infinity)\b/,
-  def, number,
+  def,
+  number,
 });
 const llvm = syntax({
   comment: /;.*/,
@@ -54,7 +65,8 @@ const wat = syntax({
 const expansion = syntax({
   comment: /#[^\n]*|--(?:expandArc:| end of expandArc)[^\n]*/,
   string,
-  keyword: /\b(?:block|break|case|const|defer|discard|do|elif|else|except|finally|for|func|if|import|in|let|of|proc|raise|return|try|type|var|when|while|yield)\b/,
+  keyword:
+    /\b(?:block|break|case|const|defer|discard|do|elif|else|except|finally|for|func|if|import|in|let|of|proc|raise|return|try|type|var|when|while|yield)\b/,
   def: /`[^`\n]+`|\b\w+(?=\()/,
   builtin: /\b(?:add|dec|echo|inc|len|move|reset)\b/,
   number,
@@ -96,13 +108,16 @@ export function highlight(code, format, root) {
     if (pending.size) document.addEventListener('selectionchange', flush);
     else document.removeEventListener('selectionchange', flush);
   }
-  const observer = new IntersectionObserver(entries => {
-    for (const { target, isIntersecting } of entries) {
-      if (isIntersecting === !!target.childElementCount) pending.delete(target);
-      else pending.set(target, isIntersecting);
-    }
-    flush();
-  }, { root, rootMargin: '320px' });
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const { target, isIntersecting } of entries) {
+        if (isIntersecting === !!target.childElementCount) pending.delete(target);
+        else pending.set(target, isIntersecting);
+      }
+      flush();
+    },
+    { root, rootMargin: '320px' },
+  );
 
   // Diff owns the marks and the line-limit note. Only decorate the code within.
   for (const node of [...code.childNodes]) {

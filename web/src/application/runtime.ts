@@ -5,10 +5,13 @@ import { RegistryService, Storage, Transport } from './packages.ts';
 import { registry, sources } from '../infrastructure/package-files.ts';
 import { openPackageStorage } from '../infrastructure/package-storage.ts';
 
-export const runtime = ManagedRuntime.make(Layer.mergeAll(
-  Layer.succeed(RegistryService, registry),
-  Layer.succeed(Transport, sources),
-  Layer.scoped(Storage, Effect.acquireRelease(
-    Effect.promise(openPackageStorage), db => Effect.sync(() => db.close()),
-  )),
-));
+export const runtime = ManagedRuntime.make(
+  Layer.mergeAll(
+    Layer.succeed(RegistryService, registry),
+    Layer.succeed(Transport, sources),
+    Layer.scoped(
+      Storage,
+      Effect.acquireRelease(Effect.promise(openPackageStorage), (db) => Effect.sync(() => db.close())),
+    ),
+  ),
+);

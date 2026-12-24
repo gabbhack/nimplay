@@ -1,7 +1,9 @@
 export const nimonySamples = [
   {
-    id: 'expressions', title: 'Sum types & pattern matching',
-    description: 'The constructors `Number`, `Plus` and `Times` build a tree. A `case` unpacks the matching fields.',
+    id: 'expressions',
+    title: 'Sum types & pattern matching',
+    description:
+      'The constructors `Number`, `Plus` and `Times` build a tree. A `case` unpacks the matching fields.',
     expected: '(2 + 5) * 6 = 42',
     task: 'Swap the outer and inner operators. Predict the value before running.',
     source: `import std/syncio
@@ -27,7 +29,8 @@ echo "(2 + 5) * 6 = ", eval(tree)
 `,
   },
   {
-    id: 'errors', title: 'Catching ErrorCode values',
+    id: 'errors',
+    title: 'Catching ErrorCode values',
     description: 'The procedure declares `raises` and sends an `ErrorCode` to the caller for non-digits.',
     expected: '4 squared = 16\n2 squared = 4\n? -> ValueError\n7 squared = 49',
     task: 'Replace `?` with another digit. Which branch runs now?',
@@ -47,8 +50,10 @@ for c in "42?7":
 `,
   },
   {
-    id: 'overflow', title: 'Detecting signed overflow',
-    description: 'Inside `keepOverflowFlag`, inspect the flag immediately after multiplying two signed integers.',
+    id: 'overflow',
+    title: 'Detecting signed overflow',
+    description:
+      'Inside `keepOverflowFlag`, inspect the flag immediately after multiplying two signed integers.',
     expected: '10^10 overflowed to 1410065408 (last line)',
     task: 'Double the value instead, extend the loop to 32 iterations and update the labels.',
     source: `import std/syncio
@@ -68,7 +73,8 @@ powersOfTen()
 `,
   },
   {
-    id: 'itinerary', title: 'Nullable references',
+    id: 'itinerary',
+    title: 'Nullable references',
     description: 'The first stop must exist. The type `nil ref Stop` lets the final link be empty.',
     expected: '1. Village\n2. Base camp\n3. Summit',
     task: 'Insert a stop between Base camp and Summit.',
@@ -96,8 +102,10 @@ itinerary((ref Stop)(name: "Village", next: camp))
 ];
 
 export const shapes = {
-  id: 'shapes', title: 'Nimony · Match a shape',
-  description: 'Each branch defines a constructor and its fields. A `case` on a shape binds the dimensions needed for that branch.',
+  id: 'shapes',
+  title: 'Nimony · Match a shape',
+  description:
+    'Each branch defines a constructor and its fields. A `case` on a shape binds the dimensions needed for that branch.',
   expected: '9\n10',
   task: 'Add a `Circle` branch to `Shape`. See what happens before you extend `area` to handle the new case.',
   source: `import std/syncio

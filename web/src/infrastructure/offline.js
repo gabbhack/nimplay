@@ -3,8 +3,11 @@ const script = scope + 'sw.js';
 
 export async function offlineRegistration() {
   let registration;
-  try { registration = await navigator.serviceWorker.getRegistration(scope); }
-  catch { throw Error('Offline mode requires service workers on HTTPS or localhost.'); }
+  try {
+    registration = await navigator.serviceWorker.getRegistration(scope);
+  } catch {
+    throw Error('Offline mode requires service workers on HTTPS or localhost.');
+  }
   if (registration?.scope !== scope) return;
   if (registration.active && registration.active.scriptURL !== script) {
     throw Error('Another service worker controls this app.');
@@ -27,7 +30,7 @@ export async function toggleOffline(registration) {
     await new Promise((resolve, reject) => {
       if (worker.state === 'activated') {
         const { port1, port2 } = new MessageChannel();
-        port1.onmessage = event => event.data ? resolve() : reject();
+        port1.onmessage = (event) => (event.data ? resolve() : reject());
         worker.postMessage('restore', [port2]);
         return;
       }

@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { captureProject, toPortableState, toRunInput, validateInputs, type ProjectState } from '../../web/src/domain/project.ts';
+import {
+  captureProject,
+  toPortableState,
+  toRunInput,
+  validateInputs,
+  type ProjectState,
+} from '../../web/src/domain/project.ts';
 import { normalizeFlags, parseFlags } from '../../web/src/domain/flags.ts';
 import { split, matches, comparable } from '../../web/src/domain/diff.ts';
 import { validateState, readSettings, readLink, shareURL } from '../../web/src/infrastructure/share.ts';
@@ -9,8 +15,13 @@ import { gzipSync } from 'node:zlib';
 
 const sha = 'a'.repeat(40);
 const state: ProjectState = {
-  source: 'echo "🌎"', modules: [['lib/one.nim', 'const one = 1']], flags: '-d:release',
-  packages: ['kit@v1'], locks: { kit: sha }, selected: [{ id: '2.2.16', format: 'nif' }], inputs: [{ input: '42' }],
+  source: 'echo "🌎"',
+  modules: [['lib/one.nim', 'const one = 1']],
+  flags: '-d:release',
+  packages: ['kit@v1'],
+  locks: { kit: sha },
+  selected: [{ id: '2.2.16', format: 'nif' }],
+  inputs: [{ input: '42' }],
 };
 const base = 'https://test.invalid/?embed=1';
 const legacy = (values: unknown) => Buffer.from(JSON.stringify(values)).toString('base64url');
@@ -51,8 +62,13 @@ void test('invalid project, input, settings, pins and compiler metadata never re
   assert.throws(() => validateState({ ...state, packages: ['kit@v2', 'kit@v1'] }));
   assert.throws(() => validateInputs([{ input: 'a' }, { input: 'b' }]));
   await assert.rejects(readLink('#b=&r=' + legacy(state.locks), ''));
-  const entry = { id: '2.4.4', version: '2.4.4', engine: 'Nim', formats: ['c'],
-    files: { 'nim.js': { size: 12, sha256: 'a'.repeat(64) } } };
+  const entry = {
+    id: '2.4.4',
+    version: '2.4.4',
+    engine: 'Nim',
+    formats: ['c'],
+    files: { 'nim.js': { size: 12, sha256: 'a'.repeat(64) } },
+  };
   assert.deepEqual(readCatalog([entry]), [entry]);
   assert.throws(() => readCatalog([entry, entry]));
   assert.throws(() => readCatalog([{ ...entry, files: { '../x': entry.files['nim.js'] } }]));
@@ -62,11 +78,20 @@ void test('invalid project, input, settings, pins and compiler metadata never re
 void test('flag order and diff whitespace options remain explicit', () => {
   assert.equal(normalizeFlags(' -d:danger  --checks:on  '), '-d:danger --checks:on');
   assert.deepEqual(parseFlags('-d:danger --checks:on --boundChecks:off'), {
-    defines: ['danger'], opt: 'speed', checks: true, bounds: false,
+    defines: ['danger'],
+    opt: 'speed',
+    checks: true,
+    bounds: false,
   });
   assert.throws(() => parseFlags('--out:other'));
   assert.deepEqual(split('abc\n\n', 'run', false), ['abc\n', '\n']);
-  assert.deepEqual(matches(['a b'], ['ab'], true), [[0, 0], [1, 1]]);
+  assert.deepEqual(matches(['a b'], ['ab'], true), [
+    [0, 0],
+    [1, 1],
+  ]);
   assert.deepEqual(matches(['a b'], ['ab'], false), [[1, 1]]);
-  assert.equal(comparable({ code: 0, format: 'run', revision: 1 }, { code: 0, format: 'run', revision: 2 }), false);
+  assert.equal(
+    comparable({ code: 0, format: 'run', revision: 1 }, { code: 0, format: 'run', revision: 2 }),
+    false,
+  );
 });

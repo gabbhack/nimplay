@@ -2,7 +2,9 @@
   let { save } = $props();
   let dialog, field;
   let pane = $state.raw();
-  let value = $state(''), inherit = $state(true), error = $state('');
+  let value = $state(''),
+    inherit = $state(true),
+    error = $state('');
 
   export function open(editing, global) {
     pane = editing;
@@ -12,7 +14,9 @@
     dialog.showModal();
     field.focus();
   }
-  export function close() { dialog.close(); }
+  export function close() {
+    dialog.close();
+  }
 
   function apply(event) {
     event.preventDefault();
@@ -34,11 +38,25 @@
 
 <dialog bind:this={dialog} id="flag-settings" aria-labelledby="flag-title">
   <form onsubmit={apply}>
-    <div class="toolbar"><h2 id="flag-title">{pane ? pane.compiler.name + ' · Pane flags' : 'Compiler flags'}</h2></div>
+    <div class="toolbar">
+      <h2 id="flag-title">{pane ? pane.compiler.name + ' · Pane flags' : 'Compiler flags'}</h2>
+    </div>
     <div class="flag-options">
       <label for="compiler-flags">{pane ? 'Options for this pane' : 'Apply to all inheriting panes'}</label>
-      <label id="inherit-label" hidden={!pane}><input type="checkbox" id="inherit" bind:checked={inherit}> Inherit global flags first</label>
-      <input id="compiler-flags" bind:this={field} bind:value={value} oninput={() => error = ''} placeholder="-d:release -d:rule=90" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="flag-error flag-help">
+      <label id="inherit-label" hidden={!pane}>
+        <input type="checkbox" id="inherit" bind:checked={inherit} /> Inherit global flags first
+      </label>
+      <input
+        id="compiler-flags"
+        bind:this={field}
+        bind:value
+        oninput={() => (error = '')}
+        placeholder="-d:release -d:rule=90"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        aria-describedby="flag-error flag-help"
+      />
       <div id="flag-error" role="alert">{error}</div>
       <div id="presets" role="group" aria-label="Replace with a preset">
         <button type="button" onclick={preset} data-flags="">Default</button>
@@ -53,10 +71,19 @@
           <code>-d:name</code> <code>-d:name=value</code> <code>--define:name</code>
           <code>--checks:on|off</code> <code>--boundChecks:on|off</code>
         </div>
-        <p><strong>Release</strong> optimizes for speed. <strong>Danger</strong> also disables runtime checks.</p>
-        <p>In Run mode, <strong>Nim</strong> uses Clang <code>-O3</code> for speed and <code>-Os</code> for size. <strong>Nimony</strong> uses the same optimization pass for both.</p>
+        <p>
+          <strong>Release</strong> optimizes for speed. <strong>Danger</strong> also disables runtime checks.
+        </p>
+        <p>
+          In Run mode, <strong>Nim</strong> uses Clang <code>-O3</code> for speed and <code>-Os</code> for
+          size. <strong>Nimony</strong> uses the same optimization pass for both.
+        </p>
       </div>
     </div>
-    <div class="flag-actions"><button type="button" id="cancel-flags" onclick={close}>Cancel</button><button id="apply-flags">Apply</button></div>
+    <div class="flag-actions">
+      <button type="button" id="cancel-flags" onclick={close}>Cancel</button><button id="apply-flags">
+        Apply
+      </button>
+    </div>
   </form>
 </dialog>

@@ -28,24 +28,33 @@
   let issueError = $state('');
   let size = $state('');
 
-  const checks = $derived(versions.filter(c => c.formats.includes('check')));
+  const checks = $derived(versions.filter((c) => c.formats.includes('check')));
   const available = $derived(compare === 'check' ? checks : versions);
-  const range = $derived(available.slice(available.findIndex(c => c.id === from), available.findIndex(c => c.id === to) + 1));
+  const range = $derived(
+    available.slice(
+      available.findIndex((c) => c.id === from),
+      available.findIndex((c) => c.id === to) + 1,
+    ),
+  );
   const binary = $derived(mode === 'binary');
   const format = $derived(['exit', 'stdout'].includes(compare) ? 'run' : compare);
 
   export function init(actions: Commands) {
     commands = actions;
-    const stable = commands.compilers.filter(c => c.engine === 'Nim' && !c.revision).reverse();
-    const devel = commands.compilers.find(c => c.id === 'devel');
+    const stable = commands.compilers.filter((c) => c.engine === 'Nim' && !c.revision).reverse();
+    const devel = commands.compilers.find((c) => c.id === 'devel');
     versions = devel ? [...stable, devel] : stable;
     if (checks.length < 2) compare = 'wasm';
     return close;
   }
 
   function refreshSize() {
-    size = available.length < 2 ? 'At least two Nim versions are required.' :
-      range.length < 2 ? 'Choose an earlier start version.' : estimate(range, format, binary);
+    size =
+      available.length < 2
+        ? 'At least two Nim versions are required.'
+        : range.length < 2
+          ? 'Choose an earlier start version.'
+          : estimate(range, format, binary);
   }
 
   function clear() {
@@ -58,8 +67,8 @@
 
   function reset() {
     clear();
-    if (!available.some(c => c.id === from)) from = available[0]?.id || '';
-    if (!available.some(c => c.id === to)) to = available.at(-1)?.id || '';
+    if (!available.some((c) => c.id === from)) from = available[0]?.id || '';
+    if (!available.some((c) => c.id === to)) to = available.at(-1)?.id || '';
     refreshSize();
   }
 
@@ -106,37 +115,61 @@
   onDestroy(() => scan?.stop());
 </script>
 
-<dialog bind:this={dialog} id="regression-dialog" aria-labelledby="regression-title"
-  oncancel={clear} onclose={() => { if (!dialog.open) clear(); }} onchange={reset}>
-  <div class="toolbar"><h2 id="regression-title">Find regression</h2><div class="spacer"></div>
-    <button aria-label="Close" onclick={close}><svg><use href="#close"/></svg></button>
+<dialog
+  bind:this={dialog}
+  id="regression-dialog"
+  aria-labelledby="regression-title"
+  oncancel={clear}
+  onclose={() => {
+    if (!dialog.open) clear();
+  }}
+  onchange={reset}
+>
+  <div class="toolbar">
+    <h2 id="regression-title">Find regression</h2>
+    <div class="spacer"></div>
+    <button aria-label="Close" onclick={close}><svg><use href="#close" /></svg></button>
   </div>
   <div class="regression-body">
     <div class="regression-options">
-      <label>From Nim<select bind:this={first} id="regression-from" bind:value={from} disabled={running}>
-        {#each available as compiler (compiler.id)}
-          <option value={compiler.id}>{compiler.id}</option>
-        {/each}
-      </select></label>
-      <label>To Nim<select id="regression-to" bind:value={to} disabled={running}>
-        {#each available as compiler (compiler.id)}
-          <option value={compiler.id}>{compiler.id}</option>
-        {/each}
-      </select></label>
-      <label>Compare<select bind:this={comparison} id="regression-compare" bind:value={compare} disabled={running}>
-        <option value="check" disabled={checks.length < 2}>Nim Check</option>
-        <option value="wasm">Compilation</option>
-        <option value="exit">Exit code</option>
-        <option value="stdout">stdout</option>
-      </select></label>
-      <label>Search<select id="regression-mode" bind:value={mode} disabled={running} aria-describedby="regression-help">
-        <option value="linear">Linear scan</option>
-        <option value="binary">Binary search</option>
-      </select></label>
+      <label>
+        From Nim<select bind:this={first} id="regression-from" bind:value={from} disabled={running}>
+          {#each available as compiler (compiler.id)}
+            <option value={compiler.id}>{compiler.id}</option>
+          {/each}
+        </select>
+      </label>
+      <label>
+        To Nim<select id="regression-to" bind:value={to} disabled={running}>
+          {#each available as compiler (compiler.id)}
+            <option value={compiler.id}>{compiler.id}</option>
+          {/each}
+        </select>
+      </label>
+      <label>
+        Compare<select bind:this={comparison} id="regression-compare" bind:value={compare} disabled={running}>
+          <option value="check" disabled={checks.length < 2}>Nim Check</option>
+          <option value="wasm">Compilation</option>
+          <option value="exit">Exit code</option>
+          <option value="stdout">stdout</option>
+        </select>
+      </label>
+      <label>
+        Search<select
+          id="regression-mode"
+          bind:value={mode}
+          disabled={running}
+          aria-describedby="regression-help"
+        >
+          <option value="linear">Linear scan</option>
+          <option value="binary">Binary search</option>
+        </select>
+      </label>
     </div>
     <p id="regression-help">
-      {binary ? 'Binary search assumes a monotone change. It can miss a regression that later disappears.' :
-        'Linear scan compares every version with the first.'}
+      {binary
+        ? 'Binary search assumes a monotone change. It can miss a regression that later disappears.'
+        : 'Linear scan compares every version with the first.'}
       The first Nim pane supplies the flags.
       {#if compare === 'check'}Check stops after semantic analysis.{/if}
       {#if compare === 'wasm'}Compilation builds and links WASM without running it.{/if}
@@ -164,7 +197,11 @@
   </div>
   <footer>
     <strong id="regression-status" role="status">{status}{issueError}</strong>
-    <button id="regression-copy" disabled={running || !rows.length} onclick={copyIssue}><svg><use href="#copy"/></svg>Copy GitHub issue</button>
-    <button id="regression-start" class={{ running }} disabled={range.length < 2} onclick={toggle}>{running ? 'Stop' : 'Start scan'}</button>
+    <button id="regression-copy" disabled={running || !rows.length} onclick={copyIssue}>
+      <svg><use href="#copy" /></svg>Copy GitHub issue
+    </button>
+    <button id="regression-start" class={{ running }} disabled={range.length < 2} onclick={toggle}>
+      {running ? 'Stop' : 'Start scan'}
+    </button>
   </footer>
 </dialog>

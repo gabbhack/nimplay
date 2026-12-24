@@ -2,7 +2,13 @@ import * as Schema from 'effect/Schema';
 import { packageRef } from '../domain/selection.ts';
 import { PackageFailure, registryIndex, validPath, type PackageEntry } from '../domain/packages.ts';
 import { manifest } from '../domain/nimble.ts';
-import { resourcePath, nimFile, manifestFile, sourceFiles, type Metadata } from '../domain/package-resources.ts';
+import {
+  resourcePath,
+  nimFile,
+  manifestFile,
+  sourceFiles,
+  type Metadata,
+} from '../domain/package-resources.ts';
 
 const record = Schema.Struct({
   name: Schema.String,
@@ -20,17 +26,30 @@ export async function registry(signal: AbortSignal) {
   return registryIndex(items.filter(Schema.is(record)));
 }
 
-const readTree = Schema.decodeUnknownSync(Schema.Struct({
-  sha: Schema.String,
-  truncated: Schema.optional(Schema.Boolean),
-  tree: Schema.Array(Schema.Struct({
-    path: Schema.String, type: Schema.String, mode: Schema.optional(Schema.String), size: Schema.optional(Schema.Number),
-  })),
-}));
-const readListing = Schema.decodeUnknownSync(Schema.Struct({
-  type: Schema.optional(Schema.String), name: Schema.optional(Schema.String), version: Schema.optional(Schema.String),
-  files: Schema.Array(Schema.Struct({ name: Schema.String, size: Schema.optional(Schema.Number), hash: Schema.String })),
-}));
+const readTree = Schema.decodeUnknownSync(
+  Schema.Struct({
+    sha: Schema.String,
+    truncated: Schema.optional(Schema.Boolean),
+    tree: Schema.Array(
+      Schema.Struct({
+        path: Schema.String,
+        type: Schema.String,
+        mode: Schema.optional(Schema.String),
+        size: Schema.optional(Schema.Number),
+      }),
+    ),
+  }),
+);
+const readListing = Schema.decodeUnknownSync(
+  Schema.Struct({
+    type: Schema.optional(Schema.String),
+    name: Schema.optional(Schema.String),
+    version: Schema.optional(Schema.String),
+    files: Schema.Array(
+      Schema.Struct({ name: Schema.String, size: Schema.optional(Schema.Number), hash: Schema.String }),
+    ),
+  }),
+);
 
 interface Listing {
   base: string;
@@ -68,10 +87,15 @@ async function get(url: string, signal: AbortSignal, cache: RequestCache = 'defa
   });
   if (!response.ok) {
     const detail = url.startsWith('https://api.github.com/') && rateLimit(response);
-    const cdn: unknown = url.startsWith('https://data.jsdelivr.com/') && await response.json().catch(() => null);
-    const reason = cdn && typeof cdn === 'object' && 'message' in cdn && typeof cdn.message === 'string'
-      ? cdn.message.slice(0, 200) : url;
-    throw Object.assign(new PackageFailure(detail || `HTTP ${response.status}: ${reason}`, 'Retry'), { status: response.status });
+    const cdn: unknown =
+      url.startsWith('https://data.jsdelivr.com/') && (await response.json().catch(() => null));
+    const reason =
+      cdn && typeof cdn === 'object' && 'message' in cdn && typeof cdn.message === 'string'
+        ? cdn.message.slice(0, 200)
+        : url;
+    throw Object.assign(new PackageFailure(detail || `HTTP ${response.status}: ${reason}`, 'Retry'), {
+      status: response.status,
+    });
   }
   return response;
 }
@@ -83,16 +107,23 @@ async function cdnFiles(repo: string, signal: AbortSignal, ref?: string): Promis
   const { type, name, version, files } = readListing(await response.json());
   // Never substitute HEAD or a semver range for a requested Git ref. For
   // tags and commits also read the bytes from the exact ref on GitHub.
-  if (ref && (type !== 'gh' || name?.toLowerCase() !== repo.toLowerCase() ||
-      (version !== ref && version !== ref.replace(/^[vV]/, '')))) {
+  if (
+    ref &&
+    (type !== 'gh' ||
+      name?.toLowerCase() !== repo.toLowerCase() ||
+      (version !== ref && version !== ref.replace(/^[vV]/, '')))
+  ) {
     throw Error('jsDelivr returned a different repository or version.');
   }
   const sha = ref && commit.test(ref) ? ref : undefined;
   return {
     base: ref ? `${raw}/${repo}/${sha || 'refs/tags/' + ref}` : `https://cdn.jsdelivr.net/gh/${target}`,
-    sha, cdn: true, tag: sha ? undefined : ref,
-    entries: files.filter(f => f.name.startsWith('/'))
-      .map(f => ({ path: f.name.slice(1), size: f.size, hash: f.hash })),
+    sha,
+    cdn: true,
+    tag: sha ? undefined : ref,
+    entries: files
+      .filter((f) => f.name.startsWith('/'))
+      .map((f) => ({ path: f.name.slice(1), size: f.size, hash: f.hash })),
   };
 }
 
@@ -128,35 +159,54 @@ async function repositoryFiles(repo: string, signal: AbortSignal, revision?: str
   if (cached) return cached;
   let response;
   try {
-    response = await get(`https://api.github.com/repos/${repo}/git/trees/${target}?recursive=1`,
-      signal, immutable ? 'force-cache' : 'default');
+    response = await get(
+      `https://api.github.com/repos/${repo}/git/trees/${target}?recursive=1`,
+      signal,
+      immutable ? 'force-cache' : 'default',
+    );
   } catch (error) {
-    if (!(error instanceof PackageFailure) || !('status' in error) || (error.status !== 403 && error.status !== 429)) throw error;
-    try { return remember(repo, await cdnFiles(repo, signal, revision || ref)); }
-    catch (fallback) {
+    if (
+      !(error instanceof PackageFailure) ||
+      !('status' in error) ||
+      (error.status !== 403 && error.status !== 429)
+    )
+      throw error;
+    try {
+      return remember(repo, await cdnFiles(repo, signal, revision || ref));
+    } catch (fallback) {
       signal.throwIfAborted();
-      throw new PackageFailure(`${error.message} jsDelivr fallback failed: ${fallback instanceof Error ? fallback.message : String(fallback)}`, 'Retry');
+      throw new PackageFailure(
+        `${error.message} jsDelivr fallback failed: ${fallback instanceof Error ? fallback.message : String(fallback)}`,
+        'Retry',
+      );
     }
   }
   const { tree, sha, truncated } = readTree(await response.json());
   if (truncated || !commit.test(sha)) throw Error('Incomplete Git tree.');
   if (revision && sha !== revision) throw Error('GitHub returned a different revision.');
   const result = {
-    base: `${raw}/${repo}/${sha}`, sha,
-    entries: tree.filter(f => f.type === 'blob' && f.mode !== '120000').map(({ path, size }) => ({ path, size })),
+    base: `${raw}/${repo}/${sha}`,
+    sha,
+    entries: tree
+      .filter((f) => f.type === 'blob' && f.mode !== '120000')
+      .map(({ path, size }) => ({ path, size })),
   };
   return remember(repo, result);
 }
 
 async function listingPin(paths: Metadata[], tag?: string) {
-  const entries = paths.map(f => [f.path, f.hash]);
+  const entries = paths.map((f) => [f.path, f.hash]);
   const listing = JSON.stringify(tag ? [tag, entries] : entries);
   const digest = await crypto.subtle.digest('SHA-256', encoder.encode(listing));
-  return (tag ? `tag-${tag}:` : 'cdn-') + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+  return (
+    (tag ? `tag-${tag}:` : 'cdn-') +
+    Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+  );
 }
 
 async function readFile({ base, cdn }: Listing, file: Metadata, signal: AbortSignal) {
-  if (file.size === undefined || !Number.isSafeInteger(file.size) || file.size < 0) throw Error(`Invalid file size: ${file.path}`);
+  if (file.size === undefined || !Number.isSafeInteger(file.size) || file.size < 0)
+    throw Error(`Invalid file size: ${file.path}`);
   const response = await get(`${base}/${file.path}`, signal);
   const data = await response.blob();
   if (data.size !== file.size) throw Error(`Incomplete download: ${file.path}`);
@@ -168,7 +218,12 @@ async function readFile({ base, cdn }: Listing, file: Metadata, signal: AbortSig
   return data;
 }
 
-export async function sources({ repo, prefix = '', name }: PackageEntry, signal: AbortSignal, revision?: string, ref?: string) {
+export async function sources(
+  { repo, prefix = '', name }: PackageEntry,
+  signal: AbortSignal,
+  revision?: string,
+  ref?: string,
+) {
   if (!repo) throw Error('Only GitHub git repositories are supported.');
   const listing = await repositoryFiles(repo, signal, revision, ref);
   const entries = listing.entries.filter(({ path }) => path.startsWith(prefix));
@@ -179,15 +234,15 @@ export async function sources({ repo, prefix = '', name }: PackageEntry, signal:
     // Check the entire listing before reading even the manifest: installExt
     // can name arbitrary resources. Legacy pins covered only .nim/.nimble;
     // never add files to those projects that their authors didn't pin.
-    paths.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+    paths.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
     sha = await listingPin(paths, listing.tag);
     if (revision && sha !== revision) {
       // Older pins excluded paths containing spaces or non-ASCII characters.
-      paths = paths.filter(f => validPath(f.path));
+      paths = paths.filter((f) => validPath(f.path));
       sha = await listingPin(paths, listing.tag);
     }
     if (revision && sha !== revision && revision.startsWith('cdn-')) {
-      paths = paths.filter(f => nimFile(f.path));
+      paths = paths.filter((f) => nimFile(f.path));
       sha = await listingPin(paths);
     }
     if (revision && sha !== revision) throw Error('jsDelivr listing changed since this package was pinned.');

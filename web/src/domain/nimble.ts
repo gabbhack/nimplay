@@ -2,13 +2,20 @@ import { packageKey } from './packages.ts';
 
 // Keep quoted text as one token: a multiline description may itself contain
 // examples of srcDir or requires. Nim block comments can nest, including docs.
-interface Token { word: string; top: boolean; literal: string | undefined }
+interface Token {
+  word: string;
+  top: boolean;
+  literal: string | undefined;
+}
 function manifestTokens(text: string) {
   const tokens: Token[] = [];
   // Sticky matching keeps the cursor at the first unread character. Consume
   // each quoted literal, character and backtick identifier before punctuation.
-  const lex = /\s+|##?\[|#[^\n]*|r?"""|r"(?:""|[^"\n])*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])'|`[^`\n]*`|\w+|./iy;
-  let depth = 0, match, head = '';
+  const lex =
+    /\s+|##?\[|#[^\n]*|r?"""|r"(?:""|[^"\n])*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])'|`[^`\n]*`|\w+|./iy;
+  let depth = 0,
+    match,
+    head = '';
   while ((match = lex.exec(text))) {
     const word = match[0];
     if (word === '#[' || word === '##[') {
@@ -93,13 +100,17 @@ export function manifest(text: string) {
       [dir] = literalValues(tokens, i + 2, 'srcDir');
     }
     if (/^install_?ext$/i.test(word) && tokens[i + 1]?.word === '=') {
-      extensions = literalValues(tokens, i + 2, 'installExt').map(ext => ext.replace(/^\./, '').toLowerCase());
-      if (extensions.some(ext => !/^[\w+-]+$/.test(ext))) throw Error('Invalid Nimble installExt.');
+      extensions = literalValues(tokens, i + 2, 'installExt').map((ext) =>
+        ext.replace(/^\./, '').toLowerCase(),
+      );
+      if (extensions.some((ext) => !/^[\w+-]+$/.test(ext))) throw Error('Invalid Nimble installExt.');
     }
     if (!/^requires$/i.test(word)) continue;
     for (const value of literalValues(tokens, i + 1, 'requires')) {
       for (const spec of value.split(',')) {
-        const name = spec.trim().match(/^((?:https:\/\/github\.com\/[\w-]+\/)?\w[\w.-]*)(?=\s|[<>=#@~^!]|$)/)?.[1];
+        const name = spec
+          .trim()
+          .match(/^((?:https:\/\/github\.com\/[\w-]+\/)?\w[\w.-]*)(?=\s|[<>=#@~^!]|$)/)?.[1];
         if (!name) throw Error(`Unsupported Nimble requirement: ${spec}`);
         if (packageKey(name) !== 'nim') requires.add(name);
       }

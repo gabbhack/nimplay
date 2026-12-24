@@ -10,9 +10,13 @@ const Pane = Schema.Struct({
   inherit: Schema.optional(Schema.Boolean),
   target: Schema.optional(Schema.String.pipe(Schema.maxLength(128))),
   revision: Schema.optional(Schema.String.pipe(Schema.pattern(/^[a-f0-9]{40}$/))),
-  linux: Schema.optional(Schema.Struct({
-    mode: Schema.Literal('single', 'threads', 'smp'), display: Schema.Boolean, audio: Schema.Boolean,
-  })),
+  linux: Schema.optional(
+    Schema.Struct({
+      mode: Schema.Literal('single', 'threads', 'smp'),
+      display: Schema.Boolean,
+      audio: Schema.Boolean,
+    }),
+  ),
 });
 
 const Settings = Schema.Struct({
@@ -23,9 +27,13 @@ const Settings = Schema.Struct({
   inputs: Schema.optional(Schema.Unknown),
 });
 export const readSettings = Schema.decodeUnknownSync(Settings);
-const decodeProject = Schema.decodeUnknownSync(Schema.Struct({
-  ...Settings.fields, source: Schema.String, modules: Schema.Array(Schema.Tuple(Schema.String, Schema.String)),
-}));
+const decodeProject = Schema.decodeUnknownSync(
+  Schema.Struct({
+    ...Settings.fields,
+    source: Schema.String,
+    modules: Schema.Array(Schema.Tuple(Schema.String, Schema.String)),
+  }),
+);
 const linkLimit = 1900000;
 const readHash = Schema.decodeUnknownSync(Schema.String.pipe(Schema.maxLength(linkLimit)));
 const payloadLimit = 8 * 1024 * 1024;
@@ -34,7 +42,7 @@ const encoder = new TextEncoder();
 
 function bytes(value: string) {
   const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from(binary, c => c.charCodeAt(0));
+  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
 }
 
 function encode(data: Uint8Array) {
@@ -50,14 +58,23 @@ const decodeJSON = (value: string | null, fallback: unknown = []): unknown =>
 // Directory imports, saved projects and share links must pass the same checks
 // before any open document, compiler selection or dependency is replaced.
 export function validateState(value: unknown) {
-  const { source, modules, selected, flags: global, packages, locks: pins = {}, inputs } = decodeProject(value);
+  const {
+    source,
+    modules,
+    selected,
+    flags: global,
+    packages,
+    locks: pins = {},
+    inputs,
+  } = decodeProject(value);
   const files = readProject(source, modules);
   const locks = validateLocks(pins);
   const refs = new Map<string, string | undefined>();
   for (const spec of packages) {
     const [name = '', ref, extra] = spec.split('@', 3);
     if (!/^\w[\w.-]{0,127}$/.test(name) || extra !== undefined) throw Error('Invalid package selection.');
-    if (ref !== undefined && (ref.length > 128 || !packageRef.test(ref))) throw Error('Invalid package version.');
+    if (ref !== undefined && (ref.length > 128 || !packageRef.test(ref)))
+      throw Error('Invalid package version.');
     const pin = Object.hasOwn(locks, name) ? locks[name] : undefined;
     if (ref && pin) {
       if (pin.startsWith('cdn-') || (pin.startsWith('tag-') && !pin.startsWith(`tag-${ref}:`))) {
@@ -68,17 +85,20 @@ export function validateState(value: unknown) {
     refs.set(name, ref);
   }
   const flags = normalizeFlags(global);
-  const panes = selected.map(({ id, format = 'run', flags: local = '', inherit = true, target = '', revision, linux }) => {
-    local = normalizeFlags(local);
-    if (inherit && flags && local) normalizeFlags(flags + ' ' + local);
-    return { id, format, flags: local, inherit, target, revision, linux };
-  });
+  const panes = selected.map(
+    ({ id, format = 'run', flags: local = '', inherit = true, target = '', revision, linux }) => {
+      local = normalizeFlags(local);
+      if (inherit && flags && local) normalizeFlags(flags + ' ' + local);
+      return { id, format, flags: local, inherit, target, revision, linux };
+    },
+  );
   return { files, selected: panes, packages, flags, locks, inputs: validateInputs(inputs) };
 }
 
 async function unpack(value: string): Promise<unknown> {
   const stream = new Blob([bytes(value)]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const reader = stream.getReader(), chunks = [];
+  const reader = stream.getReader(),
+    chunks = [];
   let length = 0;
   for (;;) {
     const { done, value } = await reader.read();
@@ -96,16 +116,25 @@ async function unpack(value: string): Promise<unknown> {
 export async function readLink(hash: string, fallback: string) {
   const params = new URLSearchParams(readHash(hash).slice(1));
   // Pins belong to the shared selection, never to the recipient's local packages.
-  if (params.getAll('p').length > 1 || params.getAll('r').length > 1 || (params.has('r') && !params.has('p'))) {
+  if (
+    params.getAll('p').length > 1 ||
+    params.getAll('r').length > 1 ||
+    (params.has('r') && !params.has('p'))
+  ) {
     throw Error('Invalid package selection.');
   }
-  if (params.has('z') && ['b', 'files', 'i'].some(key => params.has(key))) throw Error('Conflicting project data.');
-  const zipped = params.get('z'), source = params.get('b');
-  const payload = zipped !== null ? await unpack(zipped) : {
-    source: source !== null ? decoder.decode(bytes(source)) : fallback,
-    modules: decodeJSON(params.get('files')),
-    inputs: decodeJSON(params.get('i')),
-  };
+  if (params.has('z') && ['b', 'files', 'i'].some((key) => params.has(key)))
+    throw Error('Conflicting project data.');
+  const zipped = params.get('z'),
+    source = params.get('b');
+  const payload =
+    zipped !== null
+      ? await unpack(zipped)
+      : {
+          source: source !== null ? decoder.decode(bytes(source)) : fallback,
+          modules: decodeJSON(params.get('files')),
+          inputs: decodeJSON(params.get('i')),
+        };
   if (!payload || typeof payload !== 'object') throw Error('Invalid shared project.');
   const formats = (params.get('f') || '').split(',');
   const options = decodeJSON(params.get('o'));
@@ -116,7 +145,9 @@ export async function readLink(hash: string, fallback: string) {
     return { ...(pane && typeof pane === 'object' ? pane : {}), id, format: formats[i] || 'run' };
   });
   const state = validateState({
-    ...payload, selected, flags: params.get('flags') || '',
+    ...payload,
+    selected,
+    flags: params.get('flags') || '',
     packages: params.get('p')?.split(',', packageLimit + 1) ?? [],
     locks: decodeJSON(params.get('r'), {}),
   });
@@ -124,7 +155,10 @@ export async function readLink(hash: string, fallback: string) {
   return state;
 }
 
-export async function shareURL({ source, modules, selected, flags, packages, locks, inputs }: ProjectState, base = location.href) {
+export async function shareURL(
+  { source, modules, selected, flags, packages, locks, inputs }: ProjectState,
+  base = location.href,
+) {
   const url = new URL(base);
   url.search = '';
   // Keep short URLs compatible with the original fragment format. All user
@@ -144,11 +178,21 @@ export async function shareURL({ source, modules, selected, flags, packages, loc
     if (modules.length) payload += '&files=' + encodeJSON(modules);
     if (inputs.length) payload += '&i=' + encodeJSON(inputs);
   }
-  const formats = selected.map(p => p.format);
-  if (selected.length) payload += '&v=' + selected.map(p => p.id).join(',');
-  if (formats.some(f => f !== 'run')) payload += '&f=' + formats.join(',');
-  if (selected.some(p => p.flags || p.inherit === false || p.target || p.revision || p.linux)) {
-    payload += '&o=' + encodeJSON(selected.map(({ flags, inherit, target, revision, linux }) => ({ flags, inherit, target, revision, linux })));
+  const formats = selected.map((p) => p.format);
+  if (selected.length) payload += '&v=' + selected.map((p) => p.id).join(',');
+  if (formats.some((f) => f !== 'run')) payload += '&f=' + formats.join(',');
+  if (selected.some((p) => p.flags || p.inherit === false || p.target || p.revision || p.linux)) {
+    payload +=
+      '&o=' +
+      encodeJSON(
+        selected.map(({ flags, inherit, target, revision, linux }) => ({
+          flags,
+          inherit,
+          target,
+          revision,
+          linux,
+        })),
+      );
   }
   if (flags) payload += '&flags=' + encodeURIComponent(flags);
   if (packages.length) payload += '&p=' + packages.join(',');
