@@ -1,4 +1,4 @@
-module.exports = ({ test, assert, open, setSource, addFile, nim, nimony }) => {
+module.exports = ({ test, assert, open, setSource, addFile, nim, nimony, packages }) => {
   const active = page => page.textContent('#file-tabs [aria-pressed=true]');
   const main = page => page.locator('#file-tabs').getByText('main.nim', { exact: true }).click();
   async function cursor(page, line, ch) {
@@ -104,20 +104,31 @@ import other
     const dialog = page.locator('#standard-library');
     const version = dialog.getByLabel('Library version');
     assert.equal(await version.inputValue(), first.id);
-    for (const compiler of [nim, nimony].filter(Boolean)) {
+    const series = new Map();
+    for (const compiler of packages.filter(c => c.engine === 'Nim')) {
+      const key = compiler.revision ? 'devel' : compiler.version.split('.').slice(0, 2).join('.');
+      if (!series.has(key)) series.set(key, compiler);
+    }
+    for (const compiler of [...series.values(), nimony].filter(Boolean)) {
       await version.selectOption(compiler.id);
-      const parts = compiler === nim ? ['nim.data', 'nim.js'] : ['stdlib.gz'];
+      const parts = compiler === nimony ? ['stdlib.gz'] : ['nim.data', 'stdlib.json'];
+      for (const file of parts) assert.ok(compiler.files[file], `${compiler.id} needs ${file}`);
       const size = parts.reduce((sum, file) => sum + compiler.files[file].size, 0);
       assert.ok((await dialog.textContent()).includes((size / 1e6).toFixed(1) + ' MB'));
       assert.deepEqual(requests, []);
       await dialog.getByRole('button', { name: 'Load sources' }).click();
       await dialog.getByLabel('Filter modules').fill('strutils');
-      const path = compiler === nim ? 'pure/strutils.nim' : 'std/strutils.nim';
+      const path = compiler === nimony ? 'std/strutils.nim' : 'pure/strutils.nim';
       assert.equal(await dialog.getByLabel('Library module').inputValue(), path);
       assert.deepEqual(requests.splice(0).sort(), parts);
       const source = dialog.locator('.CodeMirror');
       assert.match(await source.evaluate(el => el.CodeMirror.getValue()), /toUpperAscii/);
       assert.equal(await source.evaluate(el => el.CodeMirror.getOption('readOnly')), true);
+      if (compiler !== nimony) {
+        await dialog.getByLabel('Filter modules').fill('system');
+        assert.equal(await dialog.getByLabel('Library module').inputValue(), 'system.nim');
+        assert.match(await source.evaluate(el => el.CodeMirror.getValue()), /proc echo\*/);
+      }
     }
     await dialog.getByRole('button', { name: 'Close' }).click();
     assert.ok(await dialog.isHidden());
@@ -150,8 +161,8 @@ import other
       await cursor(page, 0, 15);
       const dialog = page.locator('#standard-library');
       const load = dialog.getByRole('button', { name: 'Load sources' });
-      await page.route('**/nim.js?*', route => route.fulfill({
-        body: Buffer.alloc(nim.files['nim.js'].size),
+      await page.route('**/stdlib.json?*', route => route.fulfill({
+        body: Buffer.alloc(nim.files['stdlib.json'].size),
       }), { times: 1 });
       await page.keyboard.press('F12');
       await load.click();
