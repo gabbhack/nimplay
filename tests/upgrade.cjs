@@ -18,7 +18,7 @@ function publish(build) {
 }
 publish(previous);
 process.env.NIMPLAY_SITE = site;
-const { test, assert, open, source, setSource } = require('./fixtures.cjs');
+const { test, assert, open, run, source, setSource } = require('./fixtures.cjs');
 
 const pins = { greeting: 'a'.repeat(40) };
 const pinned = '#b=&p=greeting&r=' + Buffer.from(JSON.stringify(pins)).toString('base64url');
@@ -48,16 +48,43 @@ async function offlinePage(page, url, build) {
   );
 }
 
+const compiler = '2.4.4';
+const program = '#b=ZWNobyA0Mg&v=' + compiler;
+function runFiles(build) {
+  const catalog = JSON.parse(readFileSync(join(build, 'compilers/index.json')));
+  const nim = catalog.find((item) => item.id === compiler);
+  assert.ok(nim, 'Both sites need Nim ' + compiler);
+  return Object.entries(nim.files)
+    .filter(([name]) => name !== 'stdlib.json')
+    .map(([name, meta]) => `compilers/${meta.folder || compiler}/${name}?v=${meta.sha256}`);
+}
+
+async function runProgram(page) {
+  await run(page);
+  assert.equal(await page.textContent('.output'), '42\n');
+}
+
 test('Offline: upgrade and rollback preserve open tabs, drafts, saved projects and pinned links', async (t) => {
   let page = await open(t);
   const url = page.url();
   const context = page.context();
   await context.grantPermissions(['clipboard-write', 'clipboard-read']);
   await page.click('#manage');
+  const row = page
+    .locator('#inventory .entry')
+    .filter({ has: page.getByText('Nim ' + compiler, { exact: true }) });
+  await row.getByText('Download', { exact: true }).click();
+  await row.getByText(/^Downloaded/).waitFor();
   await page.click('#offline');
   await page.getByRole('button', { name: 'Disable offline' }).waitFor();
   await page.click('#dismiss');
   const disconnect = (route) => route.abort('internetdisconnected');
+  async function offline(enabled) {
+    // Chromium can still send service worker requests while offline.
+    if (enabled) await context.route('**/*', disconnect);
+    else await context.unroute('**/*', disconnect);
+    await context.setOffline(enabled);
+  }
 
   for (const [from, to, name, prefix] of [
     [previous, current, 'Previous', '#z='],
@@ -80,8 +107,11 @@ test('Offline: upgrade and rollback preserve open tabs, drafts, saved projects a
     if (changed) await page.waitForFunction((reg) => reg.waiting?.state === 'installed', registration);
 
     // Keep the first tab open. A second offline tab must still get the outgoing shell.
-    await context.route('**/*', disconnect);
-    await context.setOffline(true);
+    await offline(true);
+    const control = await context.newPage();
+    await offlinePage(control, url + program, from);
+    await runProgram(control);
+    await control.close();
     const sender = await context.newPage();
     await offlinePage(sender, url + pinned, from);
     await setSource(sender, project);
@@ -108,8 +138,40 @@ test('Offline: upgrade and rollback preserve open tabs, drafts, saved projects a
     assert.equal(await source(recipient), shared);
     await share(recipient);
     await recipient.close();
-    await context.unroute('**/*', disconnect);
-    await context.setOffline(false);
+
+    const available = runFiles(from);
+    const missing = runFiles(to).filter((path) => !available.includes(path));
+    const probe = await context.newPage();
+    const downloads = [];
+    probe.on('request', (req) => {
+      const path = req.url().slice(url.length);
+      if (path.startsWith('compilers/') && path.includes('?v=')) downloads.push(path);
+    });
+    await offlinePage(probe, url + program, to);
+    assert.deepEqual(downloads, []);
+    if (missing.length) {
+      await probe.click('#run');
+      await probe.locator('.state').filter({ hasText: 'Failed' }).waitFor();
+      if (to === current) {
+        const error = await probe.textContent('.load-error');
+        assert.match(error, /Reconnect/);
+        for (const path of missing) assert.ok(error.includes(path.split('?')[0].split('/').at(-1)), path);
+      }
+      assert.ok(downloads.every((path) => missing.includes(path)));
+      downloads.length = 0;
+      await offline(false);
+      assert.deepEqual(downloads, []);
+      await runProgram(probe);
+      assert.deepEqual(downloads.sort(), missing.sort());
+      downloads.length = 0;
+      await offline(true);
+      assert.ok((await probe.reload()).fromServiceWorker());
+      await probe.waitForSelector('#run:enabled');
+    }
+    await runProgram(probe);
+    assert.deepEqual(downloads, []);
+    await probe.close();
+    await offline(false);
   }
 });
 
