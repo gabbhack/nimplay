@@ -191,11 +191,17 @@ export function projectStorage(
   function changed() {
     if (!enabled() || !currentEntry()) return;
     clearTimeout(timer);
-    if (!key) {
-      // The reload history entry is already frozen when pagehide fires.
-      key = `${draftPrefix}${Date.now()}`;
-      saved = null;
-      history.replaceState({ ...historyEntry(), nimplayDraft: key }, '');
+    try {
+      // Reserve a separate key while this entry is still current. Navigation
+      // can freeze its state before the next debounced write.
+      if (!key || (!timer && localStorage.getItem(key) !== saved)) {
+        key = `${draftPrefix}${Date.now()}`;
+        saved = null;
+        history.replaceState({ ...historyEntry(), nimplayDraft: key }, '');
+      }
+    } catch (error) {
+      report(error);
+      return;
     }
     timer = window.setTimeout(flush, 350);
   }

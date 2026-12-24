@@ -140,7 +140,9 @@ export async function readLink(hash: string, fallback: string) {
   const options = decodeJSON(params.get('o'));
   if (!Array.isArray(options) || options.length > 6) throw Error('Invalid pane options.');
   const versions = params.get('v');
-  const selected = (versions ? versions.split(',') : []).map((id, i) => {
+  const ids = versions ? versions.split(',') : [];
+  if (formats.slice(ids.length).some(Boolean)) throw Error('Missing compiler for requested output format.');
+  const selected = ids.map((id, i) => {
     const pane: unknown = options[i];
     return { ...(pane && typeof pane === 'object' ? pane : {}), id, format: formats[i] || 'run' };
   });

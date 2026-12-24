@@ -40,6 +40,46 @@ test('workspace bundle exposes the integration API used by the browser suites', 
   }
 });
 
+test('Release: distribute the project and bundled frontend licenses', async () => {
+  assert.equal(await readFile(resolve(root, 'LICENSE'), 'utf8'), await readFile('LICENSE', 'utf8'));
+  const notices = await readFile(resolve(root, 'THIRD-PARTY-NOTICES.md'), 'utf8');
+  for (const file of ['svelte/LICENSE.md', 'effect/LICENSE', 'astro/LICENSE']) {
+    const text = await readFile(resolve('node_modules', file), 'utf8');
+    assert.ok(notices.includes(text.trim()), file);
+  }
+});
+
+test('Release: an embedded playground loads below a path prefix', async (t) => {
+  const page = await open(t);
+  const base = page.url();
+  const prefix = base + 'nimplay/';
+  await page.route(base + '**', async (route) => {
+    const url = route.request().url();
+    if (!url.startsWith(prefix)) return route.abort();
+    await route.fulfill({ response: await route.fetch({ url: base + url.slice(prefix.length) }) });
+  });
+  await page.goto(prefix + '?embed=1&theme=light#b=ZWNobyA0Mg&v=' + (nim || nimony).id);
+  await page.waitForSelector('#run:enabled', { timeout: 5000 });
+  assert.equal(await source(page), 'echo 42');
+  if (nim) {
+    await run(page);
+    assert.equal(await page.textContent('.output'), '42\n');
+  }
+});
+
+test('Release: run without Map.groupBy or Promise.withResolvers', async (t) => {
+  if (!nim) return t.skip('requires Nim');
+  const page = await open(t, '#b=ZWNobyA0Mg&v=' + nim.id);
+  await page.addInitScript(() => {
+    delete Map.groupBy;
+    delete Promise.withResolvers;
+  });
+  await page.reload();
+  await page.waitForSelector('#run:enabled', { timeout: 5000 });
+  await run(page);
+  assert.equal(await page.textContent('.output'), '42\n');
+});
+
 // A fresh worker for every invocation, including the second (invalid) source.
 async function checkCompilers(t, linux) {
   const page = await open(t);

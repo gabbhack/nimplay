@@ -28,8 +28,11 @@ export class Scheduler {
     // Register cleanup before waiting so interruption cannot lose a granted slot.
     return Effect.acquireRelease(
       Effect.sync(() => {
-        const { promise, resolve } = Promise.withResolvers<undefined>();
-        const ticket = { cost: smp ? this.capacity : 1, start: () => resolve(undefined) };
+        let start!: () => void;
+        const promise = new Promise<void>((resolve) => {
+          start = resolve;
+        });
+        const ticket = { cost: smp ? this.capacity : 1, start };
         this.waiting.push(ticket);
         this.schedule();
         return { promise, ticket };

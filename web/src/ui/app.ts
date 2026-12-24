@@ -796,8 +796,11 @@ export function start({
     if (!link || (wouldDiscard(link) && !confirm('Discard unsaved changes and open the shared code?'))) {
       if (currentUrl && position !== next) history.go(position - next);
       else {
+        // Edits can precede the initial package and draft lookup.
         currentUrl ??= location.href.split('#')[0];
-        history.replaceState({ ...historyEntry(), nimplayPosition: position }, '', currentUrl);
+        history.replaceState({ nimplayPosition: position }, '', currentUrl);
+        projects?.openedLink();
+        projects?.changed();
       }
       return;
     }
@@ -835,11 +838,14 @@ export function start({
       compilers = await catalog(update);
       if (aborted()) return;
       const choices = [...compilers].sort((a, b) => Number(!!b.revision) - Number(!!a.revision));
-      groups = [
-        ...Map.groupBy(choices, (c) =>
-          c.revision ? 'Development' : c.name.slice(0, c.name.lastIndexOf('.')),
-        ),
-      ];
+      const grouped = new Map<string, Installation[]>();
+      for (const c of choices) {
+        const name = c.revision ? 'Development' : c.name.slice(0, c.name.lastIndexOf('.'));
+        const group = grouped.get(name) ?? [];
+        group.push(c);
+        grouped.set(name, group);
+      }
+      groups = [...grouped];
       initExamples(loadState, compilers);
       for (const group of document.querySelectorAll<HTMLOptGroupElement>('#examples [data-engine]')) {
         group.disabled = !compilers.some((c) => c.engine === group.dataset.engine);
