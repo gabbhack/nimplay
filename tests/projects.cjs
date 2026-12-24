@@ -130,32 +130,35 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     );
   });
 
-  test('Projects: Back restores pending edits when another tab changed the original draft', async (t) => {
-    const page = await open(t);
-    const base = page.url();
-    await setSource(page, 'echo 10');
-    await page.click('#projects');
-    await page.click('#close-projects');
-    const other = await page.context().newPage();
-    await other.goto(base);
-    await other.waitForSelector('#run:enabled');
-    assert.equal(await source(other), 'echo 10');
-    await setSource(other, 'echo 20');
-    await other.click('#projects');
-    page.once('dialog', (dialog) => dialog.accept());
-    await setSource(page, 'echo 11');
-    await page.goto(base + '#b=ZWNobyAyMg');
-    await page.waitForFunction(
-      () => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo 22',
-    );
-    await page.goBack();
-    await page.waitForFunction(
-      () => document.querySelector('.CodeMirror').CodeMirror.getValue() !== 'echo 22',
-    );
-    assert.equal(await source(page), 'echo 11');
-    await reload(other);
-    assert.equal(await source(other), 'echo 20');
-  });
+  for (const timing of ['before', 'during']) {
+    test(`Projects: Back restores pending edits when another tab saves ${timing} typing`, async (t) => {
+      const page = await open(t);
+      const base = page.url();
+      await setSource(page, 'echo 10');
+      await page.click('#projects');
+      await page.click('#close-projects');
+      const other = await page.context().newPage();
+      await other.goto(base);
+      await other.waitForSelector('#run:enabled');
+      assert.equal(await source(other), 'echo 10');
+      if (timing === 'during') await setSource(page, 'echo 11');
+      await setSource(other, 'echo 20');
+      await other.click('#projects');
+      page.once('dialog', (dialog) => dialog.accept());
+      if (timing === 'before') await setSource(page, 'echo 11');
+      await page.goto(base + '#b=ZWNobyAyMg');
+      await page.waitForFunction(
+        () => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo 22',
+      );
+      await page.goBack();
+      await page.waitForFunction(
+        () => document.querySelector('.CodeMirror').CodeMirror.getValue() !== 'echo 22',
+      );
+      assert.equal(await source(page), 'echo 11');
+      await reload(other);
+      assert.equal(await source(other), 'echo 20');
+    });
+  }
 
   test('Projects: settings do not consume the 8 MiB ZIP source allowance', async (t) => {
     const page = await open(t);

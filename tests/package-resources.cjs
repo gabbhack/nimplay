@@ -114,7 +114,11 @@ writeFile("/tmp/marker", "x")`;
     async (t) => {
       const page = await open(t);
       const file = 'f'.repeat(121) + '.c';
-      const unused = { ['other' + file]: '#error not selected', ['ф'.repeat(130) + '.c']: 'unused' };
+      const unused = {
+        ['other' + file]: '#error not selected',
+        ['ф'.repeat(130) + '.c']: 'unused',
+        [('d'.repeat(200) + '/').repeat(20) + 'f'.repeat(60) + '.c']: 'too deep',
+      };
       const echo = await linuxRun(page, 'echo 42', unused);
       assert.equal(echo.output, '42\n', echo.stderr);
       const path = 'folder/'.repeat(40) + file;
