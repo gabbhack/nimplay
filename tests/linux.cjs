@@ -1,4 +1,4 @@
-module.exports = ({ test, assert, open, run, setSource, packages, nimony, corruptFile, trackPackageDownloads, denyNextCompilerLock }) => {
+module.exports = ({ test, assert, open, run, source, setSource, packages, nimony, corruptFile, trackPackageDownloads, denyNextCompilerLock }) => {
   const nim = packages.find(p => p.linux && p.id === '2.4.4');
   if (!nim) return;
 
@@ -316,6 +316,15 @@ server.close()`);
     assert.ok(!requests.some(p => p.includes('/wasi/')));
   });
 
+  async function isolate(page) {
+    await page.route('**/*', async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, headers: { ...response.headers(),
+        'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' } });
+    });
+    await page.reload();
+  }
+
   test('Linux: threads on one CPU and opt-in SMP on isolated origins only', async t => {
     const page = await open(t, '#v=' + nim.id);
     const mode = page.locator('.linux-options select');
@@ -327,14 +336,7 @@ createThread(thread, calculate)
 joinThread(thread)
 echo countProcessors(), " ", resultValue`;
     for (const cpus of [1, 2]) {
-      if (cpus === 2) {
-        await page.route('**/*', async route => {
-          const response = await route.fetch();
-          await route.fulfill({ response, headers: { ...response.headers(),
-            'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' } });
-        });
-        await page.reload();
-      }
+      if (cpus === 2) await isolate(page);
       await page.selectOption('.runtime', 'linux');
       assert.equal(await mode.locator('[value=smp]').isDisabled(), cpus === 1);
       await mode.selectOption(cpus === 1 ? 'threads' : 'smp');
@@ -344,15 +346,21 @@ echo countProcessors(), " ", resultValue`;
     }
   });
 
-  async function runDisplay(page) {
+  async function waitForPixel(page, x, y, color) {
+    await page.waitForFunction(([x, y, color]) => {
+      const ctx = document.querySelector('.output canvas').getContext('2d');
+      const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
+      return (r << 16 | g << 8 | b) === color;
+    }, [x, y, color]);
+  }
+
+  async function runDisplay(page, color = 0x3096d2, x = 100, y = 100) {
+    // Linux and Xwayland startup may take most of the worker's first 30 s.
+    page.setDefaultTimeout(35000);
     await page.click('#run');
     const canvas = page.locator('.output canvas');
     await canvas.waitFor();
-    await page.waitForFunction(() => {
-      const ctx = document.querySelector('.output canvas').getContext('2d');
-      const [r, g, b] = ctx.getImageData(100, 100, 1, 1).data;
-      return r === 48 && g === 150 && b === 210;
-    });
+    await waitForPixel(page, x, y, color);
     return canvas;
   }
 
@@ -364,6 +372,157 @@ echo countProcessors(), " ", resultValue`;
     await page.locator('.state').filter({ hasText: 'Exit 0' }).waitFor();
     assert.equal(await page.textContent('.result'), 'Window closed\n');
   });
+
+  async function checkStudioExit(page, canvas, expected) {
+    const state = page.locator('.state');
+    await state.filter({ hasText: /Exit|Failed/ }).waitFor();
+    assert.equal(await state.innerText(), 'Exit 0', await page.textContent('.output'));
+    assert.equal(await page.textContent('.result'), expected + '\n');
+    assert.ok(await canvas.isVisible());
+    const corner = await canvas.evaluate(c => [...c.getContext('2d').getImageData(0, 0, 1, 1).data]);
+    assert.deepEqual(corner, [16, 22, 41, 255], 'the header must survive SDL shutdown');
+  }
+
+  async function studio(t, name, mode = 'single') {
+    const page = await open(t);
+    if (mode === 'smp') await isolate(page);
+    await page.selectOption('#examples', 'linux-' + name);
+    assert.deepEqual(await page.locator('#file-tabs button').allTextContents(), ['main.nim', 'studio.nim']);
+    assert.equal(await page.inputValue('.runtime'), 'linux');
+    assert.equal(await page.inputValue('.linux-options select'), mode);
+    assert.ok(await page.isChecked('.linux-display'));
+    assert.ok(!await page.isChecked('.linux-audio'));
+    const expected = await page.textContent('#lesson pre');
+    const canvas = await runDisplay(page, 0x101629, 0, 0);
+    await canvas.scrollIntoViewIfNeeded();
+    const box = await canvas.boundingBox();
+    // Input is in CSS pixels, but sample the actual 800x450 guest output.
+    const point = (x, y) => [box.x + x * box.width / 800, box.y + y * box.height / 450];
+    return {
+      canvas, mouse: page.mouse, point,
+      pixel: (x, y, color) => waitForPixel(page, x, y, color),
+      click: (x, y, button = 'left') => page.mouse.click(...point(x, y), { button }),
+      async finish() {
+        await canvas.press('Escape');
+        await checkStudioExit(page, canvas, expected);
+      },
+    };
+  }
+
+  test('Linux: Paint exits automatically after slow startup and preserves the final drawing', async t => {
+    const page = await open(t);
+    await page.selectOption('#examples', 'linux-paint');
+    // Let the compositor sample the exposed desktop for several frames after SDL_Quit.
+    await setSource(page, await source(page) + '\nimport std/os\nsleep(250)');
+    // Advance only the page's startup watchdog. The actual guest still runs for 20 s.
+    await page.clock.install();
+    await page.route('**/assets/worker.js?*', async route => {
+      await page.clock.fastForward(11000);
+      await route.continue();
+    });
+    const canvas = await runDisplay(page, 0x101629, 0, 0);
+    await canvas.click();
+    await waitForPixel(page, 400, 225, 0x5564db);
+    const drawing = await canvas.evaluate(c => c.toDataURL());
+    await checkStudioExit(page, canvas, 'Paint closed');
+    assert.ok(await canvas.evaluate((c, before) => c.toDataURL() === before, drawing),
+      'the final drawing must still include the new brush stroke');
+  });
+
+  test('Linux: a second display and further frames do not renew the execution budget', async t => {
+    const page = await open(t);
+    await page.selectOption('#examples', 'linux-paint');
+    await page.click('#input');
+    await page.check('#test-mode');
+    await page.click('#add-case');
+    await page.clock.install();
+    const canvas = await runDisplay(page, 0x101629, 0, 0);
+    await page.clock.fastForward(16000);
+    await canvas.click();
+    await waitForPixel(page, 400, 225, 0x5564db);
+    await canvas.press('Escape');
+    // The second case has a fresh rainbow, but shares the first case's deadline.
+    await waitForPixel(page, 400, 225, 0x22a0e9);
+    await page.clock.fastForward(15000);
+    await page.locator('.state').filter({ hasText: 'Failed' }).waitFor();
+    assert.match(await page.textContent('.output'), /Execution timed out/);
+    assert.ok(await canvas.isHidden());
+  });
+
+  test('Linux: Paint draws a continuous stroke with the selected brush and erases it', async t => {
+    const { click, pixel, point, mouse, finish } = await studio(t, 'paint');
+    await pixel(799, 449, 0x101629); // the full desktop fits in the output
+    await pixel(400, 200, 0x00ac93); // rainbow
+    await click(730, 32); // Clear
+    await pixel(400, 200, 0xfff9ec);
+    await click(354, 32); // coral
+    await click(644, 32); // large brush
+    await mouse.move(...point(100, 270));
+    await mouse.down();
+    await mouse.move(...point(300, 270));
+    await mouse.up();
+    await pixel(200, 284, 0xff796d);
+    await click(200, 270, 'right');
+    await pixel(200, 284, 0xfff9ec);
+    await finish();
+  });
+
+  test('Linux: Bouncing Balls pauses, accepts a new ball and resumes motion', async t => {
+    const { click, pixel, canvas, finish } = await studio(t, 'balls');
+    await canvas.press('Space');
+    await click(722, 32); // reset to known positions while paused
+    await click(200, 200);
+    await pixel(200, 200, 0xff796d);
+    await canvas.press('Space');
+    await pixel(200, 200, 0x202b45);
+    await finish();
+  });
+
+  test('Linux: Game of Life toggles a cell and steps a blinker', async t => {
+    const { click, pixel, finish } = await studio(t, 'life');
+    await click(722, 32); // reset and pause
+    await click(40, 93);
+    await pixel(40, 93, 0x58e4c4);
+    await pixel(152, 301, 0x202b45);
+    await click(608, 32); // step
+    await pixel(152, 301, 0x58e4c4);
+    await pixel(40, 93, 0x202b45);
+    await finish();
+  });
+
+  test('Linux: Calculator recovers from division by zero and computes 7 * 6', async t => {
+    const { click, pixel, canvas, finish } = await studio(t, 'calculator');
+    for (const key of ['1', '/', '0', 'Enter']) await canvas.press(key);
+    await pixel(46, 230, 0xff796d); // DIVIDE BY 0
+    await click(446, 362); // C
+    await click(446, 110); // 7
+    await click(734, 194); // *
+    await click(638, 194); // 6
+    await click(638, 362); // =
+    await finish(); // checks Display: 42
+  });
+
+  test('Linux: Calculator accepts digits, multiplication and Enter from the numeric keypad', async t => {
+    const { canvas, finish } = await studio(t, 'calculator');
+    for (const key of ['Numpad7', 'NumpadMultiply', 'Numpad6', 'NumpadEnter']) await canvas.press(key);
+    await finish(); // checks Display: 42
+  });
+
+  for (const mode of ['threads', 'smp']) {
+    test(`Linux: Mandelbrot zooms and resets both thread stripes (${mode})`, async t => {
+      const { click, pixel, finish } = await studio(t, 'mandelbrot', mode);
+      async function stripes(color) {
+        await pixel(650, 236, color);
+        await pixel(650, 238, color);
+      }
+      await stripes(0x4552a9);
+      await click(400, 237);
+      await stripes(0x101629);
+      await click(722, 32);
+      await stripes(0x4552a9);
+      await finish();
+    });
+  }
 
   test('Linux: SDL2 releases overlapping mouse buttons in press order', async t => {
     const page = await open(t, '#v=' + nim.id);
