@@ -6,6 +6,7 @@ import {
   remove,
   dependency,
   externalIndex,
+  canonicalSelection,
   matchesRef,
   checkLimits,
   projectGraph,
@@ -145,7 +146,7 @@ async function commit(
   plan: Selection,
   signal: AbortSignal,
   additions?: InstalledGraph,
-): Promise<Cache & { locks: Pins }> {
+): Promise<Cache & Selection> {
   const {
     item: { name },
     stored,
@@ -157,7 +158,7 @@ async function commit(
   } = change;
   const previous = installed.get(name);
   const local = additions ? temporary : remove(temporary, name, roots);
-  if (!additions && !stored.has(name)) return { stored, temporary: local, locks };
+  if (!additions && !stored.has(name)) return { stored, temporary: local, ...plan };
 
   // Never write a reference to a tab-only package into the shared cache.
   const tabOnly =
@@ -166,7 +167,7 @@ async function commit(
       [...additions.values()].some((pkg) =>
         pkg.dependencies.some((dep) => temporary.has(dep) && !stored.has(dep)),
       ));
-  let committedPins = plan.locks;
+  let committed = plan;
   const next =
     !tabOnly &&
     (await storage.commit((latest) => {
@@ -182,7 +183,12 @@ async function commit(
           ? install(latest, name, additions, replace, roots, locks)
           : remove(latest, name, roots);
         const combined = new Map([...local, ...graph]);
-        if (additions) committedPins = checkPlan(combined, plan);
+        // Another tab can supply the first installed spelling of an external pin.
+        if (change.index) {
+          const { roots, locks } = canonicalSelection(change.index, plan.roots, plan.locks, combined);
+          committed = { roots, locks };
+        }
+        if (additions) committed = { roots: committed.roots, locks: checkPlan(combined, committed) };
         else checkLimits(combined);
         return graph;
       } catch (error) {
@@ -190,13 +196,18 @@ async function commit(
         throw Object.assign(failure(error), { latest });
       }
     }, signal));
-  if (next) return { stored: next, temporary: local, locks: committedPins };
+  if (next) return { stored: next, temporary: local, ...committed };
   if (!additions)
     throw new PackageFailure(`Could not remove ${name} from storage. Retry removal.`, 'RetryRemoval');
   if (replace && stored.has(name))
     throw new PackageFailure(`Could not replace ${name} in storage. Retry replacement.`, 'Replace');
   const fallback = install(temporary, name, new Map([...installed, ...additions]), replace, roots, locks);
-  return { stored, temporary: fallback, locks: checkPlan(new Map([...fallback, ...stored]), plan) };
+  return {
+    stored,
+    temporary: fallback,
+    roots: plan.roots,
+    locks: checkPlan(new Map([...fallback, ...stored]), plan),
+  };
 }
 
 export function changePackage(change: Change) {
@@ -213,13 +224,13 @@ export function changePackage(change: Change) {
     const cached = installed.get(name);
     const selected = new Map(roots);
     if (roots.has(name) && cached && !replace) {
+      selected.delete(name);
       const cache = yield* Effect.tryPromise({
-        try: (signal) => commit(db, change, change, signal),
+        try: (signal) => commit(db, change, { roots: selected, locks }, signal),
         catch: failure,
       });
-      selected.delete(name);
       const graph = new Map([...cache.temporary, ...cache.stored]);
-      return { ...cache, roots: selected, locks: projectGraph(graph, selected, locks, !!change.index).pins };
+      return { ...cache, locks: projectGraph(graph, cache.roots, cache.locks, !!change.index).pins };
     }
     if (!replace && !selected.has(name)) selected.set(name, cached?.ref);
     if (selected.size > packageLimit)
@@ -266,10 +277,9 @@ export function changePackage(change: Change) {
     }
     progress('');
     const plan = { roots: selected, locks: pins };
-    const cache = yield* Effect.tryPromise({
+    return yield* Effect.tryPromise({
       try: (signal) => commit(db, change, plan, signal, downloaded),
       catch: failure,
     });
-    return { ...cache, roots: selected };
   });
 }
