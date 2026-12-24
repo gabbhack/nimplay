@@ -3,9 +3,8 @@ import json
 import shutil
 from pathlib import Path
 
-from common import ROOT
-
 from build import PACKAGES, compile_wasm, metadata, nim_info
+from common import ROOT
 
 if __name__ == '__main__':
     version, lib = nim_info()

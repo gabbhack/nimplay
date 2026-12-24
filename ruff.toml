@@ -1,3 +1,4 @@
+src = ["tools"]
 target-version = "py310"
 line-length = 110
 
