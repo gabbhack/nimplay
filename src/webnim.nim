@@ -1,5 +1,5 @@
 ## Compile a project in MEMFS. Only Run prepares C for the worker to link
-## with WASI. Other formats stop at the requested compiler stage.
+## for WASI or Linux. Other formats stop at the requested compiler stage.
 import std/[os, strutils]
 import "$nim"/compiler/[options, lineinfos, msgs, commands, condsyms, cgen,
   extccomp, idents, modulegraphs, pathutils, platform, ast, passes, syntaxes]
@@ -137,11 +137,21 @@ proc explore(graph: ModuleGraph; format: string) =
 
 proc generate(format: string) =
   let inspect = format in ["check", "ast", "typed", "macro", "arc"]
-  let run = format == "run" or inspect
+  let wasi = format == "run" or inspect
+  let linuxArm = format in ["linuxarm", "linuxthreads"]
   let conf = newConfigRef()
   conf.structuredErrorHook = onMessage
   initDefines(conf.symbols)
-  conf.setCommandEarly(if run: "c" else: format)
+  conf.setCommandEarly(if wasi or linuxArm: "c" else: format)
+  if linuxArm:
+    setTarget(conf.target, osLinux, cpuArm64)
+    conf.setCC("tcc", unknownLineInfo)
+    let threaded = format == "linuxthreads"
+    processSwitch("threads", if threaded: "on" else: "off", passCmd2, unknownLineInfo, conf)
+    # TinyCC on aarch64 has no native TLS for Nim threadvars.
+    if threaded: conf.globalOptions.incl optTlsEmulation
+    when NimMajor >= 2: processSwitch("mm", "arc", passCmd2, unknownLineInfo, conf)
+    else: processSwitch("gc", "arc", passCmd2, unknownLineInfo, conf)
   conf.setFromProjectName(source)
   conf.libpath = AbsoluteDir(lib)
   conf.searchPaths.add(conf.libpath)
@@ -164,7 +174,7 @@ proc generate(format: string) =
   conf.globalOptions.incl optCompileOnly
   conf.options.excl optHints
   defineSymbol(conf.symbols, $conf.backend)
-  if run: configureWasi(conf)
+  if wasi: configureWasi(conf)
   configureOptions(conf)
 
   let graph = newModuleGraph(newIdentCache(), conf)
@@ -179,7 +189,7 @@ proc generate(format: string) =
     when NimMajor >= 2: graph.setPipelinePass(JSgenPass)
     else: graph.registerPass(JSgenPass)
   else:
-    if not run:
+    if not wasi:
       extccomp.initVars(conf)
       when declared(backendNif):
         if conf.backend == backendNif:
@@ -200,7 +210,7 @@ proc generate(format: string) =
   if conf.backend != backendJs:
     # Keep normal program semantics while generating module cleanup. Only
     # replace the C entry point with wasi_main.c once ARC teardown is in place.
-    if run: conf.globalOptions.incl optNoMain
+    if wasi: conf.globalOptions.incl optNoMain
     cgenWriteModules(graph.backend, conf)
 
 generate(paramStr(1))

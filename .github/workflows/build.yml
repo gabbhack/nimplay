@@ -79,8 +79,13 @@ jobs:
           path: public/compilers
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '24.x'
       - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-tools
+      - uses: actions/cache@v4
+        with:
+          path: build/linux
+          key: linux-sdk-${{ hashFiles('tools/linux.sha256') }}
       - run: python3 tools/build.py index
       - run: npx playwright install --with-deps chromium
       - run: npm test

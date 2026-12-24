@@ -1,4 +1,5 @@
-import { groups } from '../examples/index.js';
+import { jspi } from './compilers.js?v=8';
+import { groups } from '../examples/index.js?v=2';
 
 const items = groups.flatMap(group => group.items);
 export const examples = Object.fromEntries(items.map(item => [item.id, item.source]));
@@ -40,8 +41,8 @@ export function initExamples(load, compilers) {
       const option = new Option(item.title, item.id);
       if (item.formats) option.dataset.formats = item.formats;
       if (compilers && item.selected) {
-        option.disabled = item.selected.some(({ id, format }) =>
-          !compilers.some(c => c.id === id && (format === 'run' || c.formats.includes(format))));
+        option.disabled = item.selected.some(({ id, format, linux }) =>
+          !compilers.some(c => c.id === id && (!linux || (jspi && c.linux)) && (format === 'run' || c.formats.includes(format))));
       }
       group.append(option);
     }
@@ -78,7 +79,10 @@ export function initExamples(load, compilers) {
     heading.id = 'lesson-title';
     notes.replaceChildren(heading);
     if (selected) {
-      const settings = selected.map(({ id }) => compilers?.find(c => c.id === id)?.name || id);
+      const settings = selected.map(({ id, linux }) => {
+        const name = compilers?.find(c => c.id === id)?.name || id;
+        return linux ? `${name} (Linux ARM64)` : name;
+      });
       if (flags) settings.push(flags);
       if (packages.length) settings.push('Packages: ' + packages.join(', '));
       notes.append(element('small', settings.join(' · ')));

@@ -1,18 +1,19 @@
-import { catalog, mb, sizeOf, downloadSize, cacheChanges, refreshCache } from './compilers.js?v=7';
-import { examples, initExamples, clearLesson } from './examples.js?v=7';
+import { catalog, mb, sizeOf, downloadSize, cacheChanges, refreshCache } from './compilers.js?v=8';
+import { examples, initExamples, clearLesson } from './examples.js?v=8';
 import { normalizeFlags } from './flags.js';
-import { initInput, renderRuntime } from './runtime.js';
+import { initInput, renderRuntime } from './runtime.js?v=2';
+import { initRuntime, devices } from './linux.js';
 import { formatDocument } from './format.js';
 import { highlight } from './highlight.js';
 import { initDiff, clearHighlights, renderDiff } from './diff.js';
-import { initRegression } from './regression.js';
-import { initNavigation } from './navigation.js';
+import { initRegression } from './regression.js?v=2';
+import { initNavigation } from './navigation.js?v=2';
 import { initCommands, embedded } from './commands.js';
 import { initOffline } from './offline.js';
 import { initProjects } from './projects.js';
-import { readLink, validateState, shareURL } from './share.js';
+import { readLink, validateState, shareURL } from './share.js?v=2';
 import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js?v=8';
-import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js?v=9';
+import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js?v=10';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];
@@ -59,8 +60,8 @@ function effective(pane, global = flags) {
   return [pane.inherit && global, pane.flags].filter(Boolean).join(' ');
 }
 function layout() {
-  return panes.map(({ compiler, format, flags, inherit, target }) => ({
-    id: compiler.id, format, flags, inherit, target, revision: compiler.revision,
+  return panes.map(({ compiler, format, flags, inherit, target, linux }) => ({
+    id: compiler.id, format, flags, inherit, target, linux, revision: compiler.revision,
   }));
 }
 function setFlags(text) {
@@ -142,17 +143,23 @@ $('#manage').onclick = () => {
 if (cacheChanges) cacheChanges.onmessage = refreshDownloads;
 $('#dismiss').onclick = () => dialog.close();
 
+function uses(pane, item) {
+  if (pane.compiler.installation === item) return true;
+  if (item.engine !== 'Linux' || !pane.linux || pane.format !== 'run') return false;
+  return pane.compiler.layersFor(pane.linux).includes(item);
+}
+
 function installRow(compiler) {
   const row = $('#download-row').content.firstElementChild.cloneNode(true);
   row.querySelector('strong').textContent = compiler.label;
   if (compiler.revision) row.title = compiler.revision;
   row.querySelector('button').onclick = () => {
-    const active = panes.find(p => p.compiler.installation === compiler && p.compiler.stage);
+    const active = panes.find(p => p.compiler.stage && uses(p, compiler));
     if (active) return;
     if (compiler.stage) compiler.request.abort();
     else if (compiler.installed) compiler.remove();
     else {
-      for (const { compiler: c } of panes) if (c.installation === compiler) c.error = '';
+      for (const pane of panes) if (uses(pane, compiler)) pane.compiler.error = '';
       compiler.start();
     }
   };
@@ -171,6 +178,10 @@ function progress(el, compiler) {
 function nextCompiler() {
   const format = panes[0]?.format;
   const unused = compilers.filter(c => !panes.some(p => p.compiler.installation === c));
+  if (panes[0]?.linux && format === 'run') {
+    const threads = panes[0].linux.mode !== 'single';
+    return unused.find(c => c.linux && (!threads || c.threads)) || panes[0].compiler.installation;
+  }
   const matching = unused.filter(c => c.formats.includes(format));
   const available = matching.length ? matching : unused;
   const branch = c => c.revision ? c.id : c.id.slice(0, c.id.lastIndexOf('.'));
@@ -221,6 +232,7 @@ function update() {
       const missing = downloadSize([pane]);
       const local = el.querySelector('.pane-flags');
       local.disabled = !!c.stage;
+      for (const input of el.querySelectorAll('.linux-options input')) input.disabled = !!(c.stage || batch);
       el.querySelector('.target').disabled = !!(c.stage || batch);
       local.classList.toggle('active', !!pane.flags || !pane.inherit);
       local.title = 'Pane flags · ' + (effective(pane) || 'Default');
@@ -231,7 +243,7 @@ function update() {
         missing ? (c.partial ? `Partial · ${mb(missing)} remaining` : `Not downloaded · ${mb(missing)}`) : stale ? 'Outdated' :
         result ? `Exit ${result.code}` : c.complete ? c.status : 'Ready';
       state.classList.toggle('failed', !!(c.error || result?.code));
-      state.title = c.status;
+      state.title = pane.format === 'run' && pane.linux ? 'Linux ARM64 · TinyCC' : c.status;
       progress(el.querySelector('progress'), c);
       el.querySelector('.single use').setAttribute('href', c.stage ? '#stop' : '#play');
       const single = el.querySelector('.single');
@@ -246,9 +258,9 @@ function update() {
       close.disabled = !!batch;
       for (const select of el.querySelectorAll('select')) select.disabled = !!(c.stage || batch);
     }
-    const total = sizeOf(compilers);
+    const total = sizeOf(compilers[0]?.store.inventory || []);
     for (const [c, { row, remove }] of downloads) {
-      const jobs = panes.filter(p => p.compiler.installation === c).map(p => p.compiler);
+      const jobs = panes.filter(p => uses(p, c)).map(p => p.compiler);
       const active = jobs.find(job => job.stage);
       const problem = jobs.find(job => job.error)?.error;
       const resumable = !active && c.partial && !c.installed;
@@ -274,7 +286,7 @@ function refreshChoices() {
   const inventory = $('#inventory');
   const active = panes.map(pane => pane.compiler.installation);
   const choices = [...compilers].sort((a, b) => Number(!!b.revision) - Number(!!a.revision));
-  for (const item of new Set([...active, ...choices])) inventory.append(downloads.get(item).row);
+  for (const item of new Set([...active, ...choices, ...downloads.keys()])) inventory.append(downloads.get(item).row);
   for (const { el, compiler } of panes) {
     const select = el.querySelector('.compiler');
     select.replaceChildren();
@@ -295,10 +307,10 @@ function refreshChoices() {
   update();
 }
 
-function addPane(compiler, format = 'run', { flags = '', inherit = true, target = '', revision: saved } = {}) {
+function addPane(compiler, format = 'run', { flags = '', inherit = true, target = '', linux, revision: saved } = {}) {
   if (!compiler || panes.length >= limit) return;
   const el = $('#pane').content.firstElementChild.cloneNode(true);
-  const pane = { compiler: compiler.fork(), el, format, flags, inherit, target };
+  const pane = { compiler: compiler.fork(), el, format, flags, inherit, target, linux };
   panes.push(pane);
   $('#panes').append(el);
   const picker = el.querySelector('.format');
@@ -333,10 +345,20 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true, target 
     clearProblem();
     update();
   };
+  const refreshRuntime = initRuntime(pane, () => {
+    projects?.changed();
+    savedLayout = null;
+    paneEdits = true;
+    pane.result = null;
+    pane.compiler.error = '';
+    clearProblem();
+    update();
+  });
   function refreshFormats() {
     const choices = ['run', ...pane.compiler.formats];
     if (!choices.includes(pane.format)) pane.format = 'run';
     showTarget();
+    refreshRuntime();
     picker.replaceChildren(...choices.map(f => new Option(formatNames[f], f, false, f === pane.format)));
   }
   refreshFormats();
@@ -346,6 +368,7 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true, target 
     pane.format = picker.value;
     pane.compiler.error = '';
     showTarget();
+    refreshRuntime();
     pane.result = null;
     clearProblem();
     update();
@@ -354,6 +377,8 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true, target 
     projects?.changed();
     savedLayout = null;
     pane.compiler = compilers.find(c => c.id === e.target.value).fork();
+    if (!pane.compiler.linux) pane.linux = undefined;
+    else if (pane.linux && !pane.compiler.threads) pane.linux = { ...pane.linux, mode: 'single' };
     showBuild();
     refreshFormats();
     pane.result = null;
@@ -513,7 +538,16 @@ async function execute(pane, { source, flags, modules, packages, cases }, rev) {
     return;
   }
   const options = effective(pane, flags);
-  const result = await compiler.start(source, format, options, { modules, packages, cases, target: pane.target });
+  const linux = format === 'run' ? pane.linux : undefined;
+  let result, io;
+  try {
+    io = devices(pane.el, linux);
+    result = await compiler.start(source, format, options, { modules, packages, cases, target: pane.target, linux }, io);
+  } catch (error) {
+    compiler.error = error.message;
+  } finally {
+    io?.close(!!result);
+  }
   if (result) {
     if (rev === revision && options === effective(pane)) {
       for (const issue of result.diagnostics) issue.location = sourceLocation(issue, result.stderr);
@@ -677,7 +711,7 @@ if (!embedded) projects = initProjects({ getState, loadState, notice });
 
 try {
   compilers = await catalog(update);
-  for (const c of compilers) installRow(c);
+  for (const c of compilers[0]?.store.inventory || []) installRow(c);
   initExamples(loadState, compilers);
   for (const group of document.querySelectorAll('#examples [data-engine]')) {
     group.disabled = !compilers.some(c => c.engine === group.dataset.engine);

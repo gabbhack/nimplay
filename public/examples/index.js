@@ -7,8 +7,10 @@ import { bigints, bitMask } from './packages/index.js';
 import { nimonySamples, shapes } from './nimony/index.js';
 import { comparisons } from './nimony/compare.js';
 import { wasm, layout } from './wasm/index.js';
+import { wordSize, sdlWindow } from './linux/index.js';
 
 const nim = { id: '2.4.4', format: 'run' };
+const linux = { mode: 'single', display: false, audio: false };
 const nimony = { id: 'nimony-0.6.5', format: 'run' };
 
 // Tutorials replace the whole project. Quick examples only replace main.nim.
@@ -29,6 +31,13 @@ export const groups = [
   {
     label: 'Nim vs Nimony · full projects',
     items: comparisons.map(item => ({ ...item, selected: [nim, nimony] })),
+  },
+  {
+    label: 'Linux ARM64 · full projects',
+    items: [
+      { ...wordSize, selected: [nim, { ...nim, linux }] },
+      { ...sdlWindow, selected: [{ ...nim, linux: { ...linux, display: true } }] },
+    ],
   },
   { label: 'Nim & Nimony', items: basics },
   { label: 'Nimony only', engine: 'Nimony', items: nimonySamples },
