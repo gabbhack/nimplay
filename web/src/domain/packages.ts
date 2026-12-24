@@ -27,7 +27,6 @@ export type Roots = Map<string, string | undefined>;
 export type Pins = Map<string, string>;
 
 export class PackageFailure extends Error {
-  readonly _tag = 'PackageFailure';
   readonly action: 'Retry' | 'RetryRemoval' | 'Replace' | 'Omit' | 'Notice';
   latest?: InstalledGraph;
   constructor(message: string, action: PackageFailure['action'] = 'Notice') {

@@ -1,7 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as Effect from 'effect/Effect';
-import * as Layer from 'effect/Layer';
 import {
   canonicalSelection,
   install,
@@ -13,13 +11,7 @@ import {
 } from '../../web/src/domain/packages.ts';
 import { manifest } from '../../web/src/domain/nimble.ts';
 import { resourceKind, resourcePath, sourceFiles } from '../../web/src/domain/package-resources.ts';
-import {
-  RegistryService,
-  Storage,
-  Transport,
-  loadRegistry,
-  changePackage,
-} from '../../web/src/application/packages.ts';
+import { changePackage } from '../../web/src/application/packages.ts';
 
 const oldSha = 'a'.repeat(40),
   newSha = 'b'.repeat(40);
@@ -162,39 +154,13 @@ void test('Replace releases orphaned dependencies before checking the size limit
 
 function fixture(read: (signal: AbortSignal) => Promise<Blob>, latest: InstalledGraph | null = new Map()) {
   const events: string[] = [];
-  const services = Layer.mergeAll(
-    Layer.succeed(RegistryService, () => Promise.resolve(registry)),
-    Layer.succeed(Transport, ({ name }) => {
-      events.push('resolve:' + name);
-      const files = Array.from({ length: 5 }, (_, i) => ({ path: `${name}${i}.nim`, size: 1 }));
-      return Promise.resolve({
-        files,
-        sha: newSha,
-        requires: new Set(name === 'kit' ? ['common'] : []),
-        size: 5,
-        root: '',
-        skipped: [],
-        read: (file, signal) => {
-          events.push('read:' + file.path);
-          return read(signal);
-        },
-      });
-    }),
-    Layer.succeed(Storage, {
-      initial: new Map(),
-      commit: (mutate) => {
-        events.push('commit');
-        return Promise.resolve(latest && mutate(latest));
-      },
-    }),
-  );
-  const operation = Effect.gen(function* () {
-    const index = yield* loadRegistry;
-    const item = index.get('kit');
+  function run(signal = new AbortController().signal) {
+    const item = registry.get('kit');
     assert.ok(item);
-    return yield* changePackage({
+    return changePackage({
+      signal,
       item,
-      index,
+      index: registry,
       replace: false,
       stored: new Map(),
       temporary: new Map(),
@@ -203,12 +169,27 @@ function fixture(read: (signal: AbortSignal) => Promise<Blob>, latest: Installed
       locks: new Map(),
       progress: () => {},
       approve: () => false,
+      sources: ({ name }) => {
+        events.push('resolve:' + name);
+        const files = Array.from({ length: 5 }, (_, i) => ({ path: `${name}${i}.nim`, size: 1 }));
+        return Promise.resolve({
+          files,
+          sha: newSha,
+          requires: new Set(name === 'kit' ? ['common'] : []),
+          size: 5,
+          root: '',
+          skipped: [],
+          read: (file, signal) => {
+            events.push('read:' + file.path);
+            return read(signal);
+          },
+        });
+      },
+      commit: (mutate) => {
+        events.push('commit');
+        return Promise.resolve(latest && mutate(latest));
+      },
     });
-  });
-  const result = Effect.either(operation).pipe(Effect.provide(services));
-  async function run(signal = new AbortController().signal) {
-    const value = await Effect.runPromise(result, { signal });
-    return value._tag === 'Left' ? value.left : value.right;
   }
   return { events, run };
 }
@@ -324,7 +305,10 @@ void test('offline Remove and Use preserve unknown alias pins until registry loo
     const selection = new Map(roots);
     if (removing) selection.set('extra', undefined);
     const { pins } = projectGraph(installed, selection, new Map([['OldCommon', newSha]]), false);
-    const job = changePackage({
+    const updated = await changePackage({
+      signal: new AbortController().signal,
+      sources: () => Promise.reject(Error('Unexpected request')),
+      commit: (mutate) => Promise.resolve(mutate(installed)),
       item: extra,
       index: undefined,
       replace: false,
@@ -336,15 +320,7 @@ void test('offline Remove and Use preserve unknown alias pins until registry loo
       progress: () => {},
       approve: () => false,
     });
-    const updated = await Effect.runPromise(
-      job.pipe(
-        Effect.provideService(Transport, () => Promise.reject(Error('Unexpected request'))),
-        Effect.provideService(Storage, {
-          initial: installed,
-          commit: (mutate) => Promise.resolve(mutate(installed)),
-        }),
-      ),
-    );
+    assert.ok(!(updated instanceof PackageFailure));
     assert.equal(updated.locks.get('OldCommon'), newSha);
     assert.equal(updated.locks.has('common'), false);
   }
