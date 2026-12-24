@@ -5,6 +5,7 @@ import {
   install,
   remove,
   dependency,
+  externalIndex,
   matchesRef,
   checkLimits,
   projectGraph,
@@ -68,7 +69,7 @@ async function resolvePackages(
   const additions: InstalledGraph<Metadata> = new Map();
   const downloads = [];
   const pending = new Set([item]),
-    external: Registry = new Map();
+    external = externalIndex(installed, roots, locks);
   for (const dep of pending) {
     const { name, repo } = dep;
     const ref = roots.get(name),

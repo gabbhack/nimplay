@@ -254,6 +254,52 @@ proc show*() =
     await page.locator('#package-status').filter({ hasText: '0 installed' }).waitFor();
   });
 
+  for (const [first, second] of [
+    ['Util', 'util'],
+    ['util', 'Util'],
+  ]) {
+    test(`Packages: an external ${first} pin survives installing ${second} through another root`, async (t) => {
+      const responses = new Map();
+      for (const [root, name] of Object.entries({ kit: first, helper: second })) {
+        const files = {
+          [root + '.nimble']: `requires "https://github.com/other/${name}"`,
+          [root + '.nim']: 'discard',
+        };
+        for (const ref of ['HEAD', sha]) {
+          github(responses, 'example/' + root, files, ref);
+          github(responses, 'other/' + name, { 'util.nim': 'discard' }, ref);
+        }
+      }
+      const { page, requests, download, remove } = await setup(t, '#b=', responses);
+      let approvals = 0;
+      page.on('dialog', (dialog) => {
+        approvals++;
+        return dialog.accept();
+      });
+      await download();
+      await remove.waitFor();
+      async function installHelper(target) {
+        const row = target.locator('#package-list .entry').filter({ hasText: 'example/helper' });
+        await row.getByText('Download', { exact: true }).click();
+        await row.getByText('Remove', { exact: true }).waitFor();
+      }
+      await installHelper(page);
+      assert.equal(approvals, 1);
+      assert.ok(!requests.includes(api('other/' + second)));
+      const state = await snapshot(page);
+      assert.deepEqual(state.names, ['kit', 'helper', first]);
+      assert.deepEqual(state.locks, { kit: sha, helper: sha, [first]: sha });
+
+      // On another device install the second root first, using only the saved pin.
+      const pins = Buffer.from(JSON.stringify(state.locks)).toString('base64url');
+      const fresh = await setup(t, '#b=&p=kit,helper&r=' + pins, responses);
+      fresh.page.once('dialog', (dialog) => dialog.accept());
+      await installHelper(fresh.page);
+      assert.ok(fresh.requests.includes(api('other/' + second, sha)));
+      assert.deepEqual((await snapshot(fresh.page)).locks, state.locks);
+    });
+  }
+
   test('Packages: reject computed installExt and identify file and byte limits before downloading resources', async (t) => {
     const responses = new Map();
     github(responses, repo, { 'kit.nimble': 'installExt = @["nim"] & extras', 'kit.nim': 'discard' });
@@ -424,8 +470,18 @@ proc show*() =
       await download();
       await remove.waitFor();
       const { locks } = await snapshot(page);
-      if (ref === sha) assert.equal(locks.kit, sha);
-      else {
+      if (ref === sha) {
+        assert.equal(locks.kit, sha);
+        // A commit can point to a tree whose ID differs from the CDN's commit pin.
+        responses.set(api(repo, ref), { json: { sha: 'a'.repeat(40), tree: [] } });
+        const pin = Buffer.from(JSON.stringify(locks)).toString('base64url');
+        const fresh = await setup(t, `#b=&p=kit@${ref}&r=${pin}`, responses);
+        await fresh.download();
+        await fresh.remove.waitFor();
+        assert.deepEqual(await snapshot(fresh.page), { names: ['kit'], locks });
+        assert.ok(fresh.requests.includes(listing(ref)));
+        assert.ok(!fresh.requests.some((url) => url.includes('HEAD')));
+      } else {
         assert.match(locks.kit, /^tag-v1\.2\.3:[a-f0-9]{64}$/);
         await remove.click();
         await page.locator('#package-status').filter({ hasText: '0 installed' }).waitFor();
