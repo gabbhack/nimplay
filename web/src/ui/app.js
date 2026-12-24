@@ -466,6 +466,7 @@ function applyState(link) {
   selected = link.selected;
   if (compilers.length) loadPanes(selected);
   applying = false;
+  if (!compilers.length) update();
   view('editor');
 }
 
