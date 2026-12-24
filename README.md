@@ -720,6 +720,17 @@ these network-dependent checks are not part of CI.
 NIMPLAY_LIVE_PACKAGES=1 node --test --test-name-pattern='Live packages:' tests/browser.cjs
 ```
 
+### Measuring cold startup
+
+On an idle host run `node tests/startup.cjs path/to/baseline path/to/control dist`.
+Each directory must contain a complete build with the same compiler catalog.
+The script prints one JSON record per fresh 1280 × 720 Chromium context.
+It disables HTTP caching and excludes the warm-up. It measures ten local
+uncompressed loads and twelve gzip level 9 loads with 80 ms latency and
+625,000 bytes/s download per build. Compare median and range for both the
+editor and the enabled Run button. Use `node --test tests/measure.cjs` to
+include a separate Linux SDL2 first frame measurement on Nim 2.4.4.
+
 ## License
 
 NimPlay is available under the [MIT License](LICENSE). Third-party components,
