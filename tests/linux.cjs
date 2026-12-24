@@ -1,4 +1,4 @@
-module.exports = ({ test, assert, open, run, setSource, packages, nimony, corruptFile, trackPackageDownloads }) => {
+module.exports = ({ test, assert, open, run, setSource, packages, nimony, corruptFile, trackPackageDownloads, denyNextCompilerLock }) => {
   const nim = packages.find(p => p.linux && p.id === '2.4.4');
   if (!nim) return;
 
@@ -186,6 +186,28 @@ module.exports = ({ test, assert, open, run, setSource, packages, nimony, corrup
     assert.deepEqual(requested.sort(), Object.keys(nim.files).filter(f => !nim.files[f].folder).sort());
     assert.match(await rows.first().innerText(), /Partial/);
     assert.equal(await page.textContent('.load-error'), '');
+  });
+
+  test('Linux: a denied manager Retry expires once the requested frontend is loaded', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.route('**/nim.wasm?*', route => route.fulfill({ status: 503 }), { times: 1 });
+    await page.click('#run');
+    await page.locator('.load-error').getByText('nim.wasm: HTTP 503').waitFor();
+    await page.click('#manage');
+    const row = page.locator('#inventory .entry').first();
+    await denyNextCompilerLock(page);
+    await row.getByText('Retry', { exact: true }).click();
+    await row.getByText('Storage access denied').waitFor();
+    await page.click('#dismiss');
+    await run(page);
+    await page.click('#manage');
+    assert.match(await row.innerText(), /Partial/);
+    assert.deepEqual(await row.locator('button').allTextContents(), ['Download', 'Remove']);
+    const requested = trackPackageDownloads(page);
+    await row.getByText('Download', { exact: true }).click();
+    await row.getByText(/^Downloaded/).waitFor();
+    assert.deepEqual(requested.sort(), Object.keys(nim.files).filter(f => nim.files[f].folder).sort());
   });
 
   test('Linux: an earlier frontend Retry cannot clear a newer WASI failure', async t => {

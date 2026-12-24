@@ -81,11 +81,16 @@ export async function catalog(update) {
   return store.items;
 }
 
-export async function refreshCache(items) {
+export async function refreshCache(items, change) {
   const store = items[0]?.store;
   if (!store?.cache) return;
   await store.lock(async () => {
     if (!await store.refresh()) return;
+    // Missing keys alone may be eviction, not an explicit Remove.
+    if (change?.removed && change.revision === store.revision) {
+      const item = store.inventory.find(c => c.cacheId === change.removed);
+      if (item && !item.cached) item.clearRetries();
+    }
     // Another tab may have repaired a component under the same cache key.
     // Check only outstanding retries, not every file in every installation.
     for (const file of store.files.values()) {
@@ -120,7 +125,7 @@ class Installations {
     if (assets) {
       for (const [layer, name] of Object.entries(labels)) {
         const files = Object.fromEntries(Object.entries(assets).filter(([, meta]) => meta.layer === layer));
-        this.layers[layer] = new Compiler({ id: 'linux', engine: 'Linux', name, files }, update, this);
+        this.layers[layer] = new Compiler({ id: 'linux', engine: 'Linux', layer, name, files }, update, this);
       }
     }
     this.items = entries.map(entry => new Compiler(entry, update, this));
@@ -142,15 +147,11 @@ class Installations {
       return false;
     }
     const keys = new Set((await this.cache.keys()).map(req => req.url));
-    const incomplete = this.inventory.filter(item => !item.complete);
     for (const file of this.files.values()) file.cached = keys.delete(file.url);
     // If deletion leaves only SDK files, keep them removable on the last
     // frontend's row (or one Nim row on reload), not on every Nim version.
     this.sdkRow = this.items.find(c => c.engine === 'Nim' && c.hasFrontend) ||
       this.sdkRow || this.items.find(c => c.engine === 'Nim');
-    for (const item of incomplete) {
-      if (item.complete && !item.failure?.retry) item.failure = null;
-    }
     for (const item of this.inventory) {
       // Restoring the SDK can fill the last gap in another compiler. Its
       // remaining files have not been checked by the restoring compiler.
@@ -169,9 +170,10 @@ class Installations {
     }
   }
 
-  async changed(item) {
+  async changed(removing) {
     try { await this.refresh(); } catch { /* Keep individually confirmed changes. */ }
-    cacheChanges?.postMessage(item.id);
+    const removed = removing && !removing.cached ? removing.cacheId : null;
+    cacheChanges?.postMessage({ revision: this.revision, removed });
   }
 
   // Never delete an SDK still referenced by another frontend, including a
@@ -206,7 +208,7 @@ class Component {
   }
 
   retryFor(installation) {
-    if (!this.retries.has(installation)) this.retries.set(installation, { file: this, installation });
+    if (!this.retries.has(installation)) this.retries.set(installation, { file: this });
     return this.retries.get(installation);
   }
 
@@ -266,10 +268,12 @@ class Component {
 }
 
 class Compiler {
-  constructor({ id, engine, name, version, revision, formats = [], files, linux }, update, store) {
+  constructor({ id, engine, name, version, revision, formats = [], files, linux, layer }, update, store) {
     this.store = store;
     this.installation = this;
     this.id = id;
+    // Linux layers share the same URL directory but are removed independently.
+    this.cacheId = layer ? `${id}:${layer}` : id;
     this.engine = engine;
     this.formats = [...formats, 'wasm', 'wat'];
     this.revision = revision;
@@ -325,10 +329,7 @@ class Compiler {
   get error() { return this.failure?.message || ''; }
 
   canRetry(job) {
-    const retry = job.failure?.retry;
-    // A manager operation can fail before downloading (e.g. Web Locks).
-    // Never attribute a pane's non-download errors to the installation.
-    return retry ? retry.file.retries.get(this) === retry : job === this && !!job.failure;
+    return job.failure?.retries?.some(token => token.file.retries.get(this) === token) ?? false;
   }
 
   get memory() { return this.files.some(f => f.memory); }
@@ -354,12 +355,18 @@ class Compiler {
     return this.cached ? `Partial · ${mb(this.cached)} cached · ${mb(this.missing)} remaining` : 'Not downloaded';
   }
 
-  async remove() {
+  clearRetries() {
     this.failure = null;
+    for (const file of this.files) file.retries.delete(this);
+  }
+
+  async remove() {
     this.removalError = '';
-    await this.store.lock(() => this.store.remove(this));
-    if (!this.removalError) {
-      for (const file of this.files) file.retries.delete(this);
+    try {
+      await this.store.lock(() => this.store.remove(this));
+      if (!this.removalError) this.clearRetries();
+    } catch (error) {
+      this.removalError = error?.message || 'Could not remove all cached files.';
     }
     this.update();
   }
@@ -466,7 +473,7 @@ class Compiler {
       signal.throwIfAborted();
       return false;
     } finally {
-      await this.store.changed(this);
+      await this.store.changed();
     }
   }
 
@@ -564,9 +571,14 @@ class Compiler {
         // that was aborted when the first download failed.
         if (error.component) {
           const owner = this.store.layers[error.component.layer] || this.installation;
-          error.retry = error.component.retryFor(owner);
+          error.retries = [error.component.retryFor(owner)];
           error.files = owner.files.filter(f => required.includes(f));
-        } else if (source === undefined) error.files = required;
+        } else if (source === undefined) {
+          // A manager operation can fail before any download (e.g. Web Locks).
+          // Keep it actionable until every requested component has recovered.
+          error.retries = required.map(file => file.retryFor(this.installation));
+          error.files = required;
+        }
         this.failure = error;
       }
     } finally {
