@@ -1,4 +1,4 @@
-import '../../public/assets/app.js';
+export { start } from '../../public/assets/app.js';
 
 export { catalog, refreshCache, cacheChanges } from '../../public/assets/compilers.js';
 export { validateLocks } from './domain/selection.ts';

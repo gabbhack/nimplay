@@ -1,12 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Packages from './Packages.svelte';
+  import Compilers from './Compilers.svelte';
   import shell from '../../../public/index.html?raw';
 
   // Keep the existing controls in one unmanaged subtree until each component takes over.
   const body = shell.slice(shell.indexOf('>', shell.indexOf('<body')) + 1, shell.indexOf('</body>'));
-  onMount(() => { void import('../workspace.js'); });
+  let compilersView: ReturnType<typeof Compilers>;
+  onMount(() => {
+    void import('../workspace.js').then(({ start }) => start({ compilersView }));
+  });
 </script>
 
 {@html body}
 <Packages />
+<Compilers bind:this={compilersView} />

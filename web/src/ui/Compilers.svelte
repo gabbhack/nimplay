@@ -1,0 +1,113 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { mb, sizeOf, type catalog } from '../../../public/assets/compilers.js';
+  import { offlineRegistration, toggleOffline } from '../../../public/assets/offline.js';
+
+  type Compiler = Awaited<ReturnType<typeof catalog>>[number];
+  type Pane = { compiler: Compiler; format: string; linux?: object };
+  let dialog: HTMLDialogElement;
+  let rows = $state.raw<ReturnType<typeof row>[]>([]);
+  let total = $state(0);
+  let linux = $state(false);
+  let failure = $state('');
+
+  let registration = $state.raw<ServiceWorkerRegistration>();
+  let busy = $state(true);
+  let message = $state('');
+  const offline = $derived(!!registration?.active);
+
+  onMount(() => {
+    offlineRegistration().then(value => {
+      registration = value;
+      busy = false;
+    }).catch(error => { message = error.message; });
+  });
+
+  async function toggle() {
+    busy = true;
+    message = offline ? 'Removing offline copy…' : 'Saving app…';
+    try {
+      registration = await toggleOffline(registration);
+      message = '';
+    } catch {
+      message = offline ? 'Could not remove offline copy.' : 'Could not save app. Reconnect and retry.';
+    } finally { busy = false; }
+  }
+
+  function row(c: Compiler, panes: Pane[]) {
+    const uses = (p: Pane) => p.compiler.installation === c || (p.compiler.installation &&
+      c.engine === 'Linux' && p.linux && p.format === 'run' && p.compiler.layersFor(p.linux).includes(c));
+    const jobs = panes.filter(uses).map(p => p.compiler);
+    const active = jobs.find(job => job.stage);
+    const problem = !c.stage && !c.installed && [c, ...jobs].find(job => c.canRetry(job))?.error;
+    const resumable = !active && c.partial && !c.installed;
+    const removeLabel = c.removalError ? 'Retry removal' : 'Remove';
+    const progress = active || c;
+    return {
+      compiler: c, removeLabel, removable: !c.stage && resumable, disabled: !!active,
+      status: active?.status || c.removalError || problem ||
+        (c.stage || resumable ? c.status : `${c.status} · ${mb(c.size)}`),
+      action: active ? (active.stage === 'Queued' ? 'Queued' : 'In use') : c.stage ? 'Cancel' :
+        c.installed ? removeLabel : problem ? 'Retry' : c.complete ? 'Verify' : 'Download',
+      downloading: progress.stage === 'Downloading', bytes: progress.bytes || 0, size: progress.transferSize || progress.size,
+      activate() {
+        if (panes.some(p => p.compiler.stage && uses(p))) return;
+        if (c.stage) c.request.abort();
+        else if (c.installed) c.remove();
+        else c.install(panes.map(p => p.compiler));
+      },
+    };
+  }
+
+  export function refresh(compilers: Compiler[], panes: Pane[]) {
+    if (!dialog.open) return;
+    const inventory = compilers[0]?.store.inventory || [];
+    const selected = panes.map(pane => pane.compiler.installation).filter(Boolean);
+    const choices = [...compilers].sort((a, b) => Number(!!b.revision) - Number(!!a.revision));
+    rows = Array.from(new Set([...selected, ...choices, ...inventory]), c => row(c, panes));
+    total = sizeOf(inventory);
+    linux = compilers.some(c => c.supportsLinux);
+  }
+
+  export function open(compilers: Compiler[], panes: Pane[]) {
+    dialog.showModal();
+    refresh(compilers, panes);
+  }
+
+  export function fail(message: string) {
+    failure = message;
+  }
+</script>
+
+<dialog bind:this={dialog} id="compilers" aria-labelledby="downloads">
+  <div class="toolbar"><h2 id="downloads">Compilers</h2><div class="spacer"></div>
+    <button id="dismiss" aria-label="Close" onclick={() => dialog.close()}><svg><use href="#close"/></svg></button>
+  </div>
+  <div class="toolbar offline-tools">
+    <span id="offline-status" role="status">{message || (offline ? 'App saved. Download compilers separately.' : 'Save the app for offline use.')}</span>
+    <div class="spacer"></div>
+    <button id="offline" disabled={busy} onclick={toggle}>{offline ? 'Disable offline' : 'Enable offline'}</button>
+  </div>
+  <div id="inventory">
+    {#if failure}
+      {failure}
+    {:else}
+      {#each rows as item (item.compiler)}
+        <div class="entry" title={item.compiler.revision}>
+          <div>
+            <strong>{item.compiler.label}</strong><span>{item.status}</span>
+            <progress hidden={!item.downloading} max={item.size} value={item.bytes}></progress>
+          </div>
+          <button disabled={item.disabled} onclick={item.activate}>{item.action}</button>
+          {#if item.removable}
+            <button onclick={() => { if (!item.compiler.stage) item.compiler.remove(); }}>{item.removeLabel}</button>
+          {/if}
+        </div>
+      {/each}
+    {/if}
+  </div>
+  <footer>
+    <span>{mb(total)} cached · Sizes before HTTP compression</span>
+    <a id="linux-notices" hidden={!linux} href="compilers/linux/index.html" target="_blank" rel="noopener">Linux licenses and source</a>
+  </footer>
+</dialog>
