@@ -78,9 +78,8 @@ export abstract class CompilerTask {
     this.update();
     try {
       const result = await operation(request.signal);
-      if (request.signal.aborted) return;
-      if (result instanceof Error) this.failure = result;
-      else return result;
+      if (result instanceof Error) throw result;
+      if (!request.signal.aborted) return result;
     } catch (cause) {
       if (request.signal.aborted) return;
       const error: Failure = asError(cause);

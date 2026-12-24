@@ -1875,6 +1875,22 @@ test('a failed fallback download does not override a verified installation', asy
   assert.match(await error.textContent(), /HTTP 503/);
 });
 
+test('manager Retry recognizes a returned download failure', async (t) => {
+  const page = await open(t);
+  await page.route(/\.wasm\?/, (route) => route.fulfill({ status: 503 }));
+  const result = await page.evaluate(async () => {
+    const { catalog } = await import(window.workspace);
+    const [compiler] = await catalog(() => {});
+    // Report the domain error as a typed result.
+    const load = compiler.ensureFiles.bind(compiler);
+    compiler.ensureFiles = (...args) => load(...args).catch((error) => error);
+    await compiler.install();
+    return { error: compiler.error, retry: compiler.canRetry(compiler) };
+  });
+  assert.match(result.error, /HTTP 503/);
+  assert.ok(result.retry);
+});
+
 test('a successful manager Retry clears a run download error without running again', async (t) => {
   const pkg = nim || nimony;
   const page = await open(t, '#v=' + pkg.id);
