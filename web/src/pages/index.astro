@@ -33,6 +33,8 @@ import '../ui/commands.css';
     <script is:inline src="codemirror/mode/nim/nim.js"></script>
   </head>
   <body data-view="editor">
-    <Playground client:only="svelte" />
+    <Playground client:only="svelte">
+      <p slot="fallback">Loading NimPlay… If the editor does not appear, reload the page.</p>
+    </Playground>
   </body>
 </html>
