@@ -1,4 +1,5 @@
 import { mb } from '../application/run-job.ts';
+import { readStdlib } from '../infrastructure/catalog.ts';
 
 // Project navigation is lexical. Never compile, fetch a path from the source,
 // or pick one overload based on its spelling.
@@ -305,29 +306,23 @@ function drawGraph(dialog, project, open) {
 }
 
 async function libraryFiles(compiler, signal) {
-  const decoder = new TextDecoder(), files = new Map();
-  if (compiler.engine === 'Nimony') {
-    const zipped = new Blob([await compiler.readFile('stdlib.gz', signal)]).stream();
-    const raw = await new Response(zipped.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-    const bytes = new Uint8Array(raw);
-    const header = bytes.indexOf(10);
-    const sizes = JSON.parse(decoder.decode(bytes.subarray(0, header)));
-    let offset = header + 1;
-    for (const [name, size] of Object.entries(sizes)) {
-      if (name.startsWith('/nimony/lib/') && name.endsWith('.nim')) {
-        files.set(name.slice('/nimony/lib/'.length), bytes.subarray(offset, offset + size));
-      }
-      offset += size;
+  const decoder = new TextDecoder();
+  if (compiler.engine === 'Nim') {
+    const index = JSON.parse(decoder.decode(await compiler.readFile('stdlib.json', signal)));
+    return readStdlib(index, await compiler.readFile('nim.data', signal));
+  }
+  const zipped = new Blob([await compiler.readFile('stdlib.gz', signal)]).stream();
+  const raw = await new Response(zipped.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const bytes = new Uint8Array(raw);
+  const header = bytes.indexOf(10);
+  const sizes = JSON.parse(decoder.decode(bytes.subarray(0, header)));
+  const files = new Map();
+  let offset = header + 1;
+  for (const [name, size] of Object.entries(sizes)) {
+    if (name.startsWith('/nimony/lib/') && name.endsWith('.nim')) {
+      files.set(name.slice('/nimony/lib/'.length), bytes.subarray(offset, offset + size));
     }
-  } else {
-    // Read Emscripten's file table as data. The minifier can emit 2385e3
-    // instead of 2385000. Never execute the loader in the document.
-    const loader = decoder.decode(await compiler.readFile('nim.js', signal));
-    const data = await compiler.readFile('nim.data', signal);
-    const entry = /\{filename:"\/nim\/lib\/([^"]+\.nim)",start:([\de]+),end:([\de]+)\}/g;
-    for (const [, name, start, end] of loader.matchAll(entry)) {
-      files.set(name, new Uint8Array(data, +start, end - start));
-    }
+    offset += size;
   }
   if (!files.size) throw Error('This compiler has no bundled Nim sources.');
   return files;
@@ -348,7 +343,7 @@ function libraryBrowser(dialog, compilers, current, query) {
     browser.hidden = true;
     load.hidden = false;
     const compiler = compilers[version.selectedIndex];
-    const parts = compiler.engine === 'Nimony' ? ['stdlib.gz'] : ['nim.data', 'nim.js'];
+    const parts = compiler.engine === 'Nimony' ? ['stdlib.gz'] : ['nim.data', 'stdlib.json'];
     const size = compiler.files.reduce((sum, f) => sum + (parts.includes(f.name) ? f.size : 0), 0);
     status.textContent = `Download up to ${mb(size)} · Uses cached files when available`;
   }
