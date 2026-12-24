@@ -1,4 +1,5 @@
-import { registry, download, install, remove, checkLimits, matchesRef } from './packages.js?v=8';
+import { packageRef } from './package-files.js?v=1';
+import { registry, download, install, remove, checkLimits, matchesRef, packageLimit } from './packages.js?v=9';
 
 const $ = selector => document.querySelector(selector);
 const button = $('#packages');
@@ -11,7 +12,8 @@ let stored = new Map(), temporary = new Map(), installed = new Map();
 let index, loading, request, error, db, changed, retryRemoval;
 const entries = new Map();
 let roots = new Map(), locks = new Map(), overLimit = false;
-const limitMessage = 'More than 32 packages including unresolved pins. Omit a package to use this selection.';
+export { packageLimit };
+const limitMessage = `More than ${packageLimit} packages including unresolved pins. Omit a package to use this selection.`;
 
 // Store one complete graph, including binary source blobs, in one transaction.
 // A private window or a full disk must not prevent use in the current tab.
@@ -33,10 +35,17 @@ export async function initPackages(onChange) {
   button.disabled = false;
 }
 
+function validPin(sha) {
+  if (typeof sha !== 'string') return false;
+  if (/^(?:[a-f0-9]{40}|cdn-[a-f0-9]{64})$/.test(sha)) return true;
+  const tag = sha.match(/^tag-([^:]{1,128}):[a-f0-9]{64}$/)?.[1];
+  return tag && packageRef.test(tag) && !/^[a-f0-9]{40}$/.test(tag);
+}
+
 export function validateLocks(locks) {
-  if (!locks || Object.getPrototypeOf(locks) !== Object.prototype || Object.keys(locks).length > 32 ||
+  if (!locks || Object.getPrototypeOf(locks) !== Object.prototype || Object.keys(locks).length > packageLimit ||
       Object.entries(locks).some(([name, sha]) => !/^\w[\w.-]{0,127}$/.test(name) ||
-        typeof sha !== 'string' || !/^(?:[a-f0-9]{40}|cdn-[a-f0-9]{64})$/.test(sha))) {
+        !validPin(sha))) {
     throw Error('Invalid package revisions.');
   }
   return locks;
@@ -78,7 +87,7 @@ function selectedPackages(selection = roots, graph = installed) {
 }
 
 function exceedsLimit(active) {
-  return new Set([...locks.keys(), ...active.map(pkg => pkg.name)]).size > 32;
+  return new Set([...locks.keys(), ...active.map(pkg => pkg.name)]).size > packageLimit;
 }
 
 export function packageSnapshot() {
@@ -186,7 +195,7 @@ function checkSelection(name, additions) {
   const active = selectedPackages(next, graph);
   if ([...next].every(key => graph.has(key)) && !active.some(mismatch)) return;
   if (exceedsLimit(active)) {
-    throw Error('Package limit: 32 packages including unresolved pins.');
+    throw Error(`Package limit: ${packageLimit} packages including unresolved pins.`);
   }
 }
 
@@ -204,13 +213,14 @@ async function change(item, replace) {
       retryRemoval = null;
       if (!signal.aborted) roots.delete(name);
     } else {
-      if (!replace && !roots.has(name) && roots.size >= 32) throw Error('Package limit: 32 packages.');
+      if (!replace && !roots.has(name) && roots.size >= packageLimit) throw Error(`Package limit: ${packageLimit} packages.`);
       if (!cached || replace) {
         transfer.hidden = false;
         transfer.querySelector('button').onclick = () => request.abort();
         const additions = await download(index, installed, item, signal, text => {
           if (!signal.aborted) transfer.querySelector('span').textContent = text;
-        }, roots, locks);
+        }, roots, locks, (parent, repos) => confirm(
+          `${parent} requires GitHub repositories outside nim-lang/packages. Download these and their dependencies?\n\n${repos.join('\n')}`));
         signal.throwIfAborted();
         transfer.hidden = true;
         checkSelection(name, additions);
@@ -232,6 +242,7 @@ async function change(item, replace) {
 
 function revisionLabel(sha) {
   if (!sha) return 'jsDelivr'; // Older cached CDN downloads have no pin.
+  if (sha.startsWith('tag-')) return `jsDelivr ${sha.slice(4, sha.indexOf(':') + 8)}`;
   return sha.startsWith('cdn-') ? 'jsDelivr ' + sha.slice(4, 11) : sha.slice(0, 7);
 }
 
@@ -240,7 +251,7 @@ function row(item, active) {
   const pkg = installed.get(name);
   const used = active.includes(pkg);
   const replace = pkg && mismatch(pkg);
-  const source = replace ? entries.get(name) : item;
+  const source = replace && !pkg.external ? entries.get(name) : item;
   const repo = source?.repo;
   const el = $('#package-row').content.firstElementChild.cloneNode(true);
   el.querySelector('strong').textContent = label(name, roots.get(name) || pkg?.ref);
@@ -279,7 +290,9 @@ function row(item, active) {
       el.append(skip);
     }
   }
-  action.hidden = overLimit && roots.has(name);
+  // Unregistered dependencies may be restored through their parent, never
+  // selected as standalone registry packages in a share link.
+  action.hidden = (overLimit && roots.has(name)) || (pkg?.external && !used && !replace);
   action.disabled = overLimit || !!request || !repo || (required && !replace);
   action.onclick = () => change(source, replace);
   return el;

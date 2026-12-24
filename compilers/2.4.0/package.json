@@ -23,8 +23,8 @@
       "sha256": "970d840f9b233fbdaa599e784c9ac19929b0c55a956c9c200d924d17e15838bf"
     },
     "nim.wasm": {
-      "size": 6394956,
-      "sha256": "2f3d014241e7fc95e19d9515d755acbeaba80fd93301451b978c8b3640ea8307"
+      "size": 6395579,
+      "sha256": "92a929e9f2642c17eb20c771a7f2a07fe1aa2b3ea6969c7244490db54d00c2e9"
     }
   },
   "linux": true

@@ -41,3 +41,6 @@ c065f040afdff3177680600f249727e41a1afc22fccf27222f15f5306faa1f03 wayland@1.25.0-
 b199d506aed1a03d00f11411091f6db8f136ef68f308d4747c76151e59cba874 xkeyboard-config@2.47-r0 xkeyboard-config-xkeyboard-config-2.47.tar.gz COPYING
 7311b4bcda22cfc19cb99680eb1c35cfc1ea885981310639f0429fe2948c122e xwayland@24.1.15-r0 xwayland-24.1.15.tar.xz COPYING
 02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584 zlib@1.4-r0 zlib-1.4.tar.gz LICENSE
+12b34280415ec8418c864408b93d008a20a6530687ee613d60bfbd20411f2785 sdl3@3.4.10-r0 SDL3-3.4.10.tar.gz LICENSE.txt
+63547d58d0185c833213885b635a2c0548201cc8f301e6587c0be1a67e1e045d sdl3_ttf@3.2.2-r0 SDL3_ttf-3.2.2.tar.gz LICENSE.txt src/stb_rect_pack.h
+b0c11bbde540e26d1cedf31174349fe6ab67e57658efe22e16e75172859c817d sdl3_image@3.4.4-r1 sdl3_image-3.4.4.tar.gz LICENSE.txt src/stb_image.h
