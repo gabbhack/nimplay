@@ -1,0 +1,28 @@
+---
+import Playground from '../ui/Playground.svelte';
+import '../../../public/assets/styles.css';
+import '../../../public/assets/runtime.css';
+import '../../../public/assets/projects.css';
+import '../../../public/assets/examples.css';
+import '../../../public/assets/diff.css';
+import '../../../public/assets/regression.css';
+import '../../../public/assets/navigation.css';
+import '../../../public/assets/commands.css';
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#1a1c20">
+  <title>Nim Playground</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/logo_bw.png">
+  <link rel="stylesheet" href="codemirror/lib/codemirror.css">
+  <script is:inline src="codemirror/lib/codemirror.js"></script>
+  <script is:inline src="codemirror/mode/nim/nim.js"></script>
+</head>
+<body data-view="editor">
+  <Playground client:only="svelte" />
+</body>
+</html>

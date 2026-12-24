@@ -37,3 +37,6 @@ public/compilers/
 __pycache__/
 node_modules/
 /public/sw.js
+
+/dist/
+/web/.astro/

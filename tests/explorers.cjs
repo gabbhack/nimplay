@@ -13,7 +13,7 @@ module.exports = ({ test, open, packages }) => {
       check: ['Check passed.\n', null],
     };
     await page.evaluate(async samples => {
-      const { highlight } = await import('./assets/highlight.js');
+      const { highlight } = await import(window.workspace || './assets/highlight.js');
       const root = document.querySelector('.output');
       for (const [format, [text]] of Object.entries(samples)) {
         const code = document.createElement('code');
@@ -41,7 +41,7 @@ module.exports = ({ test, open, packages }) => {
         if (seen.has(series)) continue;
         seen.add(series);
         const reports = await page.evaluate(async id => {
-          const { catalog } = await import('./assets/compilers.js');
+          const { catalog } = await import(window.workspace || './assets/compilers.js');
           const compiler = (await catalog(() => {})).find(item => item.id === id);
           const source = `import std/macros, example
 macro twice(x: untyped): untyped =
@@ -86,7 +86,7 @@ quit(21)`;
     { skip: !nim.length }, async t => {
       const page = await open(t);
       const [tree, failed, missing, invalid, stopped] = await page.evaluate(async id => {
-        const { catalog } = await import('./assets/compilers.js');
+        const { catalog } = await import(window.workspace || './assets/compilers.js');
         const compiler = (await catalog(() => {})).find(item => item.id === id);
         const bad = 'echo undefinedName';
         return [
