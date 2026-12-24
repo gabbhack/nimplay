@@ -875,6 +875,20 @@ async function failPartialRemoval(t, pkg = packages[0], file) {
   return { page, row };
 }
 
+test('Retry removal reports a denied cache lock without deleting any files', async t => {
+  const page = await open(t, '#v=' + packages[0].id);
+  const row = await installFirst(page);
+  const before = await cachedFiles(page);
+  await page.click('#manage');
+  await denyNextCompilerLock(page);
+  await row.getByText('Remove', { exact: true }).click();
+  await row.getByText('Storage access denied').waitFor();
+  assert.deepEqual(await cachedFiles(page), before);
+  await row.getByText('Retry removal', { exact: true }).click();
+  await row.getByText(/^Not downloaded/).waitFor();
+  assert.deepEqual(await cachedFiles(page), []);
+});
+
 test('Retry removal clears the remaining cache entry without downloading anything', async t => {
   const { page, row } = await failPartialRemoval(t);
   assert.deepEqual(await row.locator('button').allTextContents(), ['Download', 'Retry removal']);
@@ -905,6 +919,30 @@ test('removing the remaining file in another tab clears the original removal err
   assert.deepEqual(await row.locator('button').allTextContents(), ['Download']);
   assert.equal(await page.textContent('.load-error'), '');
   assert.match(await page.textContent('.state'), /Not downloaded/);
+});
+
+test('explicit removal in another tab retires a failed frontend repair, not the pane error', async t => {
+  const pkg = packages[0];
+  const page = await open(t, '#v=' + pkg.id);
+  const row = await installFirst(page);
+  const file = Object.keys(pkg.files).find(name => name.endsWith('.wasm'));
+  await evictFile(page, file);
+  await page.route(`**/${file}?*`, route => route.fulfill({ status: 503 }));
+  await page.click('#run');
+  const error = page.locator('.load-error');
+  await error.getByText(`${file}: HTTP 503`).waitFor();
+  await page.click('#manage');
+  await row.getByText('Retry', { exact: true }).waitFor();
+
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await other.waitForSelector('#run:enabled');
+  await other.click('#manage');
+  await other.locator('#inventory .entry').first().getByText('Remove', { exact: true }).click();
+  await page.locator('dialog footer').filter({ hasText: /^0\.0 MB cached/ }).waitFor();
+  assert.match(await row.innerText(), /Not downloaded/);
+  assert.deepEqual(await row.locator('button').allTextContents(), ['Download']);
+  assert.equal(await error.textContent(), `${file}: HTTP 503`);
 });
 
 test('cancelling a cache write cannot undo a concurrent install in another tab', async t => {
@@ -1287,6 +1325,66 @@ test('Back and Forward ask before discarding flag-only edits', async t => {
   }
 });
 
+test('download manager bypasses cached modules from the pre-retry deployment', async t => {
+  const page = await open(t);
+  // Any cached importer can still pull in the old compiler module, which
+  // lacks canRetry(). All callers must also share one cache channel.
+  const assets = await page.evaluate(() => performance.getEntriesByType('resource')
+    .map(entry => entry.name.split('/assets/')[1]).filter(Boolean));
+  const previous = ['app.js?v=10', 'compilers.js?v=8', 'editor.js?v=10', 'examples.js?v=8',
+    'linux.js', 'navigation.js?v=2', 'regression.js?v=2'];
+  assert.deepEqual(assets.filter(asset => previous.includes(asset)), []);
+  assert.equal(assets.filter(asset => asset.startsWith('compilers.js')).length, 1);
+  await page.click('#manage');
+  await page.locator('#inventory .entry').first().getByText('Download', { exact: true }).waitFor();
+});
+
+async function denyNextCompilerLock(page) {
+  await page.evaluate(() => {
+    const request = navigator.locks.request;
+    navigator.locks.request = async function (...args) {
+      if (args[0] !== 'nimplay-compilers-v1') return request.apply(this, args);
+      navigator.locks.request = request;
+      throw new DOMException('Storage access denied', 'SecurityError');
+    };
+  });
+}
+
+test('manager Retry reports a storage failure before any download starts', async t => {
+  const page = await open(t, '#v=' + packages[0].id);
+  await page.click('#manage');
+  const row = page.locator('#inventory .entry').first();
+  const requested = trackPackageDownloads(page);
+  await denyNextCompilerLock(page);
+  await row.getByText('Download', { exact: true }).click();
+  await row.getByText('Storage access denied').waitFor();
+  assert.deepEqual(requested, []);
+  await row.getByText('Retry', { exact: true }).click();
+  await row.getByText(/^Downloaded/).waitFor();
+});
+
+test('a failed fallback download does not override a verified installation', async t => {
+  const page = await open(t, '#v=' + packages[0].id);
+  const row = await installFirst(page);
+  await page.evaluate(() => {
+    const keys = Cache.prototype.keys;
+    Cache.prototype.keys = async function () {
+      Cache.prototype.keys = keys;
+      throw new DOMException('Unavailable', 'InvalidStateError');
+    };
+  });
+  await page.route(/\.wasm\?/, route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.click('#run');
+  const error = page.locator('.load-error');
+  await error.getByText(/HTTP 503/).waitFor();
+  // The row must be consistent even before reopening triggers a cache refresh.
+  assert.match(await row.locator('span').textContent(), /^Downloaded/);
+  await page.click('#manage');
+  await row.getByText('Remove', { exact: true }).waitFor();
+  assert.match(await row.locator('span').textContent(), /^Downloaded/);
+  assert.match(await error.textContent(), /HTTP 503/);
+});
+
 test('a successful manager Retry clears a run download error without running again', async t => {
   const pkg = nim || nimony;
   const page = await open(t, '#v=' + pkg.id);
@@ -1399,7 +1497,7 @@ async function cachedFiles(page) {
 // with stale tab-local state, not just BroadcastChannel's fast path.
 async function ignoreCacheUpdates(...pages) {
   await Promise.all(pages.map(page => page.evaluate(async () => {
-    const { cacheChanges } = await import('./assets/compilers.js?v=8');
+    const { cacheChanges } = await import('./assets/compilers.js?v=9');
     if (cacheChanges) cacheChanges.onmessage = null;
   })));
 }
@@ -2643,4 +2741,4 @@ require('./navigation.cjs')(helpers);
 require('./commands.cjs')(helpers);
 require('./offline.cjs')(helpers);
 require('./development.cjs')(helpers);
-require('./linux.cjs')({ ...helpers, corruptFile, trackPackageDownloads });
+require('./linux.cjs')({ ...helpers, corruptFile, trackPackageDownloads, denyNextCompilerLock });

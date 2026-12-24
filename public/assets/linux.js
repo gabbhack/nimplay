@@ -1,5 +1,5 @@
 // A runtime belongs to the pane, not to the shared compiler installation.
-import { jspi, smp } from './compilers.js?v=8';
+import { jspi, smp } from './compilers.js?v=9';
 
 export function initRuntime(pane, changed) {
   const { el } = pane;
