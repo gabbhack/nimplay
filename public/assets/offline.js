@@ -1,67 +1,45 @@
-export async function initOffline() {
-  const button = document.querySelector('#offline');
-  const status = document.querySelector('#offline-status');
-  const scope = new URL('./', document.baseURI).href;
-  const script = scope + 'sw.js';
+const scope = new URL('./', document.baseURI).href;
+const script = scope + 'sw.js';
+
+export async function offlineRegistration() {
   let registration;
-
-  function display() {
-    button.disabled = false;
-    button.textContent = registration?.active ? 'Disable offline' : 'Enable offline';
-    status.textContent = registration?.active ? 'App saved. Download compilers separately.' :
-      'Save the app for offline use.';
+  try { registration = await navigator.serviceWorker.getRegistration(scope); }
+  catch { throw Error('Offline mode requires service workers on HTTPS or localhost.'); }
+  if (registration?.scope !== scope) return;
+  if (registration.active && registration.active.scriptURL !== script) {
+    throw Error('Another service worker controls this app.');
   }
+  return registration;
+}
 
-  button.disabled = true;
-  try {
-    registration = await navigator.serviceWorker.getRegistration(scope);
-    if (registration?.scope !== scope) registration = undefined;
-    if (registration?.active && registration.active.scriptURL !== script) {
-      status.textContent = 'Another service worker controls this app.';
-      return;
+export async function toggleOffline(registration) {
+  if (registration?.active) {
+    await registration.unregister();
+    for (const key of await caches.keys()) {
+      if (key.startsWith('nimplay-shell:' + scope + '|')) await caches.delete(key);
     }
-  } catch {
-    status.textContent = 'Offline mode requires service workers on HTTPS or localhost.';
     return;
   }
-  display();
-  button.onclick = async () => {
-    button.disabled = true;
-    const remove = !!registration?.active;
-    status.textContent = remove ? 'Removing offline copy…' : 'Saving app…';
-    try {
-      if (remove) {
-        await registration.unregister();
-        registration = undefined;
-        for (const key of await caches.keys()) {
-          if (key.startsWith('nimplay-shell:' + scope + '|')) await caches.delete(key);
-        }
-      } else {
-        registration = await navigator.serviceWorker.register(script);
-        // ready never rejects, even if a failed download discards the worker.
-        const worker = registration.active || registration.installing;
-        await new Promise((resolve, reject) => {
-          if (worker.state === 'activated') {
-            const { port1, port2 } = new MessageChannel();
-            port1.onmessage = event => event.data ? resolve() : reject();
-            worker.postMessage('restore', [port2]);
-            return;
-          }
-          worker.onstatechange = () => {
-            if (worker.state === 'activated') resolve();
-            if (worker.state === 'redundant') reject();
-          };
-          worker.onstatechange();
-        });
+  registration = await navigator.serviceWorker.register(script);
+  try {
+    // ready never rejects, even if a failed download discards the worker.
+    const worker = registration.active || registration.installing;
+    await new Promise((resolve, reject) => {
+      if (worker.state === 'activated') {
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = event => event.data ? resolve() : reject();
+        worker.postMessage('restore', [port2]);
+        return;
       }
-      display();
-    } catch {
-      if (!remove && registration?.active) {
-        await registration.unregister().catch(() => {});
-        registration = undefined;
-      }
-      display();
-      status.textContent = remove ? 'Could not remove offline copy.' : 'Could not save app. Reconnect and retry.';
-    }
-  };
+      worker.onstatechange = () => {
+        if (worker.state === 'activated') resolve();
+        if (worker.state === 'redundant') reject();
+      };
+      worker.onstatechange();
+    });
+    return registration;
+  } catch (error) {
+    if (registration.active) await registration.unregister().catch(() => {});
+    throw error;
+  }
 }

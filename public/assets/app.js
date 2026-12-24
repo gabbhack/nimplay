@@ -1,5 +1,5 @@
 import { comparable } from '../../web/src/domain/diff.ts';
-import { catalog, mb, sizeOf, downloadSize, cacheChanges, refreshCache } from './compilers.js';
+import { catalog, mb, downloadSize, cacheChanges, refreshCache } from './compilers.js';
 import { examples, initExamples, clearLesson } from './examples.js';
 import { normalizeFlags } from '../../web/src/domain/flags.ts';
 import { initInput, renderRuntime } from './runtime.js';
@@ -10,18 +10,16 @@ import { initDiff, clearHighlights, renderDiff } from './diff.js';
 import { initRegression } from './regression.js';
 import { initNavigation } from './navigation.js';
 import { initCommands, embedded } from './commands.js';
-import { initOffline } from './offline.js';
 import { initProjects } from './projects.js';
 import { captureProject, toPortableState, toRunInput } from '../../web/src/domain/project.ts';
 import { readLink, validateState, shareURL } from '../../web/src/infrastructure/share.ts';
 import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from '../../web/src/ui/Packages.svelte';
 import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js';
 
+export async function start({ compilersView }) {
 const $ = selector => document.querySelector(selector);
 const panes = [];
-const downloads = new Map();
 const run = $('#run');
-const dialog = $('#compilers');
 const diff = $('#diff');
 const formatNames = { run: 'Run', c: 'C', cpp: 'C++', llvm: 'LLVM IR', nif: 'NIF', js: 'JS',
   wasm: 'WASM', wat: 'WAT', check: 'Check', macro: 'Expand Macro', arc: 'Expand ARC', ast: 'AST', typed: 'Typed AST' };
@@ -141,36 +139,10 @@ function refreshDownloads(event) {
   refreshCache(compilers, event?.data).then(update).catch(() => {});
 }
 $('#manage').onclick = () => {
-  renderDownloads();
+  compilersView.open(compilers, panes);
   refreshDownloads();
-  dialog.showModal();
 };
 if (cacheChanges) cacheChanges.onmessage = refreshDownloads;
-$('#dismiss').onclick = () => dialog.close();
-
-function uses(pane, item) {
-  if (!pane.compiler.installation) return false;
-  if (pane.compiler.installation === item) return true;
-  if (item.engine !== 'Linux' || !pane.linux || pane.format !== 'run') return false;
-  return pane.compiler.layersFor(pane.linux).includes(item);
-}
-
-function installRow(compiler) {
-  const row = $('#download-row').content.firstElementChild.cloneNode(true);
-  row.querySelector('strong').textContent = compiler.label;
-  if (compiler.revision) row.title = compiler.revision;
-  row.querySelector('button').onclick = () => {
-    const active = panes.find(p => p.compiler.stage && uses(p, compiler));
-    if (active) return;
-    if (compiler.stage) compiler.request.abort();
-    else if (compiler.installed) compiler.remove();
-    else compiler.install(panes.map(p => p.compiler));
-  };
-  const remove = document.createElement('button');
-  remove.onclick = () => { if (!compiler.stage) compiler.remove(); };
-  downloads.set(compiler, { row, remove });
-  $('#inventory').append(row);
-}
 
 function progress(el, compiler) {
   el.hidden = compiler.stage !== 'Downloading';
@@ -265,39 +237,12 @@ function update() {
       close.disabled = !!batch;
       for (const select of el.querySelectorAll('select')) select.disabled = !!(c.stage || batch);
     }
-    if (dialog.open) renderDownloads();
+    compilersView.refresh(compilers, panes);
   });
 }
 
-function renderDownloads() {
-  const total = sizeOf(compilers[0]?.store.inventory || []);
-  for (const [c, { row, remove }] of downloads) {
-    const jobs = panes.filter(p => uses(p, c)).map(p => p.compiler);
-    const active = jobs.find(job => job.stage);
-    const problem = !c.stage && !c.installed && [c, ...jobs].find(job => c.canRetry(job))?.error;
-    const resumable = !active && c.partial && !c.installed;
-    const removeLabel = c.removalError ? 'Retry removal' : 'Remove';
-    if (!c.stage && resumable) {
-      remove.textContent = removeLabel;
-      if (!remove.parentNode) row.append(remove);
-    } else remove.remove();
-    row.querySelector('span').textContent = active?.status || c.removalError || problem ||
-      (c.stage || resumable ? c.status : `${c.status} · ${mb(c.size)}`);
-    const button = row.querySelector('button');
-    button.disabled = !!active;
-    button.textContent = active ? (active.stage === 'Queued' ? 'Queued' : 'In use') : c.stage ? 'Cancel' :
-      c.installed ? removeLabel : problem ? 'Retry' : c.complete ? 'Verify' : 'Download';
-    progress(row.querySelector('progress'), active || c);
-  }
-  $('#compilers footer span').textContent = `${mb(total)} cached · Sizes before HTTP compression`;
-}
-
 function refreshChoices() {
-  // Keep the active versions together at the top of a long download list.
-  const inventory = $('#inventory');
-  const active = panes.map(pane => pane.compiler.installation).filter(Boolean);
   const choices = [...compilers].sort((a, b) => Number(!!b.revision) - Number(!!a.revision));
-  for (const item of new Set([...active, ...choices, ...downloads.keys()])) inventory.append(downloads.get(item).row);
   for (const { el, compiler } of panes) {
     const select = el.querySelector('.compiler');
     select.replaceChildren();
@@ -737,7 +682,6 @@ async function navigate() {
   projects?.openedLink(draft);
   applyState(link);
 }
-initOffline();
 await initPackages(() => { clearProblem(); revised(); });
 if (!embedded) projects = initProjects({ getState, loadState, notice });
 window.addEventListener('hashchange', navigate);
@@ -745,8 +689,6 @@ await navigate();
 
 try {
   compilers = await catalog(update);
-  for (const c of compilers[0]?.store.inventory || []) installRow(c);
-  $('#linux-notices').hidden = !compilers.some(c => c.supportsLinux);
   initExamples(loadState, compilers);
   for (const group of document.querySelectorAll('#examples [data-engine]')) {
     group.disabled = !compilers.some(c => c.engine === group.dataset.engine);
@@ -766,6 +708,8 @@ try {
     }),
   });
 } catch (error) {
-  $('#panes').textContent = $('#inventory').textContent = error.message;
+  $('#panes').textContent = error.message;
+  compilersView.fail(error.message);
   view('results');
+}
 }

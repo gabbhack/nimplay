@@ -95,19 +95,6 @@
     <div id="command-list" role="listbox" aria-label="Matching commands"></div>
     <div id="no-command" role="status" hidden>No matching commands</div>
   </dialog>
-  <dialog id="compilers" aria-labelledby="downloads">
-    <div class="toolbar"><h2 id="downloads">Compilers</h2><div class="spacer"></div>
-      <button id="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button>
-    </div>
-    <div class="toolbar offline-tools">
-      <span id="offline-status" role="status"></span><div class="spacer"></div>
-      <button id="offline" disabled>Enable offline</button>
-    </div>
-    <div id="inventory"></div>
-    <footer><span></span>
-      <a id="linux-notices" hidden href="compilers/linux/index.html" target="_blank" rel="noopener">Linux licenses and source</a>
-    </footer>
-  </dialog>
   <dialog id="file-dialog" aria-labelledby="file-title">
     <form>
       <div class="toolbar"><h2 id="file-title">New file</h2></div>
@@ -180,11 +167,6 @@
       <progress hidden></progress>
       <div class="output" tabindex="0" aria-live="polite"><canvas hidden tabindex="0" aria-label="Linux display" title="Click to focus. Tab to leave."></canvas><div class="load-error"></div><div class="result"></div></div>
     </article>
-  </template>
-  <template id="download-row">
-    <div class="entry">
-      <div><strong></strong><span></span><progress hidden></progress></div><button></button>
-    </div>
   </template>
   <div id="notice" role="status" hidden></div>
 </body>
