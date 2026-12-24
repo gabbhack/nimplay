@@ -6,8 +6,9 @@ export const protocol = 1;
 // eslint-disable-next-line no-control-regex -- Remove terminal colour escapes from compiler and formatter diagnostics.
 export const ansiColor = /\x1b\[[0-9;]*m/g;
 
+type Linux = NonNullable<Pane['linux']>;
 export interface RunInput {
-  linux?: Pane['linux'];
+  linux?: (Pick<Linux, 'mode'> & Partial<Linux>) | undefined;
   modules?: RunSnapshot['state']['modules'];
   cases?: RunSnapshot['state']['inputs'] | undefined;
   packages?: RunSnapshot['mounted'];

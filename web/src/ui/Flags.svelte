@@ -1,12 +1,13 @@
-<script>
-  let { save } = $props();
-  let dialog, field;
-  let pane = $state.raw();
+<script lang="ts">
+  import type { Actions, PlaygroundPane } from './app.ts';
+  let { save }: { save: Actions['applyFlags'] | undefined } = $props();
+  let dialog: HTMLDialogElement, field: HTMLInputElement;
+  let pane = $state.raw<PlaygroundPane>();
   let value = $state(''),
     inherit = $state(true),
     error = $state('');
 
-  export function open(editing, global) {
+  export function open(editing: PlaygroundPane | undefined, global: string) {
     pane = editing;
     inherit = editing?.inherit ?? true;
     value = editing?.flags ?? global;
@@ -18,19 +19,19 @@
     dialog.close();
   }
 
-  function apply(event) {
+  function apply(event: SubmitEvent) {
     event.preventDefault();
     try {
-      save(pane, value, inherit);
+      save?.(pane, value, inherit);
       close();
     } catch (e) {
-      error = e.message;
+      error = e instanceof Error ? e.message : String(e);
       field.focus();
     }
   }
 
-  function preset(event) {
-    value = event.currentTarget.dataset.flags;
+  function preset(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+    value = event.currentTarget.dataset.flags ?? '';
     error = '';
     field.focus();
   }

@@ -104,10 +104,10 @@ export function matches(base: string[], lines: string[], spaces: boolean) {
 }
 
 interface Output {
-  truncated?: boolean;
+  truncated?: boolean | undefined;
   format: string;
   revision: number;
-  escaped?: boolean;
+  escaped?: boolean | undefined;
   code: number;
 }
 

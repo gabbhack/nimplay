@@ -1,3 +1,5 @@
+import type { ProjectState } from '../../domain/project.ts';
+
 export const bigints = {
   id: 'bigints',
   title: 'Big integers (Nim package)',
@@ -31,5 +33,5 @@ proc mask*(bits: int): string =
   $(initBigInt(2).pow(bits) - initBigInt(1))
 `,
     ],
-  ],
+  ] satisfies ProjectState['modules'],
 };

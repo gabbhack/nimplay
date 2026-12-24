@@ -1,14 +1,12 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { projectStorage, readFiles } from '../infrastructure/projects.js';
+  import { projectStorage, readFiles, type ProjectCommands } from '../infrastructure/projects.ts';
 
-  type Commands = {
-    getState: () => unknown;
-    loadState: (state: unknown) => boolean;
+  type Commands = ProjectCommands & {
     notice: (message: string) => void;
   };
   type Entry = { id: string; name: string };
-  let storage: ReturnType<typeof projectStorage>;
+  let storage: ReturnType<typeof projectStorage> | undefined;
   let notice: Commands['notice'];
   let dialog: HTMLDialogElement;
   let input: HTMLInputElement;
@@ -49,6 +47,7 @@
   }
 
   export function open() {
+    if (!storage) return;
     dialog.showModal();
     status = '';
     storage.flush();
@@ -61,14 +60,14 @@
 
   function load(id: string) {
     try {
-      storage.load(id);
+      storage?.load(id);
     } catch (error) {
       report(error);
     }
   }
 
   function remove({ id, name }: Entry) {
-    if (!confirm(`Delete “${name}” from this device?`)) return;
+    if (!storage || !confirm(`Delete “${name}” from this device?`)) return;
     try {
       storage.remove(id);
       entries = storage.list();
@@ -79,8 +78,12 @@
 
   function save(event: SubmitEvent) {
     event.preventDefault();
+    if (!storage) return;
     const name = input.value.trim();
-    if (!name) return input.focus();
+    if (!name) {
+      input.focus();
+      return;
+    }
     try {
       if (!storage.save(name)) {
         if (!confirm(`Replace “${name}” on this device?`)) return;
@@ -95,6 +98,7 @@
   }
 
   function preference(checkbox: HTMLInputElement) {
+    if (!storage) return;
     try {
       storage.setAutosave(checkbox.checked);
       autosave = checkbox.checked;
@@ -110,39 +114,40 @@
     const request = (pending = {});
     try {
       const state = await readFiles([...files], root);
-      if (pending === request) storage.open(state);
+      if (pending === request) storage?.open(state);
     } catch (error) {
       if (pending === request) report(error);
     }
   }
 
   function choose(picker: HTMLInputElement) {
-    if (picker.files?.length) importProject(picker.files);
+    if (picker.files?.length) void importProject(picker.files);
     picker.value = '';
   }
 
   function drop(event: DragEvent) {
     const data = event.dataTransfer;
     if (!storage || !data?.types.includes('Files')) return;
-    const entry = data.items[0]?.webkitGetAsEntry?.();
+    const first = data.items[0];
+    const entry = first && 'webkitGetAsEntry' in first ? first.webkitGetAsEntry() : undefined;
     // CodeMirror handles individual text files dropped directly on the editor.
     if (
       !entry?.isDirectory &&
       data.files.length === 1 &&
-      !/\.(zip|json)$/i.test(data.files[0]!.name) &&
+      !/\.(zip|json)$/i.test(data.files[0]?.name ?? '') &&
       event.target instanceof Element &&
       event.target.closest('.CodeMirror')
     )
       return;
     event.preventDefault();
     event.stopPropagation();
-    importProject(data.files, entry?.isDirectory ? entry : undefined);
+    void importProject(data.files, entry?.isDirectory ? entry : undefined);
   }
 
   async function download(archive: boolean) {
     try {
-      if (archive) await storage.exportZip();
-      else storage.exportJson();
+      if (archive) await storage?.exportZip();
+      else storage?.exportJson();
     } catch (error) {
       report(error);
     }
@@ -157,7 +162,7 @@
 <svelte:window
   onpagehide={() => storage?.flush()}
   ondropcapture={drop}
-  ondragover={(event) => {
+  ondragover={(event: DragEvent) => {
     if (storage && event.dataTransfer?.types.includes('Files')) event.preventDefault();
   }}
 />
