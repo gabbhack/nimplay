@@ -76,15 +76,16 @@ export async function build({ sources, header }, files, opt, maxBuffer, writeErr
     async run(input, writeOutput, multiple) {
       // Each test has a pristine filesystem and process table. Reuse only
       // the linked binary, copied before any user code has executed.
+      if (multiple && !elf) {
+        const copy = await vm.exec('cat', [binary], { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 });
+        if (copy.exitCode !== 0) throw Error('Cannot copy the Linux executable.');
+        elf = copy.stdout;
+      }
       if (elf) {
         await stop();
         await boot();
         const copy = await vm.exec('sh', ['-c', 'cat >/tmp/main && chmod +x /tmp/main'], { input: elf });
         if (copy.exitCode !== 0) throw Error(copy.stderr);
-      } else if (multiple) {
-        const copy = await vm.exec('cat', [binary], { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 });
-        if (copy.exitCode !== 0) throw Error('Cannot copy the Linux executable.');
-        elf = copy.stdout;
       }
       if (display) screen = await display(vm, files['wland']);
       const result = await vm.exec(binary, [], { ...buffer, input, env: screen?.env });

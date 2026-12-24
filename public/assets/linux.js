@@ -13,9 +13,9 @@ export function initRuntime(pane, changed) {
   function refresh() {
     const { compiler, linux } = pane;
     canvas.hidden = true;
-    runtime.hidden = pane.format !== 'run' || !(compiler.linux || linux);
+    runtime.hidden = pane.format !== 'run' || !(compiler.supportsLinux || linux);
     runtime.value = linux ? 'linux' : 'wasi';
-    runtime.options[1].disabled = !jspi || !compiler.linux;
+    runtime.options[1].disabled = !jspi || !compiler.supportsLinux;
     runtime.title = !jspi ? 'Linux requires WebAssembly JSPI' : 'Execution environment';
     options.hidden = runtime.hidden || !linux;
     if (options.hidden) {
@@ -27,7 +27,7 @@ export function initRuntime(pane, changed) {
     mode.options[2].disabled = !compiler.threads || !smp;
     display.checked = linux.display;
     audio.checked = linux.audio;
-    help.textContent = !compiler.linux || !jspi ? 'Linux unavailable. Choose WASI or update the compiler and browser.' :
+    help.textContent = !compiler.supportsLinux || !jspi ? 'Linux unavailable. Choose WASI or update the compiler and browser.' :
       !compiler.threads ? 'Threads require Nim 2.4+.' : !smp ? '2 CPUs require COOP/COEP.' : '';
   }
   runtime.onchange = options.onchange = () => {

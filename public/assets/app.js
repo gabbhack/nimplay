@@ -175,12 +175,19 @@ function progress(el, compiler) {
   el.value = compiler.bytes || 0;
 }
 
+// Adapt inherited settings when choosing a different compiler. Explicit
+// settings from a project or link must not silently switch targets.
+function inheritedLinux(compiler, linux) {
+  if (!linux || !compiler.supportsLinux) return;
+  return compiler.threads ? linux : { ...linux, mode: 'single' };
+}
+
 function nextCompiler() {
   const format = panes[0]?.format;
   const unused = compilers.filter(c => !panes.some(p => p.compiler.installation === c));
   if (panes[0]?.linux && format === 'run') {
     const threads = panes[0].linux.mode !== 'single';
-    return unused.find(c => c.linux && (!threads || c.threads)) || panes[0].compiler.installation;
+    return unused.find(c => c.supportsLinux && (!threads || c.threads)) || panes[0].compiler.installation;
   }
   const matching = unused.filter(c => c.formats.includes(format));
   const available = matching.length ? matching : unused;
@@ -377,8 +384,7 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true, target 
     projects?.changed();
     savedLayout = null;
     pane.compiler = compilers.find(c => c.id === e.target.value).fork();
-    if (!pane.compiler.linux) pane.linux = undefined;
-    else if (pane.linux && !pane.compiler.threads) pane.linux = { ...pane.linux, mode: 'single' };
+    pane.linux = inheritedLinux(pane.compiler, pane.linux);
     showBuild();
     refreshFormats();
     pane.result = null;
@@ -419,7 +425,8 @@ function addPane(compiler, format = 'run', { flags = '', inherit = true, target 
 $('#compare').onclick = () => {
   projects?.changed();
   savedLayout = null;
-  addPane(nextCompiler(), panes[0].format, panes[0]);
+  const first = panes[0], compiler = nextCompiler();
+  addPane(compiler, first.format, { ...first, linux: inheritedLinux(compiler, first.linux) });
   $('#panes').lastChild.scrollIntoView({ block: 'nearest' });
 };
 
@@ -625,7 +632,7 @@ $('#examples').onchange = ({ target }) => {
     const formats = option.dataset.formats?.split(' ');
     const matching = savedLayout.filter(item => item.engine === engine).map(item =>
       !formats || formats.includes(item.format) ? item : { ...item, format: 'run' });
-    loadPanes(matching.length ? matching : [compilers.find(c => c.engine === engine)]);
+    loadPanes(matching.length ? matching : [{ id: compilers.find(c => c.engine === engine).id }]);
   } else if (savedLayout) {
     loadPanes(savedLayout);
     savedLayout = null;

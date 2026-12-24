@@ -1,4 +1,4 @@
-module.exports = ({ test, assert, open, run, setSource, packages }) => {
+module.exports = ({ test, assert, open, run, setSource, packages, nimony, corruptFile, trackPackageDownloads }) => {
   const nim = packages.find(p => p.linux && p.id === '2.4.4');
   if (!nim) return;
 
@@ -34,11 +34,26 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
     assert.equal(await targets.last().inputValue(), 'linux');
   });
 
+  test('Linux: Compare in C view does not copy Linux options into Nimony', { skip: !nimony }, async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.selectOption('.format', 'c');
+    await page.click('#compare');
+    assert.equal(await page.locator('.compiler').last().inputValue(), nimony.id);
+    await page.locator('.format').last().selectOption('run');
+    assert.equal(await page.locator('.runtime').last().inputValue(), 'wasi');
+    await page.locator('.single').last().click();
+    await page.locator('.state').last().filter({ hasText: 'Exit 0' }).waitFor();
+    await page.locator('.format').first().selectOption('run');
+    assert.equal(await page.locator('.runtime').first().inputValue(), 'linux');
+  });
+
   test('Linux: guest loopback and filesystem isolated across panes and stdin cases', async t => {
     const older = packages.find(p => p.linux && p.id === '1.6.0') || nim;
     const page = await open(t, `#v=${nim.id},${older.id}`, { memory: 8 });
     for (const target of await page.locator('.runtime').all()) await target.selectOption('linux');
     await setSource(page, `import std/[net, os]
+echo fileExists("/tmp/1.c"), " ", fileExists("/tmp/nimbase.h")
 doAssert not fileExists("/tmp/marker")
 writeFile("/tmp/marker", stdin.readLine())
 let server = newSocket()
@@ -52,12 +67,12 @@ server.close()`);
     await page.click('#add-case');
     for (const [i, text] of ['first', 'second'].entries()) {
       await page.locator('#inputs textarea').nth(i * 2).fill(text);
-      await page.locator('#inputs textarea').nth(i * 2 + 1).fill(text);
+      await page.locator('#inputs textarea').nth(i * 2 + 1).fill('false false\n' + text);
     }
     const requests = [];
     page.on('request', r => requests.push(new URL(r.url()).pathname));
     await run(page);
-    assert.equal(await page.locator('.case-results .pass').count(), 4);
+    assert.equal(await page.locator('.case-results .pass').count(), 4, await page.locator('.result').allTextContents());
     assert.equal(requests.filter(p => p.endsWith('/linux/kernel.gz')).length, 1);
     assert.ok(!requests.some(p => p.includes('/wasi/')));
   });
@@ -135,6 +150,33 @@ quit(7)`);
       const keys = await (await caches.open('nimplay-compilers-v1')).keys();
       return keys.some(k => k.url.includes('/nim.wasm')) && !keys.some(k => k.url.includes('/linux/'));
     }));
+  });
+
+  test('Linux: failed offline repair invalidates only the damaged installation', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    const rows = page.locator('#inventory .entry');
+    const frontend = rows.filter({ hasText: 'Nim ' + nim.version });
+    const core = rows.filter({ hasText: 'Linux ARM64' });
+    await page.click('#manage');
+    for (const row of [frontend, core]) {
+      await row.getByText('Download', { exact: true }).click();
+      await row.getByText(/Downloaded/).waitFor();
+    }
+    await page.click('#dismiss');
+    await corruptFile(page, 'kernel.gz');
+    await page.context().setOffline(true);
+    await page.selectOption('.runtime', 'linux');
+    await page.click('#run');
+    await page.locator('.state').filter({ hasText: 'Failed' }).waitFor();
+    await page.selectOption('.runtime', 'wasi');
+    await page.click('#manage');
+    assert.match(await frontend.locator('span').innerText(), /Downloaded/);
+    assert.match(await core.locator('span').innerText(), /Not verified/);
+    await page.context().setOffline(false);
+    const requested = trackPackageDownloads(page);
+    await core.getByText('Verify', { exact: true }).click();
+    await core.getByText(/Downloaded/).waitFor();
+    assert.deepEqual(requested, ['kernel.gz']);
   });
 
   test('Linux: enforce the combined output limit even in a set of test cases', async t => {

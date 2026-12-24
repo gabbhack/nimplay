@@ -72,6 +72,12 @@ async function checkCompilers(t, linux) {
       const valid = await compiler.start(`import std/strutils
 when declared(NimVersion):
   import std/[json, sequtils, tables], lib/bridge
+  static:
+    doAssert defined(gcArc) and not defined(gcOrc)
+    when NimMajor >= 2:
+      doAssert compileOption("mm", "arc") and not compileOption("mm", "orc")
+    else:
+      doAssert compileOption("gc", "arc") and not compileOption("gc", "orc")
   doAssert bridge.answer(40) == 42
   {.warning: "demo".}
   echo NimVersion
@@ -423,6 +429,30 @@ test('examples: engine-specific programs temporarily narrow the comparison', asy
     for (const text of await page.locator('.output').allTextContents()) assert.match(text, output, key);
   }
 });
+
+for (const [from, to, example] of [[nimony, nim, 'json'], [nim, nimony, 'expressions']]) {
+  test(`examples: switching engines for ${example} keeps projects and links reopenable`,
+    { skip: !from || !to }, async t => {
+      const page = await open(t, '#v=' + from.id);
+      await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+      await page.selectOption('#examples', example);
+      const text = await source(page);
+      await page.click('#projects');
+      await page.fill('#project-name', example);
+      await page.click('#save-project');
+      await page.getByRole('button', { name: 'Open ' + example }).click();
+      assert.ok(await page.isHidden('#project-manager'), await page.textContent('#project-status'));
+      assert.equal(await page.inputValue('.compiler'), to.id);
+      assert.equal(await page.inputValue('.runtime'), 'wasi');
+      await page.click('#share');
+      await page.getByText('Link copied', { exact: true }).waitFor();
+      const link = await page.evaluate(() => navigator.clipboard.readText());
+      const recipient = await open(t, new URL(link).hash);
+      assert.equal(await source(recipient), text);
+      assert.equal(await recipient.inputValue('.compiler'), to.id);
+      assert.equal(await recipient.inputValue('.runtime'), 'wasi');
+    });
+}
 
 test('examples: return to a single older Nim pane after trying Nimony', { skip: !nim || !nimony }, async t => {
   const oldest = packages.filter(p => p.engine === 'Nim' && !p.revision).at(-1) || nim;
@@ -2613,4 +2643,4 @@ require('./navigation.cjs')(helpers);
 require('./commands.cjs')(helpers);
 require('./offline.cjs')(helpers);
 require('./development.cjs')(helpers);
-require('./linux.cjs')(helpers);
+require('./linux.cjs')({ ...helpers, corruptFile, trackPackageDownloads });

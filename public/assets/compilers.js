@@ -149,6 +149,14 @@ class Installations {
     return true;
   }
 
+  invalidate(file) {
+    // A run can mix a frontend with independent Linux layers, and a
+    // shared WASI component can belong to more than one installation.
+    for (const item of this.inventory) {
+      if (item.files.includes(file)) item.verified = false;
+    }
+  }
+
   async changed(item) {
     try { await this.refresh(); } catch { /* Keep individually confirmed changes. */ }
     cacheChanges?.postMessage(item.id);
@@ -233,9 +241,9 @@ class Compiler {
     this.engine = engine;
     this.formats = [...formats, 'wasm', 'wat'];
     this.revision = revision;
-    this.linux = !!linux;
+    this.supportsLinux = !!linux;
     const [major, minor] = version?.split('.').map(Number) || [];
-    this.threads = this.linux && (major > 2 || (major === 2 && minor >= 4));
+    this.threads = this.supportsLinux && (major > 2 || (major === 2 && minor >= 4));
     this.name = revision ? (engine === 'Nim' ? 'Nim devel' : 'Nimony HEAD') : name || `${engine} ${version}`;
     this.label = revision ? `${this.name} · ${version} · ${revision.slice(0, 7)}` : this.name;
     this.files = Object.entries(files).map(([name, meta]) => {
@@ -269,13 +277,13 @@ class Compiler {
   }
 
   layersFor(linux) {
-    if (!linux || !this.linux) return [];
+    if (!linux || !this.supportsLinux) return [];
     const { core, display, audio, smp } = this.store.layers;
     return [core, linux.display && display, linux.audio && audio, linux.mode === 'smp' && smp].filter(Boolean);
   }
 
   filesFor(format, linux) {
-    if (format === 'run' && linux && this.linux) {
+    if (format === 'run' && linux && this.supportsLinux) {
       return this.files.filter(file => !file.folder).concat(this.layersFor(linux).flatMap(layer => layer.files));
     }
     return !format || ['run', 'wasm', 'wat'].includes(format) ? this.files : this.files.filter(file => !file.folder);
@@ -362,7 +370,7 @@ class Compiler {
             }
           } catch { /* An unreadable response needs the same repair as corrupt bytes. */ }
           if (file.cached) {
-            this.installation.verified = false;
+            this.store.invalidate(file);
             repairs.add(file);
           }
         }));
@@ -423,7 +431,7 @@ class Compiler {
         throw Error(`Unsupported output format for ${this.name}`);
       }
       if (linux) {
-        if (!this.linux) throw Error('This compiler does not support Linux ARM64.');
+        if (!this.supportsLinux) throw Error('This compiler does not support Linux ARM64.');
         if (!jspi) throw Error('Linux requires WebAssembly JSPI. Select WASI or update your browser.');
         if (linux.mode !== 'single' && !this.threads) throw Error('Linux threads require Nim 2.4 or newer.');
         if (linux.mode === 'smp' && !smp) throw Error('Two CPUs require a cross-origin isolated page (COOP/COEP).');
