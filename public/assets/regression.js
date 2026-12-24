@@ -12,7 +12,7 @@ function* bisect(count) {
   }
 }
 
-function estimate(range, format, binary) {
+export function estimate(range, format, binary) {
   const panes = range.map(compiler => ({ compiler, format }));
   if (!binary) return `${range.length} versions · ${mb(downloadSize(panes))} to download`;
 
@@ -88,189 +88,65 @@ function markdown({ input, range, comparison, binary, rows, summary }, link) {
   return lines.join('\n\n');
 }
 
-export function initRegression({ compilers, snapshot, issueLink, copy, notice }) {
-  const versions = compilers.filter(c => c.engine === 'Nim' && !c.revision).reverse();
-  const devel = compilers.find(c => c.id === 'devel');
-  if (devel) versions.push(devel);
-  const checks = versions.filter(c => c.formats.includes('check'));
-  const button = document.querySelector('#regression');
-  const dialog = document.createElement('dialog');
-  dialog.id = 'regression-dialog';
-  dialog.setAttribute('aria-labelledby', 'regression-title');
-  dialog.innerHTML = `
-    <div class="toolbar"><h2 id="regression-title">Find regression</h2><div class="spacer"></div>
-      <button aria-label="Close"><svg><use href="#close"/></svg></button>
-    </div>
-    <div class="regression-body">
-      <div class="regression-options">
-        <label>From Nim<select id="regression-from" autofocus></select></label>
-        <label>To Nim<select id="regression-to"></select></label>
-        <label>Compare<select id="regression-compare">
-          <option value="check">Nim Check</option>
-          <option value="wasm">Compilation</option>
-          <option value="exit">Exit code</option>
-          <option value="stdout">stdout</option>
-        </select></label>
-        <label>Search<select id="regression-mode" aria-describedby="regression-help">
-          <option value="linear">Linear scan</option>
-          <option value="binary">Binary search</option>
-        </select></label>
-      </div>
-      <p id="regression-help"></p>
-      <div id="regression-size" role="status"></div>
-      <table hidden aria-label="Checked versions">
-        <thead><tr><th>Nim</th><th>Vs. first</th><th>Result</th></tr></thead><tbody></tbody>
-      </table>
-    </div>
-    <footer>
-      <strong id="regression-status" role="status"></strong>
-      <button id="regression-copy" disabled><svg><use href="#copy"/></svg>Copy GitHub issue</button>
-      <button id="regression-start">Start scan</button>
-    </footer>`;
-  document.body.append(dialog);
-  const controls = dialog.querySelectorAll('select');
-  const [from, to, compare, mode] = controls;
-  const [close, issue, start] = dialog.querySelectorAll('button');
-  const size = dialog.querySelector('#regression-size'), help = dialog.querySelector('#regression-help');
-  const status = dialog.querySelector('#regression-status');
-  const table = dialog.querySelector('table'), body = table.tBodies[0];
-  let available, range, current;
-
-  function options() {
-    available = compare.value === 'check' ? checks : versions;
-    for (const select of [from, to]) {
-      const value = select.value;
-      select.replaceChildren(...available.map(c => new Option(c.id, c.id)));
-      if (available.some(c => c.id === value)) select.value = value;
-      else if (select === to) select.selectedIndex = available.length - 1;
-    }
-  }
-
-  function outputFormat() {
-    return ['exit', 'stdout'].includes(compare.value) ? 'run' : compare.value;
-  }
-
-  function refresh() {
-    range = available.slice(from.selectedIndex, to.selectedIndex + 1);
-    const binary = mode.value === 'binary';
-    help.textContent = binary ?
-      'Binary search assumes a monotone change. It can miss a regression that later disappears.' :
-      'Linear scan compares every version with the first.';
-    help.append(' The first Nim pane supplies the flags.');
-    if (compare.value === 'check') help.append(' Check stops after semantic analysis.');
-    if (compare.value === 'wasm') help.append(' Compilation builds and links WASM without running it.');
-    if (available.length < versions.length) help.append(' Only versions with Check are listed.');
-    start.disabled = range.length < 2;
-    size.textContent = available.length < 2 ? 'At least two Nim versions are required.' :
-      start.disabled ? 'Choose an earlier start version.' :
-      estimate(range, outputFormat(), binary);
-  }
-
-  function running(active) {
-    for (const select of controls) select.disabled = active;
-    start.textContent = active ? 'Stop' : 'Start scan';
-    start.classList.toggle('running', active);
-  }
+export function createScan({ snapshot, issueLink }, { range, binary, compare, comparison, format }, report) {
+  const rows = [];
+  const scan = { range, binary, comparison, rows };
+  let done = false;
 
   function finish(message) {
-    const scan = current;
-    current = null;
-    running(false);
-    refresh();
-    scan.summary = status.textContent = `${message} ${body.rows.length} of ${scan.range.length} checked.`;
-    issue.disabled = !body.rows.length;
-    issue.onclick = async () => {
-      const link = await scan.link;
-      if (!link) {
-        const message = scan.linkError || 'Could not create a NimPlay link for this project.';
-        status.textContent = scan.summary + ' ' + message;
-        return notice(message);
-      }
-      copy(markdown(scan, link), 'GitHub issue copied');
-    };
+    done = true;
+    const checked = rows.filter(Boolean);
+    scan.summary = `${message} ${checked.length} of ${range.length} checked.`;
+    report(checked, scan.summary, true);
   }
 
   function stop() {
-    if (!current) return;
-    current.job?.request?.abort();
+    if (done) return;
+    scan.job?.request?.abort();
     finish('Stopped.');
   }
 
-  function clear() {
-    issue.disabled = table.hidden = true;
-    issue.onclick = null;
-    status.textContent = '';
-    body.replaceChildren();
+  async function issue() {
+    const link = await scan.link;
+    if (!link) throw Error(scan.linkError || 'Could not create a NimPlay link for this project.');
+    return markdown(scan, link);
   }
 
-  function record(rows, i, result) {
-    const { value, detail } = outcome(result, compare.value);
+  function record(i, result) {
+    const { value, detail } = outcome(result, compare);
     const changed = i > 0 && value !== rows[0].value;
     const label = i === 0 ? 'Baseline' : changed ? 'Changed' : 'Same';
     const text = detail ? value + ' · ' + detail : value;
     rows[i] = { id: range[i].id, value, changed, label, text };
-    const row = body.insertRow(rows.slice(0, i).filter(Boolean).length);
-    row.classList.toggle('changed', changed);
-    row.insertCell().textContent = range[i].id;
-    row.insertCell().textContent = label;
-    const cell = row.insertCell();
-    if (text.length > 300) {
-      const details = document.createElement('details');
-      const preview = document.createElement('summary');
-      preview.textContent = text.slice(0, 120) + '…';
-      details.append(preview, text);
-      cell.append(details);
-    } else cell.textContent = text;
-    table.hidden = false;
     return changed;
   }
 
   async function search() {
-    clear();
-    running(true);
-    const binary = mode.value === 'binary', format = outputFormat();
-    const rows = [], comparison = compare.selectedOptions[0].textContent;
-    const scan = current = { range, binary, comparison, rows };
     let compiler;
     try {
       const { source, modules, flags, packages, cases } = scan.input = snapshot();
-      const ids = range.length <= 6 ? range.map(c => c.id) : [from.value, to.value];
+      const ids = range.length <= 6 ? range.map(c => c.id) : [range[0].id, range.at(-1).id];
       scan.link = issueLink(ids, format).catch(error => { scan.linkError = error.message; });
       const probes = binary ? bisect(range.length) : range.keys();
       let step = probes.next();
       while (!step.done) {
         const i = step.value;
         compiler = range[i];
-        status.textContent = `Checking Nim ${compiler.id}… · ${body.rows.length} checked`;
+        const checked = rows.filter(Boolean);
+        report(checked, `Checking Nim ${compiler.id}… · ${checked.length} checked`, false);
         const job = scan.job = compiler.fork();
         const result = await job.start(source, format, flags, { modules, packages, cases });
-        if (scan !== current) return;
+        if (done) return;
         if (job.error || !result) throw Error(job.error || 'No compiler result.');
-        step = probes.next(record(rows, i, result));
+        step = probes.next(record(i, result));
       }
       const first = rows.findIndex(row => row?.changed);
       finish(first > 0 ? `First change in Nim ${range[first].id} after ${range[first - 1].id}.` :
         binary && range.length > 2 ? 'Endpoints match. Intermediate versions were skipped.' : 'No change found.');
     } catch (error) {
-      if (scan === current) finish(`Incomplete${compiler ? ' at Nim ' + compiler.id : ''}. ${error.message}`);
+      if (!done) finish(`Incomplete${compiler ? ' at Nim ' + compiler.id : ''}. ${error.message}`);
     }
   }
 
-  if (checks.length < 2) {
-    compare.options[0].disabled = true;
-    compare.value = 'wasm';
-  }
-  options();
-  dialog.onchange = event => {
-    clear();
-    if (event.target === compare) options();
-    refresh();
-  };
-  button.disabled = false;
-  button.onclick = () => { clear(); refresh(); dialog.showModal(); };
-  start.onclick = () => current ? stop() : search();
-  close.onclick = () => { stop(); dialog.close(); };
-  dialog.oncancel = stop;
-  dialog.onclose = () => { if (!dialog.open) stop(); };
-  return () => { close.onclick(); clear(); };
+  return { search, stop, issue };
 }

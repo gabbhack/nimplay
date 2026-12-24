@@ -7,7 +7,6 @@ import { initRuntime, devices } from './linux.js';
 import { formatDocument } from './format.js';
 import { highlight } from './highlight.js';
 import { initDiff, clearHighlights, renderDiff } from './diff.js';
-import { initRegression } from './regression.js';
 import { initNavigation } from './navigation.js';
 import { initCommands, embedded } from './commands.js';
 import { captureProject, toPortableState, toRunInput } from '../../web/src/domain/project.ts';
@@ -15,7 +14,7 @@ import { readLink, validateState, shareURL } from '../../web/src/infrastructure/
 import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from '../../web/src/ui/Packages.svelte';
 import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js';
 
-export async function start({ compilersView, projectsView }) {
+export async function start({ compilersView, projectsView, regressionView }) {
 const $ = selector => document.querySelector(selector);
 const panes = [];
 const run = $('#run');
@@ -700,7 +699,7 @@ try {
   initCommands({
     navigation, view, copy, notice, format: () => formatDocument(editor, notice), share: () => shareURL(getState()),
   });
-  closeRegression = initRegression({
+  closeRegression = regressionView.init({
     compilers, copy, notice,
     snapshot: () => ({ ...snapshot(), flags: regressionFlags() }),
     issueLink: (ids, format) => shareURL({
@@ -709,6 +708,8 @@ try {
       })),
     }),
   });
+  $('#regression').onclick = regressionView.open;
+  $('#regression').disabled = false;
 } catch (error) {
   $('#panes').textContent = error.message;
   compilersView.fail(error.message);
