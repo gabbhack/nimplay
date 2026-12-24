@@ -6,7 +6,7 @@ export interface ProjectSelection {
 export const packageLimit = 128;
 export const packageNamePattern = /^\w[\w.-]{0,127}$/;
 export const packageRef = /^(?:[vV]?\d+(?:\.\d+)*(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?|[a-f0-9]{40})$/;
-function validPin(sha: unknown) {
+export function validPin(sha: unknown) {
   if (typeof sha !== 'string') return false;
   if (/^(?:[a-f0-9]{40}|cdn-[a-f0-9]{64})$/.test(sha)) return true;
   const tag = sha.match(/^tag-([^:]{1,128}):[a-f0-9]{64}$/)?.[1];

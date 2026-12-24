@@ -17,6 +17,7 @@ export const limitMessage = `More than ${packageLimit} packages including unreso
 export const label = (name: string, ref?: string) => (ref ? `${name}@${ref}` : name);
 
 class PackageSelection {
+  storageWarning = $state('');
   stored = $state.raw<InstalledGraph>(new Map());
   temporary = $state.raw<InstalledGraph>(new Map());
   installed = $derived(new Map([...this.temporary, ...this.stored]));
@@ -130,7 +131,7 @@ export const packageButton = {
 
 export async function initPackages(onChange: () => void) {
   selection.changed = onChange;
-  selection.stored = await runtime.runPromise(initialPackages);
+  Object.assign(selection, await runtime.runPromise(initialPackages));
   ready = true;
 }
 
