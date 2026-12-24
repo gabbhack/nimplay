@@ -12,8 +12,10 @@ The site is static: a compiler download contains no user code. The program and
 its output stay on the device. **Share** puts every project file, the selected
 package names, requested versions and resolved revisions, inputs, flags, compilers
 and formats (including per-pane Linux settings) in the URL fragment.
-Anyone with the link can read them. Opening a shared link in the same
-tab asks before discarding source or flag edits, including edits in inactive files.
+Anyone with the link can read them. **Share** becomes available as soon as the
+project is restored, even if the compiler catalog cannot load. Opening a link
+in the same tab asks before discarding edits to files, flags, inputs, package
+selections, pins or pane settings. Reverting those edits clears the prompt.
 
 ## Using the playground
 
@@ -89,10 +91,11 @@ the stable releases. The version and short commit in each development pane
 link to the exact upstream source. Nim devel follows the newest stable release
 in **Find regression**. Stable compilers remain the defaults.
 
-Share links and project files record the commit used by each development
-pane. If that moving target has advanced, the pane shows the saved and current
-revisions. Running uses the build in the current catalog. Historical snapshots
-are not automatically fetched. Use the saved commit to rebuild one locally.
+When the catalog advances, the pane shows both the saved and current revisions.
+Duplicating a pane, saving a draft, exporting a project or sharing it preserves
+the requested revision until you switch compilers. **Run** uses the current
+catalog build and leaves the saved revision intact. Use the saved commit to
+rebuild a historical version locally.
 
 ## Workspace tools
 
@@ -231,7 +234,12 @@ echo initBigInt(2).pow(100)
   Use a package-relative path (e.g. `currentSourcePath.parentDir / "lib.h"`)
   for C headers. Both targets accept `.h` and `.inc` in any case. Linux
   compiles only lowercase `.c` units selected by Nim's `{.compile.}` and
-  preserves neighboring C files for textual includes. The package list
+  preserves neighboring C files for textual includes. Keep TinyCC paths within
+  1,023 UTF-8 bytes including `/packages/<name>/`. Linux rejects longer selected
+  C paths and ambiguous includes that would open a different file after truncation.
+  If an older Nim bridge cannot report selected C files, NimPlay warns that
+  `{.compile.}` may be skipped. Rebuild the compiler or choose a newer build.
+  The package list
   explains skipped paths and unsupported extensions such as `.C`. Custom
   compiler options and linker directives aren't forwarded.
   Reinstall packages cached before resource support to fetch missing assets.
