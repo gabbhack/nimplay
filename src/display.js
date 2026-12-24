@@ -46,8 +46,9 @@ export async function start(vm, wasm) {
   await shell(`XDG_RUNTIME_DIR=/run/user/0 WAYLAND_DISPLAY=wayland-0 setsid Xwayland :0 -nolisten tcp -shm -extension GLX -geometry ${width}x${height} -noreset </dev/null >/tmp/xlog 2>&1 &
     for i in $(seq 100); do [ -S /tmp/.X11-unix/X0 ] && exit 0; sleep 0.05; done
     cat /tmp/xlog >&2; exit 1`);
+  postMessage({ stage: 'Running' });
   return {
-    env: { DISPLAY: ':0', XDG_RUNTIME_DIR: '/run/user/0', WAYLAND_DISPLAY: 'wayland-0',
+    env: { NIMPLAY_DISPLAY: '1', DISPLAY: ':0', XDG_RUNTIME_DIR: '/run/user/0', WAYLAND_DISPLAY: 'wayland-0',
       SDL_VIDEODRIVER: 'x11', SDL_RENDER_DRIVER: 'software', SDL_FRAMEBUFFER_ACCELERATION: '0' },
     dispose() {
       clearInterval(timer);

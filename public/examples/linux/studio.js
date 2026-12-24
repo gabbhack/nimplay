@@ -26,6 +26,7 @@ type
 
 {.push dynlib: "libSDL2-2.0.so.0", importc, cdecl.}
 proc SDL_Init(flags: uint32): cint
+proc SDL_getenv(name: cstring): cstring
 proc SDL_CreateWindow(title: cstring; x, y, w, h, flags: cint): pointer
 proc SDL_GetWindowSurface(window: pointer): pointer
 proc SDL_CreateRGBSurfaceFrom(data: pointer; w, h, depth, pitch: cint;
@@ -63,7 +64,36 @@ proc present*() =
   doAssert SDL_UpperBlit(surface, nil, screen, nil) == 0
   doAssert SDL_UpdateWindowSurface(window) == 0
 
+# Back the guest desktop with the last drawing. Otherwise unmapping the
+# SDL window exposes a black desktop while the compositor is still running.
+{.push dynlib: "libX11.so.6", importc, cdecl.}
+proc XOpenDisplay(name: cstring): pointer
+proc XDefaultRootWindow(display: pointer): culong
+proc XDefaultDepth(display: pointer; screen: cint): cint
+proc XDefaultGC(display: pointer; screen: cint): pointer
+proc XCreatePixmap(display: pointer; drawable: culong; w, h, depth: cuint): culong
+proc XSetSubwindowMode(display, gc: pointer; mode: cint): cint
+proc XCopyArea(display: pointer; src, dest: culong; gc: pointer;
+               x, y: cint; w, h: cuint; dx, dy: cint): cint
+proc XSetWindowBackgroundPixmap(display: pointer; window, pixmap: culong): cint
+proc XCloseDisplay(display: pointer): cint
+{.pop.}
+
+proc keepFrame() =
+  if SDL_getenv("NIMPLAY_DISPLAY") == nil: return # never change a native desktop
+  let display = XOpenDisplay(nil)
+  if display == nil: return
+  let root = XDefaultRootWindow(display)
+  let gc = XDefaultGC(display, 0)
+  let depth = XDefaultDepth(display, 0).cuint
+  let frame = XCreatePixmap(display, root, Width, Height, depth)
+  discard XSetSubwindowMode(display, gc, 1) # IncludeInferiors: include the SDL window
+  discard XCopyArea(display, root, frame, gc, 0, 0, Width, Height, 0, 0)
+  discard XSetWindowBackgroundPixmap(display, root, frame)
+  discard XCloseDisplay(display) # X11 retains the root's reference to the pixmap
+
 proc finish*() =
+  keepFrame()
   SDL_FreeSurface(surface)
   SDL_DestroyWindow(window)
   SDL_Quit()
@@ -71,7 +101,7 @@ proc finish*() =
 proc elapsed*(): int = int(SDL_GetTicks() - started)
 
 proc running*(): bool =
-  SDL_Delay(20) # yield between frames; leave time for compilation and shutdown
+  SDL_Delay(20) # yield between frames
   not done and elapsed() < 20_000
 
 iterator events*(): Event =
@@ -81,8 +111,15 @@ iterator events*(): Event =
   while SDL_PollEvent(addr words) != 0:
     case words[0]
     of 0x100: done = true # SDL_QUIT
-    of 0x300: # SDL_KEYDOWN, keysym.sym at byte 20
-      if words[5] == 27: done = true
+    of 0x300: # SDL_KEYDOWN: physical scancode at byte 16, keycode at byte 20
+      # SDL_SCANCODE_KP_DIVIDE through KP_0 are consecutive. The matching
+      # keypad keycodes aren't ASCII, even when Num Lock is on.
+      const keypad = "/*-+\\r1234567890"
+      if words[4] in 84..98:
+        yield Event(kind: keyDown, key: keypad[words[4]-84])
+      elif words[4] == 103: # KP_EQUALS
+        yield Event(kind: keyDown, key: '=')
+      elif words[5] == 27: done = true
       elif words[5] in 1..127:
         yield Event(kind: keyDown, key: char(words[5]), shift: (words[6] and 3) != 0)
     of 0x400..0x402: # SDL_MOUSEMOTION, BUTTONDOWN, BUTTONUP

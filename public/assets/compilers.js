@@ -539,11 +539,13 @@ class Compiler {
       this.update();
       // v1 ignored format and always ran the source. Also nest the payload so
       // a stale worker served at the new URL cannot read the source or files.
-      worker = new Worker(new URL('./worker.js?v=9', import.meta.url));
+      worker = new Worker(new URL('./worker.js?v=10', import.meta.url));
       const files = Object.fromEntries(required.map((file, i) => [file.name, data[i]]));
       return await new Promise((resolve, reject) => {
         signal.onabort = () => resolve();
-        timer = setTimeout(() => reject(Error('Execution timed out after 30 seconds.')), 30000);
+        const deadline = () => setTimeout(() => reject(Error('Execution timed out after 30 seconds.')), 30000);
+        let startingDisplay = linux?.display;
+        timer = deadline();
         worker.onerror = event => reject(Error(event.message || 'Compiler worker stopped.'));
         worker.onmessage = ({ data }) => {
           if (linux && (data.frame || data.pcm)) {
@@ -556,6 +558,13 @@ class Compiler {
           if (!data.stage) {
             if (data.format !== format) return reject(Error('Incompatible compiler worker. Reload the page.'));
             return resolve(data);
+          }
+          // Give interactive runs a separate execution budget after Xwayland
+          // starts. Neither frames nor subsequent test cases renew it.
+          if (startingDisplay && data.stage === 'Running') {
+            startingDisplay = false;
+            clearTimeout(timer);
+            timer = deadline();
           }
           this.stage = data.stage;
           this.update();

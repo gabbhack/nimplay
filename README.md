@@ -334,7 +334,8 @@ when available and one otherwise.
 
 These five projects select Linux and SDL2 automatically. Edit the example in
 `main.nim` or its drawing and input routines in `studio.nim`. Each closes after
-20 seconds or when you press Esc in the display. Run again to start over.
+20 seconds or when you press Esc in the display. The final drawing stays
+visible after the example exits. Run again to start over.
 
 | Linux option | Extra download, excluding Nim | What it enables |
 | --- | ---: | --- |
@@ -505,8 +506,10 @@ a build leaves the previous deployment in place.
   available. No package installation, native FFI,
   external commands, or multi-file projects.
 - Each run owns a new worker, heap and virtual filesystem. **Stop** terminates
-  the worker. There is a 30-second execution deadline and a 256 KiB output
-  limit shared by stdout and stderr, measured in UTF-8 bytes including newlines.
+  the worker. The default deadline is 30 seconds. Linux runs with a display
+  have two separate 30-second budgets: compilation and display startup, then
+  execution. All test cases share the execution budget. Stdout and stderr
+  share a 256 KiB limit, measured in UTF-8 bytes including newlines.
   A downloaded package is independent of a running instance.
 
 ## Browser tests

@@ -7,7 +7,7 @@ import { bigints, bitMask } from './packages/index.js';
 import { nimonySamples, shapes } from './nimony/index.js';
 import { comparisons } from './nimony/compare.js';
 import { wasm, layout } from './wasm/index.js';
-import { studio } from './linux/studio.js';
+import { studio } from './linux/studio.js?v=2';
 import { paint, balls, life, calculator, mandelbrot } from './linux/graphics.js';
 import { wordSize, sdlWindow } from './linux/index.js';
 
