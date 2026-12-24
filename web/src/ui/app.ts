@@ -15,7 +15,7 @@ import { formatDocument } from './format.ts';
 import { highlight } from './highlight.ts';
 import { createDiff, type DiffPane, type DiffControls } from './diff.ts';
 import { initNavigation } from './navigation.ts';
-import { initCommands, embedded } from './commands.ts';
+import { initCommands, initEmbed, embedded } from './commands.ts';
 import { type Pane, captureProject, toPortableState, toRunInput } from '../domain/project.ts';
 import { readLink, validateState, shareURL } from '../infrastructure/share.ts';
 import {
@@ -842,6 +842,8 @@ export function start({
 
     try {
       if (aborted()) return;
+      const sharing = { share: () => shareURL(getState()), notice, signal };
+      if (embedded) initEmbed(sharing);
       compilers = await catalog(update);
       if (aborted()) return;
       const choices = [...compilers].sort((a, b) => Number(!!b.revision) - Number(!!a.revision));
@@ -867,13 +869,11 @@ export function start({
         current: () => panes[0]?.compiler ?? { id: '' },
       });
       initCommands({
+        ...sharing,
         navigation,
         view,
         copy,
-        notice,
-        signal,
         format: () => formatDocument(editor, notice),
-        share: () => shareURL(getState()),
       });
       closeRegression = regressionView.init({
         compilers,
