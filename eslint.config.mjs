@@ -1,6 +1,5 @@
 import js from '@eslint/js';
 import { defineConfig, globalIgnores } from 'eslint/config';
-import astro from 'eslint-plugin-astro';
 import svelte from 'eslint-plugin-svelte';
 import globals from 'globals';
 import ts from 'typescript-eslint';
@@ -51,8 +50,6 @@ export default defineConfig(
   },
   {
     files: ['**/*.{ts,svelte}'],
-    // Astro produces virtual inline scripts outside the TypeScript projects.
-    ignores: ['**/*.astro/*.ts'],
     extends: [ts.configs.strictTypeChecked],
     rules: {
       // Numeric counts are valid status text. Concise callbacks routinely return void.
@@ -67,10 +64,6 @@ export default defineConfig(
       },
     },
   },
-  {
-    files: ['**/*.astro'],
-    extends: [ts.configs.recommended],
-  },
   svelte.configs.recommended,
   {
     files: ['**/*.svelte'],
@@ -82,9 +75,8 @@ export default defineConfig(
       'svelte/block-lang': ['error', { script: 'ts' }],
     },
   },
-  astro.configs.recommended,
   {
-    files: ['**/*.{astro,svelte,svelte.ts}'],
+    files: ['**/*.{svelte,svelte.ts}'],
     languageOptions: { parserOptions: { parser: ts.parser } },
   },
 );

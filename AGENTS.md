@@ -4,7 +4,7 @@ Read [MIGRATION_PLAN.md](MIGRATION_PLAN.md) for the task order and acceptance cr
 
 ## Project map
 
-`web/src/pages/index.astro` builds the static site in `dist/`. `web/src/ui/Playground.svelte` mounts the controls and loads the client through Vite.
+Vite builds `web/index.html` in `dist/`. `web/src/start.ts` mounts `ui/Playground.svelte`, which loads the workspace on demand.
 
 - `web/src/ui/{workspace,panes,inputs}.svelte.ts` own reactive workspace, pane and input state. `Playground.svelte`, `Pane.svelte`, `Output.svelte` and `Inputs.svelte` render it. `ExamplePicker.svelte` and `Lesson.svelte` handle examples and tutorial notes.
 - `web/src/ui/app.ts` wires commands and startup. `history.ts` tracks project restoration, the saved settings and navigation. `execution.ts` coordinates runs. Keep direct DOM work for CodeMirror in `editor.ts` and `project.ts`, large output in `output.ts` and `diff.ts`, and Linux devices in `linux.ts`.
@@ -20,7 +20,7 @@ Use strict TypeScript throughout `web/src/`, including `<script lang="ts">` in S
 
 Migrate one behavior at a time. Keep one implementation and one owner per state value. Use temporary adapters, then remove the replaced path. Keep unrelated refactors out of bug fixes.
 
-- **Astro** (`web/src/pages/`): build static pages. Mount one client-only Svelte playground. Require no application server.
+- **Vite** (`web/vite.config.mjs`) builds one static page. Keep relative URLs and classic workers. Require no application server.
 - **Svelte 5** (`web/src/ui/`): own presentation, local runes and DOM lifetimes. Preserve CodeMirror documents, undo history, focus and selections. Never share DOM ownership with legacy handlers.
 - **Strict TypeScript** (`web/src/domain/`): keep resolution, snapshots, flags and resource rules pure. Domain imports must work without DOM, network, storage or an Effect runtime.
 - **Effect** (`web/src/application/`): orchestrate I/O, typed failures, retries, cancellation and scoped cleanup. Start with package installation. Keep browser services and Effect Schema validation in `web/src/infrastructure/`.
