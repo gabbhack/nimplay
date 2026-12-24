@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { createScan, estimate } from '../../../public/assets/regression.js';
-  import type { catalog } from '../../../public/assets/compilers.js';
+  import { createScan, estimate } from './regression.js';
+  import type { catalog } from '../infrastructure/compiler-cache.ts';
 
   type Compiler = Awaited<ReturnType<typeof catalog>>[number];
   type Commands = {

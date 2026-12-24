@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
-import { runtime } from '../../web/src/application/runtime.ts';
-import { WorkerClient } from '../../web/src/infrastructure/worker-client.ts';
+import { runtime } from '../application/runtime.ts';
+import { WorkerClient } from '../infrastructure/worker-client.ts';
 
 let request;
 

@@ -1,4 +1,4 @@
-import { maxLines, split, matches } from '../../web/src/domain/diff.ts';
+import { maxLines, split, matches } from '../domain/diff.ts';
 export function createDiff(panes, update, ui) {
 let changes = [], current = -1;
 

@@ -1,4 +1,4 @@
-import { readSettings } from '../../web/src/infrastructure/share.ts';
+import { readSettings } from './share.ts';
 
 const projectPrefix = 'nimplay:project:', draftPrefix = 'nimplay:draft:';
 const latest = 'nimplay:lastDraft', preference = 'nimplay:autosave';

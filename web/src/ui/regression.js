@@ -1,4 +1,5 @@
-import { downloadSize, mb } from './compilers.js';
+import { mb } from '../application/run-job.ts';
+import { downloadSize } from '../infrastructure/compiler-cache.ts';
 
 // Each probe receives whether the result differs from the oldest version.
 function* bisect(count) {
