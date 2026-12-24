@@ -6,7 +6,7 @@ import { normalizeFlags } from '../domain/flags.ts';
 import { formatDocument } from './format.ts';
 import type { DiffControls } from './diff.ts';
 import { initNavigation } from './navigation.ts';
-import { initCommands, initEmbed, embedded } from './commands.ts';
+import { initCommands, embedded } from './commands.ts';
 import { type Pane, captureProject, toPortableState, toRunInput } from '../domain/project.ts';
 import { shareURL } from '../infrastructure/share.ts';
 import { initPackages, packageNames, packageSnapshot, packageLocks } from './package-selection.svelte.ts';
@@ -138,6 +138,19 @@ export function start({
     if (!workspace.restored) throw Error('Wait for the project to load.');
     return shareURL(getState());
   }
+  async function openExample() {
+    let tab: Window | null = null;
+    try {
+      tab = window.open();
+      if (!tab) throw Error('Allow popups or use Share to copy a link.');
+      tab.opener = null;
+      tab.location.replace(await projectLink());
+    } catch (error) {
+      tab?.close();
+      notice(asError(error).message);
+    }
+  }
+
   async function share() {
     try {
       await copy(await projectLink(), 'Link copied');
@@ -217,6 +230,7 @@ export function start({
   }
 
   function shortcut(e: KeyboardEvent) {
+    if (workspace.restored === undefined) return;
     if (e.altKey && e.shiftKey && e.code === 'KeyF' && !document.querySelector('dialog[open]') && !e.repeat) {
       e.preventDefault();
       void formatDocument(editor, notice);
@@ -275,27 +289,27 @@ export function start({
     await history.restore(embedded ? undefined : projectsView.init({ getState, loadState, notice }));
     try {
       if (aborted()) return;
-      const sharing = { share: projectLink, notice, signal };
-      if (embedded) initEmbed(sharing);
-      const compilers = await catalog(workspace.downloadsChanged);
-      if (aborted()) return;
-      workspace.compilers = compilers;
-      history.loadPanes();
       const navigation = initNavigation({
         editor,
         project,
         notice,
-        compilers,
+        compilers: () => workspace.compilers,
         view,
         current: () => panes[0]?.compiler ?? { id: '' },
       });
       initCommands({
-        ...sharing,
+        share: projectLink,
+        notice,
+        signal,
         navigation,
         view,
         copy,
         format: () => formatDocument(editor, notice),
       });
+      const compilers = await catalog(workspace.downloadsChanged);
+      if (aborted()) return;
+      workspace.compilers = compilers;
+      history.loadPanes();
       closeRegression = regressionView.init({
         compilers,
         copy,
@@ -332,7 +346,7 @@ export function start({
 
   return {
     load,
-    embedded,
+    openExample,
     share,
     refreshDownloads,
     run,

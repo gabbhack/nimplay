@@ -31,7 +31,7 @@ interface Navigation {
   editor: Editor;
   project: Project;
   notice: (message: string) => void;
-  compilers: Installation[];
+  compilers: () => Installation[];
   view: (name: 'editor') => void;
   current: () => { id: string };
 }
@@ -317,14 +317,25 @@ export function initNavigation({ editor, project, notice, compilers, view, curre
   }
 
   function stdlib(query = '') {
+    const available = compilers();
+    if (!available.length) {
+      notice('Compiler catalog unavailable.');
+      return;
+    }
     const dialog = panel('standard-library', 'Standard library');
-    libraryBrowser(dialog, compilers, current(), query);
+    libraryBrowser(dialog, available, current(), query);
   }
 
   editor.on('filesChanged', () =>
     document.querySelector<HTMLDialogElement>('#definitions[open], #module-graph[open]')?.close(),
   );
-  return { definition, graph, stdlib };
+  return {
+    definition,
+    graph,
+    get stdlib() {
+      return compilers().length ? stdlib : undefined;
+    },
+  };
 }
 
 interface ModuleNode {

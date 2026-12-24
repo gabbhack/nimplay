@@ -26,8 +26,24 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     assert.equal(await source(page), 'echo 25');
     const projects = page.getByRole('button', { name: 'Projects', exact: true });
     assert.ok(await projects.isEnabled());
-    await projects.click();
+    await page.keyboard.press('Control+k');
+    assert.ok(await page.isVisible('#command-palette'));
+    const commands = await page.locator('#command-list [role=option]').allTextContents();
+    assert.ok(commands.includes('Share link'));
+    assert.ok(commands.includes('Module dependency graph'));
+    assert.doesNotMatch(
+      commands.join(' '),
+      /Duplicate first pane|Compare compilers|Find regression|Browse standard library/,
+    );
+    await page.keyboard.type('local projects');
+    await page.keyboard.press('Enter');
     await page.locator('#project-name').waitFor();
+    await page.click('#close-projects');
+    await setSource(page, 'import std/strutils');
+    await page.click('#editor');
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('F12');
+    assert.match(await page.textContent('#notice'), /Compiler catalog unavailable/);
   });
 
   test('Projects: check inherited flags before the compiler catalog loads', async (t) => {
@@ -119,12 +135,16 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     await requested;
     try {
       assert.equal(await source(page), 'echo "draft"');
-      await setSource(page, 'echo "new edits"');
+      await page.click('#editor');
+      await page.keyboard.press('Control+a');
+      await page.keyboard.type('echo "new edits"');
     } finally {
       resume();
     }
     await page.waitForSelector('#run:enabled');
     assert.equal(await source(page), 'echo "new edits"');
+    await page.keyboard.press('Control+z');
+    assert.equal(await source(page), 'echo "draft"');
   });
 
   async function pausePackageStorage(page) {
@@ -146,6 +166,53 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
       };
     });
   }
+
+  test('Projects: typing before the first restoration cannot be lost on reload', async (t) => {
+    const first = await open(t);
+    const page = await first.context().newPage();
+    await pausePackageStorage(page);
+    await page.goto(first.url() + '#b=ZWNobyAyMg');
+    await page.waitForFunction(() => !!window.resumeStorage);
+    const starter = await source(page);
+    await page.click('#editor', { force: true });
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type('echo 33');
+    const before = await source(page);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await page.reload();
+    await page.waitForFunction(() => !!window.resumeStorage);
+    await page.evaluate(() => window.resumeStorage());
+    await page.waitForSelector('#run:enabled');
+    assert.equal(await source(page), before === starter ? 'echo 22' : before);
+  });
+
+  test('Projects: embedded navigation stays disabled while package storage opens', async (t) => {
+    const first = await open(t);
+    await setSource(first, 'echo 10');
+    await first.click('#projects');
+    const page = await first.context().newPage();
+    await pausePackageStorage(page);
+    await page.goto(first.url() + '?embed=1#b=ZWNobyAyMg');
+    await page.waitForFunction(() => !!window.resumeStorage);
+    const brand = page.locator('.brand');
+    await brand.click({ force: true });
+    await page.evaluate(() => window.resumeStorage());
+    await page.waitForSelector('#run:enabled');
+    assert.equal(page.context().pages().length, 2);
+    assert.equal(await source(page), 'echo 22');
+    await setSource(page, 'echo 33');
+    const opened = page.context().waitForEvent('page');
+    await brand.press('Enter');
+    const full = await opened;
+    await full.waitForSelector('#run:enabled');
+    assert.equal(await source(full), 'echo 33');
+    assert.equal(await full.evaluate(() => window.opener), null);
+    await page.evaluate(() => {
+      window.open = () => null;
+    });
+    await brand.click();
+    await page.getByText(/Allow popups/).waitFor();
+  });
 
   test('Projects: Share waits for the restored project and works without a catalog', async (t) => {
     const first = await open(t);

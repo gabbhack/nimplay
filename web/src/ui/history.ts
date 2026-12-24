@@ -87,7 +87,7 @@ export function projectHistory(
       workspace.restored = true;
       return;
     }
-    workspace.restored = false;
+    if (currentUrl) workspace.restored = false;
     const next = typeof entry === 'number' ? entry : currentUrl ? position + 1 : 0;
     let link;
     try {
