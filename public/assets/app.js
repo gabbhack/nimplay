@@ -1,19 +1,19 @@
-import { catalog, mb, sizeOf, downloadSize, cacheChanges, refreshCache } from './compilers.js?v=11';
-import { examples, initExamples, clearLesson } from './examples.js?v=12';
+import { catalog, mb, sizeOf, downloadSize, cacheChanges, refreshCache } from './compilers.js?v=12';
+import { examples, initExamples, clearLesson } from './examples.js?v=13';
 import { normalizeFlags } from './flags.js';
 import { initInput, renderRuntime } from './runtime.js?v=2';
-import { initRuntime, devices } from './linux.js?v=4';
+import { initRuntime, devices } from './linux.js?v=5';
 import { formatDocument } from './format.js';
 import { highlight } from './highlight.js';
 import { initDiff, clearHighlights, renderDiff } from './diff.js';
-import { initRegression } from './regression.js?v=5';
-import { initNavigation } from './navigation.js?v=5';
+import { initRegression } from './regression.js?v=6';
+import { initNavigation } from './navigation.js?v=6';
 import { initCommands, embedded } from './commands.js';
 import { initOffline } from './offline.js';
 import { initProjects } from './projects.js';
-import { readLink, validateState, shareURL } from './share.js?v=2';
-import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js?v=8';
-import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js?v=14';
+import { readLink, validateState, shareURL } from './share.js?v=3';
+import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js?v=9';
+import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js?v=15';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];

@@ -119,7 +119,7 @@ class Installations {
     this.files = new Map();
     // Standalone download rows: Linux components are shared across versions,
     // not required for a WASI installation and removable independently.
-    const labels = { core: 'Linux ARM64', display: 'Linux · SDL2 / X11', audio: 'Linux · ALSA', smp: 'Linux · SMP' };
+    const labels = { core: 'Linux ARM64', display: 'Linux · SDL2 / SDL3 / X11', audio: 'Linux · ALSA', smp: 'Linux · SMP' };
     const assets = entries.find(c => c.linux)?.linux;
     this.layers = {};
     if (assets) {
@@ -539,13 +539,17 @@ class Compiler {
       this.update();
       // v1 ignored format and always ran the source. Also nest the payload so
       // a stale worker served at the new URL cannot read the source or files.
-      worker = new Worker(new URL('./worker.js?v=10', import.meta.url));
+      worker = new Worker(new URL('./worker.js?v=11', import.meta.url));
       const files = Object.fromEntries(required.map((file, i) => [file.name, data[i]]));
       return await new Promise((resolve, reject) => {
         signal.onabort = () => resolve();
-        const deadline = () => setTimeout(() => reject(Error('Execution timed out after 30 seconds.')), 30000);
+        const deadline = (seconds = 30) => setTimeout(() =>
+          reject(Error(`Execution timed out after ${seconds} seconds.`)), seconds * 1000);
         let startingDisplay = linux?.display;
-        timer = deadline();
+        // GUI toolkits can embed several MiB of fonts in generated C. Bound
+        // that startup separately; never extend a test's execution budget.
+        const large = startingDisplay && project.packages?.reduce((n, pkg) => n + pkg.size, 0) >= 4 * 1024 * 1024;
+        timer = deadline(large ? 120 : 30);
         worker.onerror = event => reject(Error(event.message || 'Compiler worker stopped.'));
         worker.onmessage = ({ data }) => {
           if (linux && (data.frame || data.pcm)) {

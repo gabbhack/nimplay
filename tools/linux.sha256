@@ -44,3 +44,5 @@ e428430d129d033e9aade5fca95dc8cb64c7b2809961916b9b06f77186670e65 display https:/
 d3e30d012a3445222b0b4a28f1d4d97ce67387f8b48561921111696da174f0de display https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/zlib-1.4-r0.apk
 648f11d990084544154547aa31cd5099d84d30f38cb1f589c785ebc6fd2be5bd display https://repo-default.voidlinux.org/current/aarch64/libglvnd-1.7.1_2.aarch64-musl.xbps
 a78c94324d215f874a6e6f29c3aa889f0755596ea952865f98ef64c06806a1c1 display https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/xkeyboard-config-2.47-r0.apk
+7be8e42c09f90859977f5ad7b0216e7612c76773cc8c2b59aaca6762d3230c4f display https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/sdl3-3.4.10-r0.apk
+4183a9c009120835d761091f889e4ce86ad1e31427e62ea47edccb3c5503fbfa display https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/freetype-dev-2.14.3-r0.apk
