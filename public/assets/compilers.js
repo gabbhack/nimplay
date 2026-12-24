@@ -539,7 +539,7 @@ class Compiler {
       this.update();
       // v1 ignored format and always ran the source. Also nest the payload so
       // a stale worker served at the new URL cannot read the source or files.
-      worker = new Worker(new URL('./worker.js?v=12', import.meta.url));
+      worker = new Worker(new URL('./worker.js', import.meta.url));
       const files = Object.fromEntries(required.map((file, i) => [file.name, data[i]]));
       return await new Promise((resolve, reject) => {
         signal.onabort = () => resolve();

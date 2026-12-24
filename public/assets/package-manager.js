@@ -1,8 +1,8 @@
-import { packageRef } from './package-files.js?v=1';
+import { packageRef } from './package-files.js';
 import {
   registry, canonicalSelection, projectGraph, resolvePackages, download, install, remove,
   checkLimits, matchesRef, mismatch, packageLimit,
-} from './packages.js?v=11';
+} from './packages.js';
 
 const $ = selector => document.querySelector(selector);
 const button = $('#packages');
