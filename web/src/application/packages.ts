@@ -29,7 +29,7 @@ export const initialPackages = Effect.map(Storage, (db) => {
   // Transfer ownership so the runtime cannot retain removed package blobs.
   const initial = db.initial;
   db.initial = new Map();
-  return initial;
+  return { stored: initial, storageWarning: db.warning ?? '' };
 });
 export const loadRegistry = Effect.flatMap(RegistryService, (load) =>
   Effect.tryPromise({ try: (signal) => load(signal), catch: failure }),

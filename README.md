@@ -248,10 +248,14 @@ echo initBigInt(2).pow(100)
   in IndexedDB if available, or kept in memory for this tab. **Remove** also
   removes dependencies unless the project explicitly selects them or another
   package still needs them. Installs that depend on tab-only sources stay in the
-  same tab. Each write uses the latest cache shared across tabs. If removal
-  fails, use **Retry removal**; the package stays installed until the change is
-  saved. To update a package, remove and download it again. The combined limit
-  is 128 packages, 4,096 files and 64 MiB total. If a recipient's cached
+  same tab. Each write uses the latest cache shared across tabs.
+  Packages with legacy names over 128 characters and their dependents stay
+  cached for older releases. Other packages remain available. If a record is
+  invalid or a dependency is missing, **Packages** explains why writes are
+  blocked. Restore the cache and reload to resume changes.
+  If removal fails, use **Retry removal**. The package stays installed until
+  the change is saved. To update a package, remove and download it again.
+  The combined limit is 128 packages, 4,096 files and 64 MiB total. If a recipient's cached
   dependencies and unresolved pins exceed the package limit, the project
   keeps its original pins and pauses package use. Choose **Omit** to narrow
   the selection without uninstalling anything.

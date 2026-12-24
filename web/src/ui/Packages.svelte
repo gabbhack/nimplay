@@ -242,6 +242,9 @@
           Retry
         </button>{/if}
     </div>
+    {#if selection.storageWarning && selection.storageWarning !== problem}
+      <div role="status">{selection.storageWarning}</div>
+    {/if}
     <div id="package-transfer" hidden={!transfer}>
       <span role="status">{transfer}</span><button onclick={() => request?.abort()}>Cancel</button>
     </div>
