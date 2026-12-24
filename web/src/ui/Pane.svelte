@@ -1,14 +1,24 @@
-<script>
+<script lang="ts">
   import { jspi, smp, mb } from '../application/run-job.ts';
 
-  let { row, groups, actions, batch, count, limit } = $props();
+  import type { Actions, PlaygroundState } from './app.ts';
+  type Props = Pick<PlaygroundState, 'groups' | 'batch' | 'limit'> & {
+    row: PlaygroundState['rows'][number];
+    actions: Actions;
+    count: number;
+  };
+  let { row, groups, actions, batch, count, limit }: Props = $props();
   const { pane, compiler, format, linux, result, unavailable, stage, missing, stale } = $derived(row);
   const busy = $derived(batch || !!stage);
   const macro = $derived(format === 'macro');
   const linuxVisible = $derived(format === 'run' && (compiler.supportsLinux || !!linux));
   const flagTitle = $derived('Pane flags · ' + (row.flags || 'Default'));
   const verb = $derived(
-    format === 'check' ? 'Check' : format === 'run' ? 'Run' : 'Generate ' + actions.formats[format],
+    format === 'check'
+      ? 'Check'
+      : format === 'run'
+        ? 'Run'
+        : 'Generate ' + (actions.formats[format] ?? format),
   );
   const runTitle = $derived(
     unavailable ||
@@ -16,7 +26,7 @@
         ? 'Stop'
         : !missing
           ? verb
-          : `Download & ${verb[0].toLowerCase() + verb.slice(1)} · ${mb(missing)}`),
+          : `Download & ${verb.charAt(0).toLowerCase() + verb.slice(1)} · ${mb(missing)}`),
   );
   const status = $derived(
     unavailable
@@ -38,7 +48,7 @@
                   : 'Ready',
   );
 
-  function attach(element) {
+  function attach(element: HTMLElement) {
     pane.el = element;
     return () => {
       pane.el = null;
@@ -49,15 +59,18 @@
   function rememberDevices() {
     if (linux) devices = { display: linux.display, audio: linux.audio };
   }
-  function changeRuntime(event) {
+  function changeRuntime(event: Event & { currentTarget: HTMLSelectElement }) {
     rememberDevices();
     actions.configure(pane, {
       linux: event.currentTarget.value === 'linux' ? { mode: 'single', ...devices } : undefined,
     });
   }
 
-  function setting(key, value) {
-    actions.configure(pane, { linux: { ...linux, [key]: value } });
+  function setting(update: Partial<NonNullable<typeof linux>>) {
+    if (linux) actions.configure(pane, { linux: { ...linux, ...update } });
+  }
+  function changeMode(mode: string) {
+    if (mode === 'single' || mode === 'threads' || mode === 'smp') setting({ mode });
   }
 </script>
 
@@ -168,7 +181,7 @@
       aria-label="Linux CPU and threads"
       disabled={busy}
       value={linux?.mode ?? 'single'}
-      onchange={(e) => setting('mode', e.currentTarget.value)}
+      onchange={(e) => changeMode(e.currentTarget.value)}
     >
       <option value="single">1 CPU</option>
       <option value="threads" disabled={!compiler.threads}>1 CPU · Threads</option>
@@ -180,7 +193,7 @@
         class="linux-display"
         checked={linux?.display}
         disabled={busy}
-        onchange={(e) => setting('display', e.currentTarget.checked)}
+        onchange={(e) => setting({ display: e.currentTarget.checked })}
       />SDL2 / SDL3 / X11
     </label>
     <label>
@@ -189,7 +202,7 @@
         class="linux-audio"
         checked={linux?.audio}
         disabled={busy}
-        onchange={(e) => setting('audio', e.currentTarget.checked)}
+        onchange={(e) => setting({ audio: e.currentTarget.checked })}
       />ALSA audio
     </label>
     <small>

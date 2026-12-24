@@ -1,3 +1,4 @@
+import type { PackageNode } from './packages.ts';
 import type { ProjectSelection } from './selection.ts';
 
 export interface Input {
@@ -22,11 +23,7 @@ export interface ProjectState extends ProjectSelection {
   inputs: Input[];
 }
 
-interface PackageFiles {
-  name: string;
-  sha?: string;
-  files: { path: string; data: Blob }[];
-}
+type PackageFiles = Pick<PackageNode, 'name' | 'sha' | 'files'>;
 
 export interface RunSnapshot {
   state: ProjectState;

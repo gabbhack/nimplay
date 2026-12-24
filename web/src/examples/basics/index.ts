@@ -1,3 +1,5 @@
+import type { ProjectState } from '../../domain/project.ts';
+
 const prelude = 'when not declared(echo):\n  import std/syncio\n\n';
 
 export const basics = [
@@ -199,5 +201,5 @@ proc greeting*(): string =
       `const pilot* {.strdefine.} = "guest"
 `,
     ],
-  ],
+  ] satisfies ProjectState['modules'],
 };

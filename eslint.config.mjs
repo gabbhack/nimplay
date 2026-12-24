@@ -35,12 +35,13 @@ export default defineConfig(
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
-    files: ['public/**/*.js', 'web/src/**/*.{js,svelte}'],
-    ignores: ['web/src/workers/**'],
-    languageOptions: { globals: { ...globals.browser, CodeMirror: 'readonly' } },
+    files: ['web/src/**/*.{js,mjs,cjs,jsx}'],
+    rules: {
+      'no-restricted-syntax': ['error', { selector: 'Program', message: 'Use TypeScript in web/src.' }],
+    },
   },
   {
-    files: ['src/*.js', 'web/src/workers/*.js'],
+    files: ['src/*.js'],
     languageOptions: { globals: globals.worker },
   },
   {
@@ -49,7 +50,7 @@ export default defineConfig(
     languageOptions: { globals: { ...globals.serviceworker, files: 'readonly', revision: 'readonly' } },
   },
   {
-    files: ['**/*.ts'],
+    files: ['**/*.{ts,svelte}'],
     // Astro produces virtual inline scripts outside the TypeScript projects.
     ignores: ['**/*.astro/*.ts'],
     extends: [ts.configs.strictTypeChecked],
@@ -61,23 +62,29 @@ export default defineConfig(
     languageOptions: {
       parserOptions: {
         project: ['web/tsconfig.json', 'web/tsconfig.worker.json', 'tests/tsconfig.json'],
+        extraFileExtensions: ['.svelte'],
         tsconfigRootDir: import.meta.dirname,
       },
     },
   },
   {
-    files: ['**/*.{astro,svelte}'],
+    files: ['**/*.astro'],
     extends: [ts.configs.recommended],
   },
   svelte.configs.recommended,
   {
     files: ['**/*.svelte'],
+    languageOptions: { globals: globals.browser },
     // The Svelte version understands runes and property bindings.
-    rules: { 'prefer-const': 'off', 'svelte/prefer-const': 'error' },
+    rules: {
+      'prefer-const': 'off',
+      'svelte/prefer-const': 'error',
+      'svelte/block-lang': ['error', { script: 'ts' }],
+    },
   },
   astro.configs.recommended,
   {
-    files: ['**/*.{astro,svelte}'],
+    files: ['**/*.{astro,svelte,svelte.ts}'],
     languageOptions: { parserOptions: { parser: ts.parser } },
   },
 );

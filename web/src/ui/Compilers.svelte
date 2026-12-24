@@ -1,12 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { mb } from '../application/run-job.ts';
-  import { sizeOf, type catalog } from '../infrastructure/compiler-cache.ts';
-  import { offlineRegistration, toggleOffline } from '../infrastructure/offline.js';
+  import { mb, type RunJob } from '../application/run-job.ts';
+  import { sizeOf, type Installation as Compiler } from '../infrastructure/compiler-cache.ts';
+  import { offlineRegistration, toggleOffline } from '../infrastructure/offline.ts';
 
-  type Compiler = Awaited<ReturnType<typeof catalog>>[number];
   type Pane = {
-    compiler: ReturnType<Compiler['fork']>;
+    compiler: RunJob | { installation?: undefined };
     format: string;
     linux?: import('../domain/project.ts').Pane['linux'];
   };
@@ -27,8 +26,8 @@
         registration = value;
         busy = false;
       })
-      .catch((error) => {
-        message = error.message;
+      .catch((error: unknown) => {
+        message = error instanceof Error ? error.message : String(error);
       });
   });
 
@@ -46,11 +45,11 @@
   }
 
   function row(c: Compiler, panes: Pane[]) {
-    const uses = (p: Pane) =>
+    const uses = (p: Pane): p is Pane & { compiler: RunJob } =>
       p.compiler.installation === c ||
-      (p.compiler.installation &&
+      (!!p.compiler.installation &&
         c.engine === 'Linux' &&
-        p.linux &&
+        !!p.linux &&
         p.format === 'run' &&
         p.compiler.layersFor(p.linux).includes(c));
     const jobs = panes.filter(uses).map((p) => p.compiler);
@@ -58,7 +57,7 @@
     const problem = !c.stage && !c.installed && [c, ...jobs].find((job) => c.canRetry(job))?.error;
     const resumable = !active && c.partial && !c.installed;
     const removeLabel = c.removalError ? 'Retry removal' : 'Remove';
-    const progress = active || c;
+    const progress: RunJob | Compiler = active || c;
     return {
       compiler: c,
       removeLabel,
@@ -85,11 +84,11 @@
       downloading: progress.stage === 'Downloading',
       bytes: progress.bytes || 0,
       size: progress.transferSize || progress.size,
-      activate() {
-        if (panes.some((p) => p.compiler.stage && uses(p))) return;
+      activate: () => {
+        if (panes.some((p) => uses(p) && p.compiler.stage)) return;
         if (c.stage) c.request?.abort();
-        else if (c.installed) c.remove();
-        else c.install(panes.map((p) => p.compiler));
+        else if (c.installed) void c.remove();
+        else void c.install(panes.flatMap(({ compiler }) => (compiler.installation ? [compiler] : [])));
       },
     };
   }
@@ -97,7 +96,7 @@
   export function refresh(compilers: Compiler[], panes: Pane[]) {
     if (!dialog.open) return;
     const inventory = compilers[0]?.store.inventory || [];
-    const selected = panes.map((pane) => pane.compiler.installation).filter(Boolean);
+    const selected = panes.map((pane) => pane.compiler.installation).filter((c) => c !== undefined);
     const choices = [...compilers].sort((a, b) => Number(!!b.revision) - Number(!!a.revision));
     rows = Array.from(new Set([...selected, ...choices, ...inventory]), (c) => row(c, panes));
     total = sizeOf(inventory);
@@ -145,7 +144,7 @@
           {#if item.removable}
             <button
               onclick={() => {
-                if (!item.compiler.stage) item.compiler.remove();
+                if (!item.compiler.stage) void item.compiler.remove();
               }}
             >
               {item.removeLabel}

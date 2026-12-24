@@ -1,15 +1,38 @@
-<script>
+<script lang="ts">
   import { flushSync, onMount } from 'svelte';
-  import Packages, { packageButton } from './Packages.svelte';
+  import Packages from './Packages.svelte';
+  import { packageButton } from './package-selection.svelte.ts';
+  import type { Actions, Controls, PlaygroundState } from './app.ts';
   import Compilers from './Compilers.svelte';
   import Projects from './Projects.svelte';
   import Regression from './Regression.svelte';
   import Flags from './Flags.svelte';
   import Pane from './Pane.svelte';
 
-  let packagesView, compilersView, projectsView, regressionView, flagDialog, editorHost;
-  let actions = $state.raw();
-  let state = $state.raw({ rows: [], disabled: true, label: 'Run' });
+  type Dialog = { open(): void };
+  let packagesView: Dialog,
+    compilersView: Controls['compilersView'],
+    projectsView: Controls['projectsView'] & Dialog,
+    regressionView: Controls['regressionView'] & Dialog,
+    flagDialog: Controls['flagDialog'],
+    editorHost: HTMLElement;
+  let actions = $state.raw<Actions>();
+  let screen = $state.raw<PlaygroundState>({
+    rows: [],
+    disabled: true,
+    label: 'Run',
+    flags: '',
+    groups: [],
+    limit: 0,
+    failure: '',
+    title: '',
+    running: false,
+    batch: false,
+    ready: false,
+    projectsReady: false,
+    compare: false,
+    diff: false,
+  });
   let view = $state('editor'),
     width = $state(55);
   let diff = $state(false),
@@ -20,11 +43,11 @@
   let count = $state(0),
     current = $state(0);
 
-  function split(percent) {
+  function split(percent: number) {
     width = Math.min(70, Math.max(30, percent));
   }
 
-  const ui = {
+  const ui: Controls['ui'] = {
     view(name) {
       document.body.dataset.view = name;
       view = name;
@@ -32,7 +55,7 @@
     render(next) {
       // Attach keyed output hosts before the renderer updates a result or canvas.
       flushSync(() => {
-        state = next;
+        screen = next;
       });
     },
     changes(total, selected = 0) {
@@ -59,7 +82,7 @@
   onMount(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    function launch(workspace) {
+    function launch(workspace: typeof import('../workspace.ts')) {
       if (signal.aborted) return;
       actions = workspace.start({
         compilersView,
@@ -72,7 +95,7 @@
       });
       return actions.load();
     }
-    void import('../workspace.js').then(launch);
+    void import('../workspace.ts').then(launch);
     return () => controller.abort();
   });
 </script>
@@ -119,8 +142,8 @@
   </button>
   <a class="github" href="https://github.com/gabbhack/nimplay" target="_blank" rel="noopener">GitHub ↗</a>
   <div id="actions">
-    <button id="run" title={state.title} disabled={state.disabled} onclick={actions?.run}>
-      <svg><use href={state.running ? '#stop' : '#play'} /></svg><span>{state.label}</span>
+    <button id="run" title={screen.title} disabled={screen.disabled} onclick={actions?.run}>
+      <svg><use href={screen.running ? '#stop' : '#play'} /></svg><span>{screen.label}</span>
     </button>
   </div>
 </header>
@@ -135,15 +158,15 @@
     Output
   </button>
 </nav>
-<main style:--split={width + '%'}>
+<main style:--split={`${width}%`}>
   <section id="source" aria-label="Source code">
     <div class="toolbar">
       <label class="picker">
         Examples<svg><use href="#down" /></svg>
         <select
           id="examples"
-          disabled={!state.ready || state.running}
-          onchange={actions?.example}
+          disabled={!screen.ready || screen.running}
+          onchange={(e) => actions?.example(e.currentTarget)}
           aria-label="Load an example"
         >
           <option value="" disabled selected>Examples</option>
@@ -151,7 +174,7 @@
       </label>
       <button
         id="projects"
-        disabled={!state.projectsReady}
+        disabled={!screen.projectsReady}
         onclick={() => projectsView.open()}
         aria-haspopup="dialog"
       >
@@ -159,8 +182,8 @@
       </button>
       <button
         id="flags"
-        class={{ active: !!state.flags }}
-        title={state.flags || 'Compiler flags'}
+        class={{ active: !!screen.flags }}
+        title={screen.flags || 'Compiler flags'}
         onclick={() => actions?.editFlags()}
         aria-haspopup="dialog"
       >
@@ -222,7 +245,7 @@
       <button
         id="regression"
         aria-haspopup="dialog"
-        disabled={!state.ready}
+        disabled={!screen.ready}
         onclick={() => regressionView.open()}
       >
         Find regression
@@ -230,16 +253,16 @@
       <button
         id="diff"
         aria-pressed={diff}
-        hidden={state.rows.length < 2}
-        disabled={!state.diff}
+        hidden={screen.rows.length < 2}
+        disabled={!screen.diff}
         onclick={() => {
           diff = !diff;
-          actions.update();
+          actions?.update();
         }}
       >
         Diff
       </button>
-      <button id="compare" disabled={!state.compare} onclick={actions?.compare}>
+      <button id="compare" disabled={!screen.compare} onclick={actions?.compare}>
         <svg><use href="#plus" /></svg>Compare
       </button>
     </div>
@@ -261,17 +284,19 @@
       </label>
     </div>
     <div id="panes" onscrollcapture={actions?.scroll}>
-      {#if state.failure}{state.failure}{/if}
-      {#each state.rows as row (row.pane)}
-        <Pane
-          {row}
-          {actions}
-          groups={state.groups}
-          batch={state.batch}
-          limit={state.limit}
-          count={state.rows.length}
-        />
-      {/each}
+      {#if screen.failure}{screen.failure}{/if}
+      {#if actions}
+        {#each screen.rows as row (row.pane)}
+          <Pane
+            {row}
+            {actions}
+            groups={screen.groups}
+            batch={screen.batch}
+            limit={screen.limit}
+            count={screen.rows.length}
+          />
+        {/each}
+      {/if}
     </div>
   </section>
 </main>

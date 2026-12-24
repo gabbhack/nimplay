@@ -1,6 +1,6 @@
 // Lex the output of the bundled backends, not the Nim source in the editor.
 // First match wins: comments and literals must hide keywords inside them.
-function syntax(rules) {
+function syntax(rules: Record<string, RegExp>) {
   const names = Object.keys(rules);
   const pattern = new RegExp(
     Object.values(rules)
@@ -72,16 +72,27 @@ const expansion = syntax({
   number,
 });
 const tree = syntax({ string, type: /(?<= : )[^\n]+/, keyword: /\b[A-Z]\w*/, number });
-const formats = { c, cpp: c, js, llvm, nif, wat, macro: expansion, arc: expansion, ast: tree, typed: tree };
+const formats: Record<string, ReturnType<typeof syntax>> = {
+  c,
+  cpp: c,
+  js,
+  llvm,
+  nif,
+  wat,
+  macro: expansion,
+  arc: expansion,
+  ast: tree,
+  typed: tree,
+};
 
-function paint(block, { pattern, names }) {
+function paint(block: Element, { pattern, names }: ReturnType<typeof syntax>) {
   const text = block.textContent;
   const content = document.createDocumentFragment();
   let offset = 0;
   for (const token of text.matchAll(pattern)) {
     if (offset < token.index) content.append(text.slice(offset, token.index));
     const span = document.createElement('span');
-    span.className = 'cm-' + names.find((_, i) => token[i + 1] !== undefined);
+    span.className = 'cm-' + (names.find((_, i) => token[i + 1] !== undefined) ?? '');
     span.textContent = token[0];
     content.append(span);
     offset = token.index + token[0].length;
@@ -92,22 +103,24 @@ function paint(block, { pattern, names }) {
 
 // A JS file can contain the entire runtime. Keep plain, selectable text off
 // screen and only create token spans for the visible blocks and their neighbours.
-export function highlight(code, format, root) {
-  if (!formats[format]) return;
+export function highlight(code: HTMLElement, format: string, root: Element | null) {
+  const rules = formats[format];
+  if (!rules) return;
   // Replacing either endpoint's text node moves the browser selection to the
   // start of its block. Defer just those blocks until the endpoints move.
-  const pending = new Map();
-  function flush() {
-    const { anchorNode, focusNode } = document.getSelection();
+  const pending = new Map<Element, boolean>();
+  const flush = () => {
+    const selection = document.getSelection();
     for (const [block, visible] of pending) {
-      if (block.contains(anchorNode) || block.contains(focusNode)) continue;
-      if (visible) paint(block, formats[format]);
+      if (selection && (block.contains(selection.anchorNode) || block.contains(selection.focusNode)))
+        continue;
+      if (visible) paint(block, rules);
       else block.replaceChildren(block.textContent);
       pending.delete(block);
     }
     if (pending.size) document.addEventListener('selectionchange', flush);
     else document.removeEventListener('selectionchange', flush);
-  }
+  };
   const observer = new IntersectionObserver(
     (entries) => {
       for (const { target, isIntersecting } of entries) {
@@ -122,7 +135,7 @@ export function highlight(code, format, root) {
   // Diff owns the marks and the line-limit note. Only decorate the code within.
   for (const node of [...code.childNodes]) {
     const text = node.nodeName === 'MARK' ? node.firstChild : node;
-    if (text?.nodeType !== Node.TEXT_NODE || text.data === '\n') continue;
+    if (!(text instanceof Text) || text.data === '\n') continue;
     const blocks = document.createDocumentFragment();
     const data = text.data;
     for (let start = 0; start < data.length;) {
