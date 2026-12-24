@@ -64,23 +64,48 @@ export function devices(el, linux) {
           worker.postMessage({ key: event.code, down });
         });
       }
-      listen('blur', () => {
+      // A mouse chord has just one pointerdown and one pointerup. The
+      // intermediate presses and releases are reported on pointermove.
+      const buttons = [[1, 'left'], [2, 'right'], [4, 'middle']];
+      let pointer = null, held = 0, x, y;
+      function setButtons(next) {
+        for (const [mask, button] of buttons) {
+          if ((held ^ next) & mask) worker.postMessage({ x, y, button, down: !!(next & mask) });
+        }
+        held = next;
+      }
+      function releasePointer() {
+        pointer = null;
+        setButtons(0);
+      }
+      function blur() {
+        releasePointer();
         for (const key of pressed) worker.postMessage({ key, down: false });
         pressed.clear();
-      });
+      }
+      listen('blur', blur);
+      window.addEventListener('blur', blur, { signal: events.signal });
       listen('contextmenu', event => event.preventDefault());
+      for (const type of ['pointercancel', 'lostpointercapture']) {
+        listen(type, event => { if (event.pointerId === pointer) releasePointer(); });
+      }
       for (const type of ['pointermove', 'pointerdown', 'pointerup']) {
         listen(type, event => {
-          const down = type === 'pointerdown';
-          if (down) {
+          if (pointer !== null && event.pointerId !== pointer) return;
+          if (type === 'pointerdown') {
             canvas.focus();
-            canvas.setPointerCapture(event.pointerId);
+            pointer = event.pointerId;
+            canvas.setPointerCapture(pointer);
           }
           const rect = canvas.getBoundingClientRect();
-          const x = (event.clientX - rect.left) * canvas.width / rect.width;
-          const y = (event.clientY - rect.top) * canvas.height / rect.height;
-          const button = type !== 'pointermove' && ['left', 'middle', 'right'][event.button];
-          worker.postMessage({ x, y, button, down });
+          x = (event.clientX - rect.left) * canvas.width / rect.width;
+          y = (event.clientY - rect.top) * canvas.height / rect.height;
+          // Ignore drags begun elsewhere or already cancelled. The worker
+          // moves to (x, y) before applying each button change.
+          const next = event.pointerId === pointer ? event.buttons & 7 : 0;
+          if (held === next) worker.postMessage({ x, y });
+          else setButtons(next);
+          if (type === 'pointerup') pointer = null;
         });
       }
     },
