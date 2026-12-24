@@ -393,10 +393,14 @@ interrupts the program and clears the display. Run again to start over.
 
 ### Desktop GUI packages
 
-[Open the pinned nimvcl project][nimvcl-demo] and choose **Packages → nimvcl →
-Download**. This also installs `sdl3`. The link selects Nim 2.4.4, **Linux
-ARM64 → 1 CPU** and **SDL2 / SDL3 / X11**. Click **Run**, then **OK** near
-the bottom of the form to open the **Hello** dialog:
+Both examples use Nim 2.4.4 with **Linux ARM64** and **SDL2 / SDL3 / X11**.
+The links include the source, package revisions and runtime settings.
+
+#### nimvcl: message dialog
+
+[Open the nimvcl project][nimvcl-demo] and choose **Packages → nimvcl → Download**.
+This also installs `sdl3`. Click **Run**, then **OK** at the bottom of the form
+to open the **Hello** dialog.
 
 ```nim
 import nimvcl
@@ -411,16 +415,25 @@ when isMainModule:
   Application.run(newMainForm())
 ```
 
-![NimPlay running the nimvcl form and its Hello dialog in Chromium](screenshots/nimvcl.png)
+![NimPlay showing the nimvcl source beside a running form and its Hello dialog](screenshots/nimvcl.png)
+
+#### retroui: greeting form
+
+[Open the retroui project][retroui-demo] and choose **Packages → retroui → Download**.
+Click **Run**, then **Greet** to see **Hello, World!** Change the name and click
+**Greet** again to update the greeting.
+
+![NimPlay showing the retroui source beside a form with World in the name field and Hello, World! below the buttons](screenshots/retroui.png)
+
+The retroui link selects **1 CPU · Threads** and sets **Flags** to
+`-d:retroNoSimd -d:retroLean -d:release`. This uses the library's lightweight
+build without SIMD intrinsics that TinyCC cannot compile.
+
+Other GUI packages may need native libraries the guest doesn't provide.
+For instance, `nimx` installs, but this guest has no OpenGL renderer.
 
 [nimvcl-demo]: https://nimplay.eu.org/#b=aW1wb3J0IG5pbXZjbAoKZm9ybSBNYWluRm9ybToKICBjYXB0aW9uID0gIkRlbW8iOyB3aWR0aCA9IDQwMDsgaGVpZ2h0ID0gMzAwCiAgQnV0dG9uIG9rQnRuOgogICAgY2FwdGlvbiA9ICImT0siOyBhbGlnbiA9IGFsQm90dG9tCiAgICBvbkNsaWNrID0gcHJvYyhzZW5kZXI6IENvbnRyb2wpID0gc2hvd01lc3NhZ2UoIkhlbGxvIikKCndoZW4gaXNNYWluTW9kdWxlOgogIEFwcGxpY2F0aW9uLnJ1bihuZXdNYWluRm9ybSgpKQo&p=nimvcl@834e15fe607f00aaf1a34b13fd0e6dbb7735ba0b&v=2.4.4&o=W3sibGludXgiOnsibW9kZSI6InNpbmdsZSIsImRpc3BsYXkiOnRydWUsImF1ZGlvIjpmYWxzZX19XQ&r=eyJuaW12Y2wiOiI4MzRlMTVmZTYwN2YwMGFhZjFhMzRiMTNmZDBlNmRiYjc3MzViYTBiIiwic2RsMyI6IjMyMTEyYjk0Nzg2YTAxMzBlOTcyNmEwOTk2OTZlYWVhYTM1YmMxMWUifQ
-
-For `retroui` at `f104469e3e7c943e5739cf8c94909fe719338ee6`, select
-**1 CPU · Threads** instead and set **Flags** to
-`-d:retroNoSimd -d:retroLean -d:release`. This uses the library's lightweight
-build without SIMD intrinsics that TinyCC cannot compile. Downloading a
-package doesn't guarantee that all its native dependencies are available:
-for instance, `nimx` installs, but this guest has no OpenGL renderer.
+[retroui-demo]: https://nimplay.eu.org/#b=aW1wb3J0IHJldHJvdWkKCnZhciBuYW1lID0gIldvcmxkIgp2YXIgZ3JlZXRpbmcgPSAiIgoKYXBwICJIZWxsbyIsIDMyMCwgMTIwOgogIHJvdyhbNTAsIC0xXSk6CiAgICBsYWJlbCAiJk5hbWU6IgogICAgZWRpdCBuYW1lCiAgcm93OgogICAgaWYgYnV0dG9uKCImR3JlZXQiLCBpc0RlZmF1bHQgPSB0cnVlKToKICAgICAgZ3JlZXRpbmcgPSAiSGVsbG8sICIgJiBuYW1lICYgIiEiCiAgICBpZiBidXR0b24oIkUmeGl0Iik6IHF1aXRBcHAoKQogIGxhYmVsIGdyZWV0aW5n&p=retroui@f104469e3e7c943e5739cf8c94909fe719338ee6&v=2.4.4&o=W3sibGludXgiOnsibW9kZSI6InRocmVhZHMiLCJkaXNwbGF5Ijp0cnVlLCJhdWRpbyI6ZmFsc2V9fV0&flags=-d%3AretroNoSimd%20-d%3AretroLean%20-d%3Arelease&r=eyJyZXRyb3VpIjoiZjEwNDQ2OWUzZTdjOTQzZTU3MzljZjhjOTQ5MDlmZTcxOTMzOGVlNiJ9
 
 ## Generated code
 
