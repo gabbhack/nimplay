@@ -82,8 +82,7 @@ function resolveSelection() {
 }
 
 export function packageSnapshot() {
-  const { active, overLimit } = projectGraph(installed, roots, locks, !!index);
-  return conflict || overLimit ? [] : active.filter(pkg => !mismatch(pkg, roots, locks));
+  return conflict ? [] : projectGraph(installed, roots, locks, !!index).mounted;
 }
 
 function updateCount() {
