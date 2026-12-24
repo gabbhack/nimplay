@@ -1,12 +1,9 @@
-const { before } = require('node:test');
 const { readFile } = require('node:fs/promises');
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { createHash } = require('node:crypto');
 const helpers = require('./fixtures.cjs');
 const { root, test, assert, open, run, waitForExit, source, setSource, addFile, fileTab, nim, nimony, packages } = helpers;
-let url;
-before(() => { url = helpers.url; });
 
 // A fresh worker for every invocation, including the second (invalid) source.
 async function checkCompilers(t, linux) {
@@ -473,7 +470,7 @@ test('flags: validate edits, run a configurable example and share flags alongsid
   await page.click('#presets [data-flags="-d:danger"]');
   await page.click('#apply-flags');
   await page.locator('.state').first().filter({ hasText: 'Outdated' }).waitFor();
-  await page.goto(url + '#b=&flags=--out:other');
+  await page.goto(helpers.url + '#b=&flags=--out:other');
   await page.waitForURL(link);
   assert.equal(await page.getAttribute('#flags', 'title'), '-d:danger');
   assert.match(await source(page), /const rule/);
@@ -1063,18 +1060,18 @@ test('same-tab share links update code and panes only after confirming edits', a
   const page = await open(t);
   const id = (packages[1] || packages[0]).id;
   const first = '#b=ZWNobyAyNQ&v=' + id;
-  await page.goto(url + first);
+  await page.goto(helpers.url + first);
   await page.waitForFunction(() => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo 25');
   assert.deepEqual(await page.locator('article .compiler').evaluateAll(all => all.map(el => el.value)), [id]);
   await setSource(page, 'echo 26');
   const next = '#b=' + Buffer.from('echo "😀"').toString('base64url') + '&v=' + packages[0].id;
   page.once('dialog', dialog => dialog.dismiss());
-  await page.goto(url + next);
-  await page.waitForURL(url + first);
+  await page.goto(helpers.url + next);
+  await page.waitForURL(helpers.url + first);
   assert.equal(await source(page), 'echo 26');
   assert.equal(await page.inputValue('article .compiler'), id);
   page.once('dialog', dialog => dialog.accept());
-  await page.goto(url + next);
+  await page.goto(helpers.url + next);
   await page.waitForFunction(() => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo "😀"');
   assert.equal(await page.inputValue('article .compiler'), packages[0].id);
   assert.equal(await page.innerText('.output'), '');
@@ -1263,7 +1260,7 @@ echo "a\\0b"`);
 });
 
 test('cancelling Back and Forward keeps both share links, the draft and the history order', async t => {
-  const first = url + '#b=ZWNobyAxMA', second = url + '#b=ZWNobyAyMA';
+  const first = helpers.url + '#b=ZWNobyAxMA', second = helpers.url + '#b=ZWNobyAyMA';
   const page = await open(t, '#b=ZWNobyAxMA');
   await page.goto(second);
   await page.waitForFunction(() => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo 20');
@@ -1283,7 +1280,7 @@ test('cancelling Back and Forward keeps both share links, the draft and the hist
 });
 
 test('Back and Forward ask before discarding flag-only edits', async t => {
-  const first = url + '#flags=-d:pilot=First', second = url + '#flags=-d:pilot=Second';
+  const first = helpers.url + '#flags=-d:pilot=First', second = helpers.url + '#flags=-d:pilot=Second';
   const page = await open(t, '#flags=-d:pilot=First');
   await page.goto(second);
   await page.waitForFunction(() => document.querySelector('#flags').title === '-d:pilot=Second');
@@ -1557,7 +1554,7 @@ test('an old catalog cannot prune a new deployment after WASI changes', { skip: 
   }
   await current.route('**/compilers/index.json', route => route.fulfill({ json: entries }));
   await current.route('**/compilers/wasi/wasi.js?*', route => route.fulfill({ body: js }));
-  await current.goto(url + '#v=' + nim.id);
+  await current.goto(helpers.url + '#v=' + nim.id);
   await installFirst(current);
   const installed = await cachedFiles(current);
   assert.equal(installed.length, Object.keys(nim.files).length);
@@ -1575,7 +1572,7 @@ test('already-open tabs reuse the SDK and complete installations without refetch
     const [a, b] = versions;
     const first = await open(t, '#v=' + a);
     const second = await first.context().newPage();
-    await second.goto(url + '#v=' + b);
+    await second.goto(helpers.url + '#v=' + b);
     await second.waitForSelector('#run:enabled');
     await ignoreCacheUpdates(first, second);
     await installFirst(first);
@@ -1598,7 +1595,7 @@ test('Stop cancels a queued cache lock without reading files or occupying the ru
     const page = await open(t, '#v=' + versions.slice(0, 2).join(','), { memory: 4 });
     await installFirst(page);
     const holder = await page.context().newPage();
-    await holder.goto(url);
+    await holder.goto(helpers.url);
     await holder.waitForSelector('#run:enabled');
     const hold = () => holder.evaluate(() => new Promise(ready => {
       window.holding = navigator.locks.request('nimplay-compilers-v1', () => new Promise(release => {
@@ -1645,7 +1642,7 @@ test('removing a Nim version preserves the shared SDK installed by another tab',
     const rowA = await installFirst(first);
     const second = await first.context().newPage();
     second.setDefaultTimeout(15000);
-    await second.goto(url + '#v=' + b);
+    await second.goto(helpers.url + '#v=' + b);
     const rowB = await installFirst(second);
     await first.click('#manage');
     await rowA.getByText('Remove').click();
@@ -1934,7 +1931,7 @@ test('Packages: Directory tags and commits survive Share and apply to dependenci
     const specs = `greeting@v1.2.3-rc.1,common@${treeId},sample`;
     const page = await open(t, '#b=');
     const requests = await mockPackages(page);
-    await page.goto(url + `#b=${code}&p=${encodeURIComponent(specs)}`);
+    await page.goto(helpers.url + `#b=${code}&p=${encodeURIComponent(specs)}`);
     await page.getByText('3 missing', { exact: true }).waitFor();
     assert.equal(await page.locator('.compiler').count(), 1);
     assert.equal(await page.inputValue('.compiler'), nim.id);
@@ -1961,7 +1958,7 @@ test('Packages: Directory tags and commits survive Share and apply to dependenci
     await run(page);
     assert.equal(await page.textContent('.output'), 'Hello 🌍\n');
     // The unversioned sample already resolved to this exact commit.
-    await page.goto(url + '#b=&p=sample@' + treeId);
+    await page.goto(helpers.url + '#b=&p=sample@' + treeId);
     await page.waitForFunction(() => document.querySelector('#packages span').textContent === '1');
     assert.deepEqual(requests, []);
   });
@@ -1975,7 +1972,7 @@ test('Packages: a mismatched cached dependency stays out of the project until ex
     await page.click('#close-packages');
     requests.length = 0;
     const code = Buffer.from('import other\necho word').toString('base64url');
-    await page.goto(url + `#b=${code}&p=other,common@v1.2.3-rc.1`);
+    await page.goto(helpers.url + `#b=${code}&p=other,common@v1.2.3-rc.1`);
     await page.getByText('1 missing', { exact: true }).waitFor();
     await run(page, 1);
     assert.match(await page.textContent('.output'), /cannot open file: common/);
@@ -2264,7 +2261,7 @@ test('Project: Share restores files, flags, output formats and explicit package 
     // Editing a hidden module is still a change even if main.nim matches.
     await setSource(page, '# draft');
     await fileTab(page, 'main.nim').click();
-    const single = url + '#b=' + Buffer.from(main).toString('base64url');
+    const single = helpers.url + '#b=' + Buffer.from(main).toString('base64url');
     page.once('dialog', d => d.dismiss());
     await page.goto(single);
     await page.waitForURL(link.href);
@@ -2286,20 +2283,20 @@ test('Project: malformed links never replace a draft or trigger downloads', asyn
     [['../other.nim', '']], [['main.nim', '']], [['a.nim', ''], ['a.nim', '']], [['a.nim', 1]],
     [['Unused.NIM', '']], [['Tools/Valid.nim', ''], ['Tools/Unused.Nim', '']],
   ]) {
-    await page.goto(url + '#b=&files=' + Buffer.from(JSON.stringify(files)).toString('base64url'));
-    await page.waitForURL(url + '#b=');
+    await page.goto(helpers.url + '#b=&files=' + Buffer.from(JSON.stringify(files)).toString('base64url'));
+    await page.waitForURL(helpers.url + '#b=');
     assert.equal(await source(page), 'echo "draft"');
   }
   for (const p of ['https://example.com/unsafe', 'pkg@', 'pkg@HEAD', 'pkg@../1', 'pkg@1%2F2', 'pkg@1@2',
     'pkg@1,pkg@2', 'pkg@1&p=pkg@2', 'pkg@1..2', 'pkg@' + '1'.repeat(129), Array(129).fill('pkg').join(',')]) {
-    await page.goto(url + '#b=&p=' + p);
-    await page.waitForURL(url + '#b=');
+    await page.goto(helpers.url + '#b=&p=' + p);
+    await page.waitForURL(helpers.url + '#b=');
     assert.equal(await source(page), 'echo "draft"');
   }
   const pins = Buffer.from(JSON.stringify({ pkg: 'cdn-' + 'a'.repeat(64) })).toString('base64url');
   for (const hash of [`v=2.4.4&r=${pins}`, `p=pkg&r=${pins}&r=${pins}`, `p=pkg@v1&r=${pins}`]) {
-    await page.goto(url + '#' + hash);
-    await page.waitForURL(url + '#b=');
+    await page.goto(helpers.url + '#' + hash);
+    await page.waitForURL(helpers.url + '#b=');
     assert.equal(await source(page), 'echo "draft"');
   }
   assert.deepEqual(prompts, []); // invalid links must not even offer to discard the draft
@@ -2351,7 +2348,7 @@ async function packageTab(first) {
   const page = await first.context().newPage();
   await mockPackages(page);
   // Inspect the installed graph, independently of the last autosaved project.
-  await page.goto(url + '#v=' + packages[0].id);
+  await page.goto(helpers.url + '#v=' + packages[0].id);
   await page.click('#packages');
   // Installed rows can appear before the registry finishes loading.
   await pkgRow(page, 'unsupported').waitFor();
