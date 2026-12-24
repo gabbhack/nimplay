@@ -119,23 +119,56 @@ module.exports = ({ test, assert, open, run, setSource, packages, nimony, corrup
     assert.equal(await errors.last().textContent(), '');
   });
 
-  test('Linux: a successful run in another pane supersedes a stale download error in the manager', async t => {
+  for (const [file, status] of [['kernel.gz', 'Downloaded'], ['nim.wasm', 'Partial']]) {
+    test(`Linux: another pane repairs ${file} without reviving Retry on removal`, async t => {
+      const page = await open(t, '#v=' + nim.id);
+      await page.selectOption('.runtime', 'linux');
+      await page.click('.duplicate');
+      await page.route(`**/${file}?*`, route => route.fulfill({ status: 503 }), { times: 1 });
+      await page.locator('.single').first().click();
+      const error = page.locator('.load-error').first();
+      await error.getByText(`${file}: HTTP 503`).waitFor();
+      await page.locator('.single').last().click();
+      await page.locator('.state').last().filter({ hasText: 'Exit 0' }).waitFor();
+      await page.click('#manage');
+      const rows = page.locator('#inventory .entry');
+      const row = file === 'kernel.gz' ? rows.filter({ hasText: 'Linux ARM64' }) : rows.first();
+      assert.match(await row.innerText(), new RegExp(status));
+      assert.doesNotMatch(await row.innerText(), /503|Retry/);
+      if (file === 'nim.wasm') {
+        // Download must now install the missing SDK, not retry just the frontend.
+        const requested = trackPackageDownloads(page);
+        await row.getByText('Download', { exact: true }).click();
+        await row.getByText(/Downloaded/).waitFor();
+        assert.deepEqual(requested.sort(), Object.keys(nim.files).filter(f => nim.files[f].folder).sort());
+      }
+      const remove = row.getByText('Remove', { exact: true });
+      await remove.click();
+      await remove.waitFor({ state: 'hidden' });
+      assert.match(await row.innerText(), /Not downloaded/);
+      assert.doesNotMatch(await row.innerText(), /503|Retry/);
+      assert.equal(await error.textContent(), `${file}: HTTP 503`);
+    });
+  }
+
+  test('Linux: loading the frontend does not resolve a failed WASI component', async t => {
     const page = await open(t, '#v=' + nim.id);
-    await page.selectOption('.runtime', 'linux');
     await page.click('.duplicate');
-    await page.route('**/kernel.gz?*', route => route.fulfill({ status: 503 }), { times: 1 });
+    await page.locator('.runtime').last().selectOption('linux');
+    await page.route('**/clang.wasm.gz?*', route => route.fulfill({ status: 503 }), { times: 1 });
     await page.locator('.single').first().click();
     const error = page.locator('.load-error').first();
-    await error.getByText('kernel.gz: HTTP 503').waitFor();
+    await error.getByText('clang.wasm.gz: HTTP 503').waitFor();
     await page.locator('.single').last().click();
     await page.locator('.state').last().filter({ hasText: 'Exit 0' }).waitFor();
     await page.click('#manage');
-    const core = page.locator('#inventory .entry').filter({ hasText: 'Linux ARM64' });
-    const status = await core.innerText();
-    assert.match(status, /Downloaded/);
-    assert.match(status, /Remove/);
-    assert.doesNotMatch(status, /503|Retry/);
-    assert.equal(await error.textContent(), 'kernel.gz: HTTP 503');
+    const row = page.locator('#inventory .entry').first();
+    assert.match(await row.innerText(), /clang\.wasm\.gz: HTTP 503/);
+    assert.match(await row.innerText(), /Retry/);
+    await row.getByText('Remove', { exact: true }).click();
+    await row.getByText(/Not downloaded/).waitFor();
+    assert.doesNotMatch(await row.innerText(), /503|Retry/);
+    assert.equal(await error.textContent(), 'clang.wasm.gz: HTTP 503');
   });
 
   test('Linux: retrying the frontend does not install the WASI SDK', async t => {
