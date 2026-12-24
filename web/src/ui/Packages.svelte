@@ -3,7 +3,7 @@
   import * as Effect from 'effect/Effect';
   import { runtime } from '../application/runtime.ts';
   import { changePackage, loadRegistry } from '../application/packages.ts';
-  import { mismatch, type PackageEntry } from '../domain/packages.ts';
+  import { legacyCache, mismatch, type PackageEntry } from '../domain/packages.ts';
   import { selection, label, limitMessage } from './package-selection.svelte.ts';
 
   let dialog: HTMLDialogElement;
@@ -199,6 +199,10 @@
     return { rows: [...pinned, ...available.slice(0, 20)].map(row), count: available.length };
   });
 
+  const storageWarning = $derived(
+    selection.storageWarning ||
+      ([...selection.stored.keys()].some((name) => !selection.installed.has(name)) ? legacyCache : ''),
+  );
   const problem = $derived(selection.conflict || (selection.graph.overLimit ? limitMessage : error));
   const status = $derived(
     problem ||
@@ -242,8 +246,8 @@
           Retry
         </button>{/if}
     </div>
-    {#if selection.storageWarning && selection.storageWarning !== problem}
-      <div role="status">{selection.storageWarning}</div>
+    {#if storageWarning && storageWarning !== problem}
+      <div role="status">{storageWarning}</div>
     {/if}
     <div id="package-transfer" hidden={!transfer}>
       <span role="status">{transfer}</span><button onclick={() => request?.abort()}>Cancel</button>

@@ -9,6 +9,7 @@ import {
   canonicalSelection,
   matchesRef,
   checkLimits,
+  compatiblePackages,
   projectGraph,
   PackageFailure,
   type Registry,
@@ -134,7 +135,8 @@ async function resolvePackages(
 
 function checkPlan(graph: InstalledGraph<unknown>, selection: Selection, registryLoaded = true) {
   checkLimits(graph);
-  const { overLimit, pins } = projectGraph(graph, selection.roots, selection.locks, registryLoaded);
+  const available = compatiblePackages(graph);
+  const { overLimit, pins } = projectGraph(available, selection.roots, selection.locks, registryLoaded);
   if (overLimit)
     throw new PackageFailure(`Package limit: ${packageLimit} packages including unresolved pins.`, 'Omit');
   return pins;
@@ -172,7 +174,7 @@ async function commit(
     !tabOnly &&
     (await storage.commit((latest) => {
       try {
-        const current = latest.get(name);
+        const current = compatiblePackages(latest).get(name);
         if (
           (replace || !additions) &&
           (!current || current.ref !== previous?.ref || current.sha !== previous?.sha)
@@ -185,7 +187,8 @@ async function commit(
         const combined = new Map([...local, ...graph]);
         // Another tab can supply the first installed spelling of an external pin.
         if (change.index) {
-          const { roots, locks } = canonicalSelection(change.index, plan.roots, plan.locks, combined);
+          const visible = compatiblePackages(combined);
+          const { roots, locks } = canonicalSelection(change.index, plan.roots, plan.locks, visible);
           committed = { roots, locks };
         }
         if (additions) committed = { roots: committed.roots, locks: checkPlan(combined, committed) };
@@ -229,7 +232,7 @@ export function changePackage(change: Change) {
         try: (signal) => commit(db, change, { roots: selected, locks }, signal),
         catch: failure,
       });
-      const graph = new Map([...cache.temporary, ...cache.stored]);
+      const graph = compatiblePackages(new Map([...cache.temporary, ...cache.stored]));
       return { ...cache, locks: projectGraph(graph, cache.roots, cache.locks, !!change.index).pins };
     }
     if (!replace && !selected.has(name)) selected.set(name, cached?.ref);
@@ -247,9 +250,10 @@ export function changePackage(change: Change) {
       try: (signal) => resolvePackages(change, transport, signal),
       catch: failure,
     });
+    const cache = new Map([...change.temporary, ...change.stored]);
     const pins = yield* Effect.try({
       try: () =>
-        checkPlan(install<unknown>(installed, name, additions, replace, roots, locks), {
+        checkPlan(install<unknown>(cache, name, additions, replace, roots, locks), {
           roots: selected,
           locks,
         }),

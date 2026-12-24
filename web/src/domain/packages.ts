@@ -115,6 +115,23 @@ export function checkLimits(graph: InstalledGraph<unknown>) {
     );
 }
 
+export const legacyCache =
+  'Some cached packages need an older release. To remove them, use that release and reload.';
+
+// Limits and ownership use the full cache. Projects can only use complete, portable closures.
+export function compatiblePackages<F>(graph: InstalledGraph<F>) {
+  const available = new Map(graph);
+  let count;
+  do {
+    count = available.size;
+    for (const [name, pkg] of available) {
+      if (!packageNamePattern.test(name) || pkg.dependencies.some((child) => !available.has(child)))
+        available.delete(name);
+    }
+  } while (available.size !== count);
+  return available;
+}
+
 export function matchesRef(pkg: PackageNode<unknown> | undefined, ref: string | undefined) {
   return !ref || pkg?.ref === ref || pkg?.sha === ref || pkg?.sha?.startsWith(`tag-${ref}:`);
 }
@@ -252,6 +269,7 @@ export function install<F>(
   const next = new Map(installed);
   const needed = new Set([name]);
   for (const key of needed) {
+    if (!packageNamePattern.test(key)) throw new PackageFailure(legacyCache);
     const existing = installed.get(key);
     const pkg = replace && key === name ? additions.get(key) : existing || additions.get(key);
     if (!pkg) throw new PackageFailure(`${key} was removed in another tab. Retry the download.`, 'Retry');

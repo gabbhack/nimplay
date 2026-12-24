@@ -3,6 +3,7 @@ import { runtime } from '../application/runtime.ts';
 import { initialPackages } from '../application/packages.ts';
 import {
   canonicalSelection,
+  compatiblePackages,
   packageKey,
   projectGraph,
   matchesRef,
@@ -20,7 +21,7 @@ class PackageSelection {
   storageWarning = $state('');
   stored = $state.raw<InstalledGraph>(new Map());
   temporary = $state.raw<InstalledGraph>(new Map());
-  installed = $derived(new Map([...this.temporary, ...this.stored]));
+  installed = $derived(compatiblePackages(new Map([...this.temporary, ...this.stored])));
   index = $state.raw<Registry>();
   roots = $state.raw<Roots>(new Map());
   locks = $state.raw<Pins>(new Map());
