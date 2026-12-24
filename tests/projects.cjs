@@ -1,6 +1,7 @@
 const { mkdtemp, mkdir, writeFile, readFile, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
+const { gzipSync } = require('node:zlib');
 const { zipSync, unzipSync } = require('fflate');
 
 async function reload(page) {
@@ -27,6 +28,44 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     assert.ok(await projects.isEnabled());
     await projects.click();
     await page.locator('#project-name').waitFor();
+  });
+
+  test('Projects: check inherited flags before the compiler catalog loads', async (t) => {
+    const flags = '-d:' + 'a'.repeat(300);
+    const options = Buffer.from(JSON.stringify([{ flags }])).toString('base64url');
+    const page = await open(t, `#v=${packages[0].id}&o=${options}`);
+    await page.route('**/compilers/index.json', (route) => route.fulfill({ status: 404 }));
+    await page.reload();
+    await page.getByText('Compiler catalog unavailable.', { exact: false }).first().waitFor();
+    await page.click('#flags');
+    await page.fill('#compiler-flags', flags);
+    await page.click('#apply-flags');
+    assert.match(await page.textContent('#flag-error'), /512/);
+    await page.click('#cancel-flags');
+    await setSource(page, 'echo 42');
+    await page.reload();
+    await page.getByText('Compiler catalog unavailable.', { exact: false }).first().waitFor();
+    assert.equal(await source(page), 'echo 42');
+  });
+
+  test('Projects: sync autosave across tabs without saving edits made while off', async (t) => {
+    const page = await open(t);
+    const other = await page.context().newPage();
+    await other.goto(page.url());
+    await other.click('#projects');
+    await page.click('#projects');
+    await other.uncheck('#autosave');
+    await page.waitForSelector('#autosave:not(:checked)', { timeout: 3000 });
+    await page.click('#close-projects');
+    await setSource(page, 'echo "private"');
+    await other.check('#autosave');
+    await page.waitForSelector('#autosave:checked', { state: 'attached' });
+    await page.click('#projects');
+    assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage).includes('private'))));
+    await page.click('#close-projects');
+    await setSource(page, 'echo 42');
+    await reload(page);
+    assert.equal(await source(page), 'echo 42');
   });
 
   test('Projects: autosave on reload, named snapshots, cancelled replacements and opt-out', async (t) => {
@@ -128,6 +167,25 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
       await page.evaluate(() => JSON.parse(localStorage.getItem(history.state.nimplayDraft))?.source),
       'echo 44',
     );
+  });
+
+  test('Projects: cancelling a compressed link preserves edits made during decoding', async (t) => {
+    const page = await open(t, '#b=ZWNobyAx');
+    const original = page.url();
+    const data = gzipSync(JSON.stringify({ source: 'echo 2', modules: [] })).toString('base64url');
+    await page.evaluate(() => {
+      window.addEventListener(
+        'hashchange',
+        () => document.querySelector('.CodeMirror').CodeMirror.setValue('echo 3'),
+        { once: true },
+      );
+    });
+    page.once('dialog', (dialog) => dialog.dismiss());
+    await page.goto(original.split('#')[0] + '#z=' + data);
+    await page.waitForURL(original);
+    assert.equal(await source(page), 'echo 3');
+    await reload(page);
+    assert.equal(await source(page), 'echo 3');
   });
 
   for (const timing of ['before', 'during']) {
@@ -282,6 +340,19 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     assert.equal(await source(page), 'echo 20');
     assert.equal(await page.evaluate((id) => JSON.parse(localStorage.getItem(id)).source, b), 'echo 22');
   });
+
+  const llvm = packages.filter((p) => p.formats.includes('llvm'));
+  test(
+    'Projects: Compare keeps LLVM when every compatible compiler is in use',
+    { skip: !llvm.length || llvm.length >= 6 },
+    async (t) => {
+      const page = await open(t, `#v=${llvm[0].id}&f=llvm`);
+      for (let i = 0; i < llvm.length; i++) await page.click('#compare');
+      assert.equal(await page.locator('.format').count(), llvm.length + 1);
+      assert.equal(await page.locator('.format').last().inputValue(), 'llvm');
+      assert.ok(await page.isEnabled('#run'));
+    },
+  );
 
   test('Projects: preserve unavailable compiler and format choices through autosave until resolved', async (t) => {
     const page = await open(t);
