@@ -21,7 +21,7 @@
     },
     "webparse.wasm": {
       "size": 623598,
-      "sha256": "3e50c3512fbf87a090e270d71b213f18260476a448af9c738238bcc548389caf"
+      "sha256": "15cb0e67aaa3ab171e3b52d6ebd9d44423fc858100d542fcbee55f77d9178ae7"
     },
     "nimsem.js": {
       "size": 72047,
@@ -29,7 +29,7 @@
     },
     "nimsem.wasm": {
       "size": 2866686,
-      "sha256": "349b781f7c0f0f235282d805c417a3fa11dde8e4fd2aa0fbc6ef7b137016b18b"
+      "sha256": "0add7abcecdce8421245eebd07f4a2b0789164966ba9275095ea5d2e7fdaff7f"
     },
     "shoggoth.js": {
       "size": 71427,
@@ -37,7 +37,7 @@
     },
     "shoggoth.wasm": {
       "size": 2201488,
-      "sha256": "02a4aecd53d8d0bca900585f36120b302e13b502813b959a2fac83d7a1af1533"
+      "sha256": "80367c4a2aacd3dc95b800552664faebf2e8cc62db7e59742cd5dec5d32c9865"
     },
     "jorogumo.js": {
       "size": 64784,
@@ -45,7 +45,7 @@
     },
     "jorogumo.wasm": {
       "size": 602308,
-      "sha256": "9927672686f02d1481f8272cd21433b3b830b2f7b53f882f9faf554f79341967"
+      "sha256": "28101a4b4033f3e558c7d033b9b9180e45be5445f340ed6539140232a4c851e0"
     },
     "lengc.js": {
       "size": 64329,
@@ -53,7 +53,7 @@
     },
     "lengc.wasm": {
       "size": 701281,
-      "sha256": "60d95d0a17f6896a35958ab31d76918ce62e07cf7c1ccdf883cdd8a554aa07b9"
+      "sha256": "47d163b90d4bfac339c7079016809ddb6e36f48dd7b752f485806307cbe73341"
     }
   }
 }

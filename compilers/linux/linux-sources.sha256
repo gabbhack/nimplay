@@ -1,0 +1,43 @@
+7b079d614d582cade7ab8db2364e65271d0877a37df8757ac4ac0c8970be861e alsa-lib@1.2.15.3-r0 alsa-lib-1.2.15.3.tar.bz2 COPYING src/pcm/pcm.c
+98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f brotli@1.2.1-r0 brotli-1.2.1.tar.gz LICENSE
+3311dff32e746499f4df0d5df04d7eb396382d7e108bb9250e7b519b837043a4 busybox@1.37.0-r32 busybox-1.37.0.tar.bz2 LICENSE archival/libarchive/bz/LICENSE
+ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269 bzip2@1.0.8-r6 bzip2-1.0.8.tar.gz LICENSE
+61e7614b602201c28a189dafee78f5bceaee192bbde46a930752ff09cf5542fa expat@2.11.0-r0 expat-2.11.0.tar.xz COPYING
+36bc4f1cc413335368ee656c42afca65c5a3987e8768cc28cf11ba775e785a5f freetype@2.14.3-r0 freetype-2.14.3.tar.xz LICENSE.TXT docs/FTL.TXT src/bdf/README src/pcf/README src/autofit/ft-hb-ft.c src/autofit/hb-script-list.h src/base/fthash.c src/gzip/zlib.h
+b88cc9163d0c652aaf39a99991d974ddba1c3a9711db8f1b5838af2a14731014 libbsd@0.12.2-r0 libbsd-0.12.2.tar.xz COPYING
+28af861f62e7a2c3a48c5ff2ad4d01cf440a419f7f877de5caa7f73d3afa5367 libdrm@2.4.134-r0 libdrm-libdrm-2.4.134.tar.gz xf86drm.c xf86drm.h xf86drmMode.c xf86drmHash.c xf86atomic.h
+a7ced37f4102b745ac86d6a70a9da399cc139ff168ba6b8002b4d8d43c900c15 libepoxy@1.5.10-r1 libepoxy-1.5.10.tar.gz COPYING
+ec4eced49619165c5a18a66b00a0a501250e74eb1b0e7b6547c8beabf95a98e2 libffi@3.8.3-r0 libffi-3.8.3.tar.gz LICENSE
+daa186a49e3cc2b6fc585ca09971351e6f010f618abc6a164eda82e42e4aa4d6 libfontenc@1.1.10-r0 libfontenc-1.1.10.tar.xz COPYING
+ac15ffb8430502fbaccdec66c5a82ee0eab0b0f36220df56710feadfeb13d0a0 libmd@1.2.0-r0 libmd-1.2.0.tar.xz COPYING
+3c55aa86c82e54a4e3109786f0463530d53b36b6d1cfd14616454f985dd2aa43 libpciaccess@0.19-r0 libpciaccess-0.19.tar.xz COPYING
+2540302a1844ad2b2b501977abecfa850f265f97b78f065a712ab4074a89f5b5 libpng@1.6.59-r0 libpng-1.6.59.tar.gz LICENSE
+9b31370e5a38d3391bf37edfa22498e28fe2142467ae6be7a17c9068ec0bf12f libtirpc@1.3.5-r1 libtirpc-1.3.5.tar.bz2 COPYING
+a198a77a2de44ec101515d1c263beef5c0d2006044b99ea060ed50a16db5eab4 libucontext@1.5.1-r0 libucontext-1.5.1.tar.xz LICENSE
+bbc78c46217174655c2b32b138ad119f3ac15f50808b4d0b3a2677a4b1afc950 libx11@1.8.14-r0 libX11-1.8.14.tar.xz COPYING
+74d0e4dfa3d39ad8939e99bda37f5967aba528211076828464d2777d477fc0fb libxau@1.0.12-r0 libXau-1.0.12.tar.xz COPYING
+599ebf9996710fea71622e6e184f3a8ad5b43d0e5fa8c4e407123c88a59a6d55 libxcb@1.17.0-r2 libxcb-1.17.0.tar.xz COPYING
+fde9402dd4cfe79da71e2d96bb980afc5e6ff4f8a7d74c159e1966afb2b2c2c0 libxcursor@1.2.3-r0 libXcursor-1.2.3.tar.xz COPYING
+a929998a8767de7dfa36d6da4751cdbeef34ed630714f2f4a767b351f2442e01 libxcvt@0.1.3-r0 libxcvt-0.1.3.tar.xz COPYING
+d8a5222828c3adab70adf69a5583f1d32eb5ece04304f7f8392b6a353aa2228c libxdmcp@1.1.5-r1 libXdmcp-1.1.5.tar.xz COPYING
+6c643c7035cdacf67afd68f25d01b90ef889d546c9fcd7c0adf7c2cf91e3a32d libxext@1.3.7-r0 libXext-1.3.7.tar.xz COPYING
+39f115d72d9c5f8111e4684164d3d68cc1fd21f9b27ff2401b08fddfc0f409ba libxfixes@6.0.2-r0 libXfixes-6.0.2.tar.xz COPYING
+cef1f4ad9cd69f439bb1ac484bdc8f9d7f8e70215b92d8ca86b96e31513e5f9c libxfont2@2.0.10-r0 libXfont2-2.0.10.tar.xz COPYING
+ddd6057b89a91903bc2f884d55c8467440906945e482c36547260dff28661afc libxi@1.8.4-r0 libXi-1.8.4.tar.xz COPYING
+7f71884e5faf56fb0e823f3848599cf9b5a9afce51c90982baeb64f635233ebf libxkbfile@1.2.0-r0 libxkbfile-1.2.0.tar.xz COPYING
+72b922c2e765434e9e9f0960148070bd4504b288263e2868a4ccce1b7cf2767a libxrandr@1.5.5-r0 libXrandr-1.5.5.tar.xz COPYING
+3fe88c609df6782e1e7af2e4de36b2563d70cd70ff7dcb1cda561ad64912bb64 libxrender@0.9.13-r0 libXrender-0.9.13.tar.xz COPYING
+5057365f847253e0e275871441e10ff7846c8322a5d88e1e187d326de1cd8d00 libxscrnsaver@1.2.5-r0 libXScrnSaver-1.2.5.tar.xz COPYING
+d4a4df096aba96fea02c029ee3a44e11a47eb7f7213c1a729be83e85ec3fde10 libxshmfence@1.3.3-r0 libxshmfence-1.3.3.tar.xz COPYING
+5296b88a0f1e012e2cb9ada150a2bbadf728ca81e5a4fb2ab43c83a4d2158606 mesa@26.1.6-r0 mesa-26.1.6.tar.xz docs/license.rst licenses/MIT licenses/SGI-B-2.0 licenses/BSL-1.0 src/gbm/main/gbm.c src/gbm/main/backend.c src/loader/loader.c src/loader/loader_wayland_helper.c
+d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a musl@1.2.6-r3 musl-1.2.6.tar.gz COPYRIGHT
+a098c33924754ad43f981b740f6d576c70f9ed1006e12221b1845431ebce1239 pixman@0.46.4-r0 pixman-0.46.4.tar.xz COPYING
+5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165 sdl2@2.32.10-r0 SDL2-2.32.10.tar.gz LICENSE.txt
+7fde96e8afb4191593a15328883e9c7726c96891cf071222146821e8c87f8007 skalibs@2.15.0.0-r0 skalibs-2.15.0.0.tar.gz COPYING
+5081a1c300e203f486db6ec7436694bf8f8854c0975d73a02f4e311a5d59b7cd tcc@0.9.27_git20250619-r1 tcc-0.9.27_git20250619.tar.gz COPYING tcc.c
+e2212bd02fe17730424f7f5e30a4dde71d0862a52b23d8b729eed74420a349a2 utmps@0.1.3.3-r0 utmps-0.1.3.3.tar.gz COPYING
+c065f040afdff3177680600f249727e41a1afc22fccf27222f15f5306faa1f03 wayland@1.25.0-r0 wayland-1.25.0.tar.xz COPYING
+2ac31f26600776db6d9cd79b3fcd272263faebac7eb85fb2f33c7141b8486060 xkbcomp@1.5.0-r0 xkbcomp-1.5.0.tar.xz COPYING
+b199d506aed1a03d00f11411091f6db8f136ef68f308d4747c76151e59cba874 xkeyboard-config@2.47-r0 xkeyboard-config-xkeyboard-config-2.47.tar.gz COPYING
+7311b4bcda22cfc19cb99680eb1c35cfc1ea885981310639f0429fe2948c122e xwayland@24.1.15-r0 xwayland-24.1.15.tar.xz COPYING
+02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584 zlib@1.4-r0 zlib-1.4.tar.gz LICENSE

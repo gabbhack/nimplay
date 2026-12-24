@@ -1,4 +1,5 @@
-import { groups } from '../examples/index.js';
+import { jspi, smp } from './compilers.js?v=10';
+import { groups } from '../examples/index.js?v=4';
 
 const items = groups.flatMap(group => group.items);
 export const examples = Object.fromEntries(items.map(item => [item.id, item.source]));
@@ -38,10 +39,11 @@ export function initExamples(load, compilers) {
     }
     for (const item of items) {
       const option = new Option(item.title, item.id);
+      if (item.runtime) option.dataset.runtime = item.runtime;
       if (item.formats) option.dataset.formats = item.formats;
       if (compilers && item.selected) {
-        option.disabled = item.selected.some(({ id, format }) =>
-          !compilers.some(c => c.id === id && (format === 'run' || c.formats.includes(format))));
+        option.disabled = item.selected.some(({ id, format, linux }) =>
+          !compilers.some(c => c.id === id && (!linux || (jspi && c.supportsLinux)) && (format === 'run' || c.formats.includes(format))));
       }
       group.append(option);
     }
@@ -72,13 +74,20 @@ export function initExamples(load, compilers) {
       // Only quick examples should reach the main.nim change handler.
       event.stopImmediatePropagation();
       select.value = '';
-      if (await load({ source, modules, packages, flags, selected }) === false) return;
+      // Threaded lessons also run on hosts without cross-origin isolation.
+      // Adapt only the example, never a saved project or an explicit link.
+      const panes = selected.map(pane => !smp && pane.linux?.mode === 'smp'
+        ? { ...pane, linux: { ...pane.linux, mode: 'threads' } } : pane);
+      if (await load({ source, modules, packages, flags, selected: panes }) === false) return;
     }
     const heading = element('h2', item.title);
     heading.id = 'lesson-title';
     notes.replaceChildren(heading);
     if (selected) {
-      const settings = selected.map(({ id }) => compilers?.find(c => c.id === id)?.name || id);
+      const settings = selected.map(({ id, linux }) => {
+        const name = compilers?.find(c => c.id === id)?.name || id;
+        return linux ? `${name} (Linux ARM64)` : name;
+      });
       if (flags) settings.push(flags);
       if (packages.length) settings.push('Packages: ' + packages.join(', '));
       notes.append(element('small', settings.join(' · ')));

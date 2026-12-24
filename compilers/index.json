@@ -24,8 +24,8 @@
         "sha256": "9272e4f50d2cefaff1af39d2daa3c91b9d1ab893cdc3651cc2077dd1ccb3dbe6"
       },
       "nim.wasm": {
-        "size": 6492706,
-        "sha256": "14933531b977ab2b375c4009cd379dd997aa0efdadbcd85babcffc0deca7feec"
+        "size": 6493169,
+        "sha256": "82749950f0faf7b5497c5928c6bbeead7800347ea481c614b2349123e5a7f19d"
       },
       "wasi.js": {
         "size": 53033,
@@ -51,6 +51,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -79,8 +121,8 @@
         "sha256": "b1d8758e4a49101032cb0e308325b8cafc4e49f9e46a980115869fc46ba33abb"
       },
       "nim.wasm": {
-        "size": 6419869,
-        "sha256": "b2234aa2ce4bc79ea63670c4fe46287a9df50d6a345f160eff33464669e49f6d"
+        "size": 6420332,
+        "sha256": "dee92c1c1d97d6ab74b23446eb2c1351e06dde36b0e1b36e29b6c25970f650fb"
       },
       "wasi.js": {
         "size": 53033,
@@ -106,6 +148,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -134,8 +218,8 @@
         "sha256": "970d840f9b233fbdaa599e784c9ac19929b0c55a956c9c200d924d17e15838bf"
       },
       "nim.wasm": {
-        "size": 6394477,
-        "sha256": "d7d9b78e260739d7b87e806d4fadda6d862e1144ca0f9c6eafa21b2fcba99a1c"
+        "size": 6394956,
+        "sha256": "2f3d014241e7fc95e19d9515d755acbeaba80fd93301451b978c8b3640ea8307"
       },
       "wasi.js": {
         "size": 53033,
@@ -161,6 +245,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -188,8 +314,8 @@
         "sha256": "199cd73d19038f84682a59d357d2a4686d212bbbaf97c83558be9f0589832584"
       },
       "nim.wasm": {
-        "size": 5201174,
-        "sha256": "ede49db2d6e950c8b85ebda552d22b05386cd1ead01979b98364ee9ff5ab11e2"
+        "size": 5201573,
+        "sha256": "0bb70525a9cfa64895f9d9289013cf510ce913dabb60e9129ef8ceb23219ec9d"
       },
       "wasi.js": {
         "size": 53033,
@@ -215,6 +341,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -242,8 +410,8 @@
         "sha256": "518d79562b66acb1a0c86e057c392e052b858895ba3612b566c4d5b8885ff114"
       },
       "nim.wasm": {
-        "size": 5178183,
-        "sha256": "d3d34bfd2a9340a5e7eb1c9644ebc9840be2e193254c5d4a4d22a1feec5a17ba"
+        "size": 5178610,
+        "sha256": "80f1eac5bbe1c0b58aecb05c18e7991286c865953d398a56ed6b8476b8c1758d"
       },
       "wasi.js": {
         "size": 53033,
@@ -269,6 +437,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -296,8 +506,8 @@
         "sha256": "def269caae8256825686bb319b2b9b2953defdea7669c7e076f9989ad0c7cf69"
       },
       "nim.wasm": {
-        "size": 5028785,
-        "sha256": "6f5f121b9fb97336bba3e70318da68856787b8a045e40569e074ed2816338738"
+        "size": 5029238,
+        "sha256": "5db503eb8838bc34c79322ada5a9441b1aadb340ca2b4cf3bd0da467c2e688bb"
       },
       "wasi.js": {
         "size": 53033,
@@ -323,6 +533,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -350,8 +602,8 @@
         "sha256": "60ccf4d0535172dfd89da8773cb165f4405b5353517d779c34c9dd0c441c7af8"
       },
       "nim.wasm": {
-        "size": 5050125,
-        "sha256": "c07b6d94f51c916fb09f4531fe276f00bf58631d2ccc5911c54cf0a15fd42ac8"
+        "size": 5050560,
+        "sha256": "53e9063dc4c14d547cb8a3e70048602e10323d0f9196056da200d23249c168ca"
       },
       "wasi.js": {
         "size": 53033,
@@ -377,6 +629,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -404,8 +698,8 @@
         "sha256": "27358dffca6b623541d8ab1598856e9098424b911916a626e682786774436fb3"
       },
       "nim.wasm": {
-        "size": 5022602,
-        "sha256": "65f3b62fc9987be1e82b4f6687e1c562fb6af090fa99a4edfe59974fe1f40bc0"
+        "size": 5023049,
+        "sha256": "ab6cee5a03dfdc6a73579dbde0a2e8ac867f598f8018242833b11ab2fbf44cab"
       },
       "wasi.js": {
         "size": 53033,
@@ -431,6 +725,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -458,8 +794,8 @@
         "sha256": "4eb4481dda2ae0304b27607c52ed904a77bb78be82ca047d554113383c490dce"
       },
       "nim.wasm": {
-        "size": 4913864,
-        "sha256": "9c2917e2d5479003e1c7a68cbcac37f8fe99ef6bc6ac305539b06774b756d898"
+        "size": 4914329,
+        "sha256": "0ebfb4d626e9a16c8c680fbbc83af543943dca8a888d85a8a86a81f02957aa30"
       },
       "wasi.js": {
         "size": 53033,
@@ -485,6 +821,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -512,8 +890,8 @@
         "sha256": "3e2ea4c7a3ac270fb89add12130814b2e9efdda52d16083e5f4a7f457e246edf"
       },
       "nim.wasm": {
-        "size": 4892265,
-        "sha256": "abb125a50f032955c3b0cdf794e828e9612216fbf03c472180bb307e2ac30e59"
+        "size": 4892727,
+        "sha256": "f3d3aaec0881a3d593ef497b07b44ae19862fe9963f6575fe9d3c3b18f52c2f1"
       },
       "wasi.js": {
         "size": 53033,
@@ -539,6 +917,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -566,8 +986,8 @@
         "sha256": "68c495d21ef559c1b5bf6c37f740bde66cddcbb9625b570e50b49ca3b0970d0f"
       },
       "nim.wasm": {
-        "size": 4872777,
-        "sha256": "102db93333c3628a626f3746742a2f29d4ee2d7d8dc341d9d21c35f7ce2c1712"
+        "size": 4873215,
+        "sha256": "7f28c267fdf26fac3b6e64ad1c805c0c31144e4249e3805da0516566ab094f54"
       },
       "wasi.js": {
         "size": 53033,
@@ -593,6 +1013,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -620,8 +1082,8 @@
         "sha256": "7870f53b298f7626411808002a8c4c291d23e28896fa26805b989fc442782825"
       },
       "nim.wasm": {
-        "size": 4824788,
-        "sha256": "c5c11faa2b5e1f4a826bf828f0b58bb78164c51ac5fe9b1eaa0ab2dc1f58f635"
+        "size": 4825208,
+        "sha256": "3220bbc259806d09cf73049a31514dc69653a358e2e6f55bdcc4750462d08328"
       },
       "wasi.js": {
         "size": 53033,
@@ -647,6 +1109,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -674,8 +1178,8 @@
         "sha256": "04a96c718a69c6760d3ef962f27ff6d2fa77333f1d1fb6e513fe861f64819924"
       },
       "nim.wasm": {
-        "size": 4649263,
-        "sha256": "915537328952a3ce0abd25112924f8726a0290c9dd255e2c1c946a44aaa59315"
+        "size": 4649735,
+        "sha256": "ce135f1dca9e90cf3e2fe7ec18afbd562335995b2c238d308808eb1c245ef65d"
       },
       "wasi.js": {
         "size": 53033,
@@ -701,6 +1205,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -728,8 +1274,8 @@
         "sha256": "c7b51507739e6dbc7da0a9a64f540cff02937242e9ddbdb601764a5b58d198c5"
       },
       "nim.wasm": {
-        "size": 4649388,
-        "sha256": "247a598aa551533d6be4f9636a1218ac2640237b1fbd9fcfa4a48c068353d7c9"
+        "size": 4649824,
+        "sha256": "d5296931f9f2d967162d1158c3d268eaff6527be18bd8517f9e83b7948ba569d"
       },
       "wasi.js": {
         "size": 53033,
@@ -755,6 +1301,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -782,8 +1370,8 @@
         "sha256": "dcb78a4b1ec1c2ea8ef674b4cf945e52f7a2d45e4581a36810a010d8f236ad9b"
       },
       "nim.wasm": {
-        "size": 4645747,
-        "sha256": "10a2e1320f1091c4c588977eacbd8a7cb351285221cb19e0a866a0ab703567a7"
+        "size": 4646175,
+        "sha256": "4edb24f537499e2f94372a1d55afbe1aa520e677156ae682caedbf00fa16215d"
       },
       "wasi.js": {
         "size": 53033,
@@ -809,6 +1397,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -836,8 +1466,8 @@
         "sha256": "d18ec9c0d14955e3bd2bda04a8aa9eb5fc569815eefa2e69854574e388246ad3"
       },
       "nim.wasm": {
-        "size": 4644563,
-        "sha256": "0bb849be3a7e9da273aa9044e8231b7b3e66c70fb8552efb2379cb4347a8f5c3"
+        "size": 4645013,
+        "sha256": "d400d7f1c1032ea2cc41b52f643d1570b89fa656b747ba4a784c08e2cd999532"
       },
       "wasi.js": {
         "size": 53033,
@@ -863,6 +1493,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -890,8 +1562,8 @@
         "sha256": "9020ae196c5a3db080b0ea2a4f0145c4ec812409b7480e6fa8a5e55d72c1f2fb"
       },
       "nim.wasm": {
-        "size": 4628899,
-        "sha256": "041c53fd47d69dc8f01d990f930ab1d25d4eab0e9129c4f979b27a4b3619827a"
+        "size": 4629354,
+        "sha256": "d9fa07814238bbf83b1be3b4bb9376030aab1b78c2d4caa5a0e00cb65d06b94b"
       },
       "wasi.js": {
         "size": 53033,
@@ -917,6 +1589,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -944,8 +1658,8 @@
         "sha256": "709eba7135b84feb190851ad3dffc1c03a00c5ac0473f05b4b74b2578d62bd49"
       },
       "nim.wasm": {
-        "size": 4628053,
-        "sha256": "a0145b033afd16af4bbb7a77bcc2bb15fe1b127c93bdd6655d7321efe223bc58"
+        "size": 4628495,
+        "sha256": "8df33745a9e55e4ffc41281d5467d11d0962e7b5019f53951f0eea3125db00a9"
       },
       "wasi.js": {
         "size": 53033,
@@ -971,6 +1685,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -998,8 +1754,8 @@
         "sha256": "b815ffa294349482a225dddf74c17a99d23b6bca71f44093a70113d80db791df"
       },
       "nim.wasm": {
-        "size": 4609348,
-        "sha256": "6c5a187285b940e41ddc05ef8bb426bff9725705458ff28dd3932c0286c20e5f"
+        "size": 4609822,
+        "sha256": "36829c083b5982239cab35f93aa35484e289f9f80aae8ff4c23f0574bd0a3378"
       },
       "wasi.js": {
         "size": 53033,
@@ -1025,6 +1781,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -1052,8 +1850,8 @@
         "sha256": "ce8cc7fa6cdb0b275ae5033a3f6a5127b4701e57b5f8cece55472226f8a85fb1"
       },
       "nim.wasm": {
-        "size": 4589959,
-        "sha256": "c92d27208d74eff0229835208a56e52aaa94ec2c7158173c01ff2789ea80d100"
+        "size": 4590420,
+        "sha256": "585cc75cd8c3a134f56dafefa0a82f72eb9b0d1a733143234b773472f1addb00"
       },
       "wasi.js": {
         "size": 53033,
@@ -1079,6 +1877,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -1106,8 +1946,8 @@
         "sha256": "8c29b18f8457a8ab2249ba9f94d171d4208f38713ed9202ee20a2bb3f9637d64"
       },
       "nim.wasm": {
-        "size": 4588414,
-        "sha256": "78d102e7f8d108bc3cc071aa14bf1c4ea66389016bc19929ef1b3ca46f865de8"
+        "size": 4588801,
+        "sha256": "b03cae756963256e197766e4c272b16360742872157b0f42bc4b2c4a262abf2e"
       },
       "wasi.js": {
         "size": 53033,
@@ -1133,6 +1973,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -1160,8 +2042,8 @@
         "sha256": "99712846d650c20f963c1246972313a4dcdc5bb9d3d586ce824382d5e415bdce"
       },
       "nim.wasm": {
-        "size": 3795525,
-        "sha256": "5cdd241a7fbbe021ed5d1d7ef965084b0415b66e0e1dd3777ec43a79c24123d9"
+        "size": 3795994,
+        "sha256": "980c52831092082af84684d60deef50f5b2e7332e68ffb16aa7abbcca70d321d"
       },
       "wasi.js": {
         "size": 53033,
@@ -1187,6 +2069,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -1214,8 +2138,8 @@
         "sha256": "0f83c1a54fb8e8ad174ccfe1320aabefef02d6eeba3839c892bfb5e9bc5488fc"
       },
       "nim.wasm": {
-        "size": 3781568,
-        "sha256": "a427eb7a0431554a68734c573d8f8bbacafc4760847d70b359bda9d6d72661a7"
+        "size": 3782037,
+        "sha256": "2414434b94521bc5124564d1bbfbf8a9951062596a4e76a3fe3eabe2dbdafcaf"
       },
       "wasi.js": {
         "size": 53033,
@@ -1241,6 +2165,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -1268,8 +2234,8 @@
         "sha256": "f7c3673484df15376a09840a2f96c7db5ddc39a58d1974268bdfacb069d136ae"
       },
       "nim.wasm": {
-        "size": 3777548,
-        "sha256": "7c35b78f3cf3eea5a3cb78b7756d5f78ecd21f72356e9204af384b676b86eea1"
+        "size": 3778019,
+        "sha256": "798c14b225ac8b2a4d84ec9a4c4ed5262201f9cd3e9933a4a9c38b979fc03609"
       },
       "wasi.js": {
         "size": 53033,
@@ -1295,6 +2261,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -1322,8 +2330,8 @@
         "sha256": "8eeed425013f97209e244526f4e72b27194c40afa497f925724f8b7075810238"
       },
       "nim.wasm": {
-        "size": 3762021,
-        "sha256": "ec2ed7f94ce676902dd8a57a0e48ae6afcdfc1d532ed77ec7bf07ceca7cbe150"
+        "size": 3762492,
+        "sha256": "e986eca6b30d2f436e63dc0291a3685f9c01c6f70a433601d18d9f0feb7cf82d"
       },
       "wasi.js": {
         "size": 53033,
@@ -1349,6 +2357,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -1376,8 +2426,8 @@
         "sha256": "d631277da9fd1c2aeda77b1d7d3ed5179b9353bfd2f84f62954adb168008042f"
       },
       "nim.wasm": {
-        "size": 3727309,
-        "sha256": "302118a40cdef5ddf7844b86eab53ee1a7d0fffe4cd838b8458b291b4b25699c"
+        "size": 3727786,
+        "sha256": "c18a6babb172d7cd431a383a564fd3d51977c6373035d6500fa76759767c3566"
       },
       "wasi.js": {
         "size": 53033,
@@ -1403,6 +2453,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -1430,8 +2522,8 @@
         "sha256": "3b446165499cfe90a0c799f44c9a21e78f29e5fec2141abb94401483d301afb6"
       },
       "nim.wasm": {
-        "size": 2847733,
-        "sha256": "d6c4ee40a699bb556f04b56327599fc7f8d620794b2719a86ac9a4f488733836"
+        "size": 2848562,
+        "sha256": "0225ab2f3387d50c94bfe4e5181ad18106a99d4c51581a85039caf97818c42c4"
       },
       "wasi.js": {
         "size": 53033,
@@ -1457,6 +2549,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -1484,8 +2618,8 @@
         "sha256": "96a6ef38c7a239f592310fe1e0cc25768e8a8b47da465866d581e509a31cb920"
       },
       "nim.wasm": {
-        "size": 2834877,
-        "sha256": "d1795c401edfce0c1ebaa29a35b8be728145c2ebe43b20c7d6a91e27d8129f0c"
+        "size": 2835706,
+        "sha256": "ad2e02fc6000ecab1f38f192f190f028a55a8c6a687b6ed351340241bf129e09"
       },
       "wasi.js": {
         "size": 53033,
@@ -1511,6 +2645,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -1538,8 +2714,8 @@
         "sha256": "66f26685827cdeeed234bba1c833f21da049100dc586bd737e7c90c1883c2b8f"
       },
       "nim.wasm": {
-        "size": 2825531,
-        "sha256": "dff7540d86b0ac625f6af980a3ecb9867a45762f9f63ef0fde6ba6340f767dc6"
+        "size": 2826368,
+        "sha256": "f6eef39ea6e1b1c1c1b25e0d795318be6da82aa3c98e247769868299f989c637"
       },
       "wasi.js": {
         "size": 53033,
@@ -1565,6 +2741,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -1592,8 +2810,8 @@
         "sha256": "b6ed41c8372fb9395f602b4dbb2b88c1b51a197b51113a93132838672e51e9f4"
       },
       "nim.wasm": {
-        "size": 2736090,
-        "sha256": "82e950423fdad401c47bf3d5c4f5240f9e3daedac7a921d5c5efc05a7a53f896"
+        "size": 2736927,
+        "sha256": "873090fa49f1db4a1d923876914b2c6cf552e18235845cd948705381aa64da9d"
       },
       "wasi.js": {
         "size": 53033,
@@ -1619,6 +2837,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -1646,8 +2906,8 @@
         "sha256": "78573370ac4a9716d1a1ab9064ab02160147b1d5c30fd6bd1fe9619ee0f641ba"
       },
       "nim.wasm": {
-        "size": 2742849,
-        "sha256": "f90403af05b071c90f0a1450d735668cb86bc8b7d4f67a21c372e5d9ca432bb6"
+        "size": 2743681,
+        "sha256": "f5f4e777b7e8e8c51411ee58c3d4bb51962f49dcf321eb5adafec0ffe57b0da5"
       },
       "wasi.js": {
         "size": 53033,
@@ -1673,6 +2933,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -1700,8 +3002,8 @@
         "sha256": "7e0a82c979ed1b14f642505c0614c7ef3d8f21eeda87e51ddbfc877259426971"
       },
       "nim.wasm": {
-        "size": 2739592,
-        "sha256": "98acd2cfdbcc409a0940c9f9de68ca1d1c466261a0f1d0fe4dd15eb6c2be8109"
+        "size": 2740425,
+        "sha256": "eb81cb44e835ff9fa69f8cf55eae756f5239560c4941ae4c09bd3253833a013e"
       },
       "wasi.js": {
         "size": 53033,
@@ -1727,6 +3029,48 @@
         "size": 1268437,
         "sha256": "787991edf71d170ac059061e89374f677ed59d13f90c5f5bb3e878801a221819",
         "folder": "wasi"
+      }
+    },
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
       }
     }
   },
@@ -1755,8 +3099,8 @@
         "sha256": "f98af729c8ab37be300afbfcf8183eeec75995a0a8921bdba902186a9c927554"
       },
       "nim.wasm": {
-        "size": 6563850,
-        "sha256": "8b695a62baf8e5d0c0007c9e370d2f53bdaea9a1dede4d6016faeabf57b08784"
+        "size": 6572416,
+        "sha256": "978fe7e365023019c7f32d531d724e9a546346a17f2c7c2ae45a4dbff82bebf2"
       },
       "wasi.js": {
         "size": 53033,
@@ -1784,7 +3128,49 @@
         "folder": "wasi"
       }
     },
-    "revision": "124308317e9efc0552019f3b5f2be84bff232343"
+    "revision": "1d53e3da789e3f642ae8f60ac241e6b92d804f80",
+    "linux": {
+      "linux.js.gz": {
+        "size": 336924,
+        "sha256": "bb319fe9929ef9346c866c9bc5f05a3f866505fa0dbc90defa0245bc82a48dfd",
+        "layer": "core"
+      },
+      "kernel.gz": {
+        "size": 3998238,
+        "sha256": "8be46822c1db8c4d3b594b994ade39f4911cf62c9507a2b99d844274d2c7e9f7",
+        "layer": "core"
+      },
+      "linux.tar.gz": {
+        "size": 731185,
+        "sha256": "c0605414de75fe4e2ab025b9362874d2a5b7e9efe5d01e37e035df40fe9fdda5",
+        "layer": "core"
+      },
+      "display.js.gz": {
+        "size": 27056,
+        "sha256": "26b016a37bd5ae59b4413c67ec0d6626d0ed02aea061e19e98965b1c354a557a",
+        "layer": "display"
+      },
+      "display.tar.gz": {
+        "size": 5254463,
+        "sha256": "b2e4775fbd6b22477c5bfe5ae65550be1acaf8e08e4d4594685cd85d91636037",
+        "layer": "display"
+      },
+      "wland.gz": {
+        "size": 71887,
+        "sha256": "90e0d92a67eee6d7341b316e68f37a43c6bf798ec16a7adec69d69510009866c",
+        "layer": "display"
+      },
+      "audio.tar.gz": {
+        "size": 412970,
+        "sha256": "2c449b6f2645a642bfb2dd1fed11e51dba8997dbc459eb8acee4ccf3d1d55e75",
+        "layer": "audio"
+      },
+      "smp.gz": {
+        "size": 981405,
+        "sha256": "21037eaf6903b1c86376faac230a90a440917bac85314398ff596cc64a8f9027",
+        "layer": "smp"
+      }
+    }
   },
   {
     "id": "nimony-0.6.5",
@@ -1809,7 +3195,7 @@
       },
       "webparse.wasm": {
         "size": 623598,
-        "sha256": "3e50c3512fbf87a090e270d71b213f18260476a448af9c738238bcc548389caf"
+        "sha256": "15cb0e67aaa3ab171e3b52d6ebd9d44423fc858100d542fcbee55f77d9178ae7"
       },
       "nimsem.js": {
         "size": 72047,
@@ -1817,7 +3203,7 @@
       },
       "nimsem.wasm": {
         "size": 2866686,
-        "sha256": "349b781f7c0f0f235282d805c417a3fa11dde8e4fd2aa0fbc6ef7b137016b18b"
+        "sha256": "0add7abcecdce8421245eebd07f4a2b0789164966ba9275095ea5d2e7fdaff7f"
       },
       "shoggoth.js": {
         "size": 71427,
@@ -1825,7 +3211,7 @@
       },
       "shoggoth.wasm": {
         "size": 2201488,
-        "sha256": "02a4aecd53d8d0bca900585f36120b302e13b502813b959a2fac83d7a1af1533"
+        "sha256": "80367c4a2aacd3dc95b800552664faebf2e8cc62db7e59742cd5dec5d32c9865"
       },
       "jorogumo.js": {
         "size": 64784,
@@ -1833,7 +3219,7 @@
       },
       "jorogumo.wasm": {
         "size": 602308,
-        "sha256": "9927672686f02d1481f8272cd21433b3b830b2f7b53f882f9faf554f79341967"
+        "sha256": "28101a4b4033f3e558c7d033b9b9180e45be5445f340ed6539140232a4c851e0"
       },
       "lengc.js": {
         "size": 64329,
@@ -1841,7 +3227,7 @@
       },
       "lengc.wasm": {
         "size": 701281,
-        "sha256": "60d95d0a17f6896a35958ab31d76918ce62e07cf7c1ccdf883cdd8a554aa07b9"
+        "sha256": "47d163b90d4bfac339c7079016809ddb6e36f48dd7b752f485806307cbe73341"
       }
     }
   },
@@ -1859,50 +3245,50 @@
     ],
     "files": {
       "stdlib.gz": {
-        "size": 1912512,
-        "sha256": "1346a6376378b5b55dbd1e46af6290a155a87271ae2fc4c7b2004113d2e87576"
+        "size": 1919949,
+        "sha256": "a8c1855a4ebd307cfa637fe1656372c9444c39ea7b0efc18811d56dd98809c99"
       },
       "webparse.js": {
         "size": 66608,
         "sha256": "0adfd07ab7f9cf9a95bf3111d373934146ebf797257b5b1afe0af2af9905651b"
       },
       "webparse.wasm": {
-        "size": 623598,
-        "sha256": "11585b981f419eccbf3ec8fc70ba98abcfcc9264522539975cb115bb9c637121"
+        "size": 624729,
+        "sha256": "aa03428b0da9ada354ee6fb59e7eba2cc97976459a1312c994f5ba830ffd42bf"
       },
       "nimsem.js": {
         "size": 72047,
         "sha256": "5e6e75c3ac981916fb7e0fdd69c74fb798bbffa4fd4bfbf2548501dea328bf35"
       },
       "nimsem.wasm": {
-        "size": 2868876,
-        "sha256": "6c183e18344d59655913a4d399e4290ef83e4c7c77d8800ec674e841829ff1b7"
+        "size": 2869876,
+        "sha256": "a659bfd1ad860c9a6ffc1589e068eb65e7cd5deb20b4c5f7532b0a8753188264"
       },
       "shoggoth.js": {
         "size": 71427,
         "sha256": "4c508f2e1b6155339f2b904af1f9f734aac846bbd753cf50f479c1cb6db411a3"
       },
       "shoggoth.wasm": {
-        "size": 2216655,
-        "sha256": "8d123b842d0dfeacabf896f9928f9b1e5d542a6fddd76f49b03f4ab143fb9c7f"
+        "size": 2219949,
+        "sha256": "478796e468b69442187ab264588accf116ae930d1560672d942be3fbc3a4b753"
       },
       "jorogumo.js": {
         "size": 64784,
         "sha256": "97b756be91c1325da75120ee3f1059de9d91ec53e1161363ba636b5cd33380a4"
       },
       "jorogumo.wasm": {
-        "size": 603693,
-        "sha256": "5dc1c5d935105ccc82c2f4a59ad6f675e4de1e19b5d990216ed595d6c75d7a5f"
+        "size": 604159,
+        "sha256": "0cef175231b56973736412f7e76b9d7392b4a2e968c4dd8774f6ff81a2e0642a"
       },
       "lengc.js": {
         "size": 64329,
         "sha256": "43ef7e697bc953a7f7330ccaccf78bac711cf09113f0c339071b1e0506c1d67c"
       },
       "lengc.wasm": {
-        "size": 701913,
-        "sha256": "20178c88121d40ab3500cbbfd9a28403e0f94da6d692b672a77dc6c62d198a25"
+        "size": 702051,
+        "sha256": "706718d1b0b58fb25e3a8628629f35a55e8cad5f485eac23d915a2e8a633acef"
       }
     },
-    "revision": "c8d883431c3f68658d6dc07e8103551a7d679112"
+    "revision": "423291d5429c216a3d6586ee3b1a35b5a5040353"
   }
 ]

@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linux ARM64 · Licenses and source · NimPlay</title>
+<style>body{font:1rem/1.5 system-ui;max-width:48rem;margin:2rem auto;padding:0 1rem;overflow-wrap:anywhere}pre{white-space:pre-wrap}</style>
+<h1>Linux ARM64 · NimPlay</h1>
+<p><a href="THIRD-PARTY-NOTICES.txt">Copyright notices and license texts</a> ·
+<a href="linux.sha256">Binary checksums and URLs</a> · <a href="linux-sources.sha256">Alpine sources and checksums</a></p>
+<p>This software is based in part on the work of the FreeType Team (FTL).
+Portions of this software are copyright © 2026 The FreeType Project (https://freetype.org). All rights reserved.</p>
+<h2>Corresponding source</h2>
+<p><a href="sources/SHA256SUMS" download>SHA-256 checksums of the following files</a></p>
+<p>The unkernel archive contains the emulator, kernel patches, configuration and build scripts
+(GPL-2.0 or later; MIT for the SDK). See <code>setup.sh</code>, <code>kernel/build.sh</code> and
+<code>guest/base/</code>. NimPlay splits the upstream kernel bundle into a single-CPU kernel
+and an SMP patch, dropping the optional data disk. Reassemble the Linux 7.3.8 base source (GPL-2.0):</p>
+<pre>cat linux-7.3.8.tar.xz.?? &gt; linux-7.3.8.tar.xz
+sha256sum linux-7.3.8.tar.xz
+# 92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec</pre>
+<p>For BusyBox (GPL-2.0), TinyCC and ALSA (LGPL-2.1 or later), use the Alpine 3.24
+<code>aports</code> recipes in <code>main/busybox</code>, <code>community/tcc</code> and
+<code>main/alsa-lib</code> on aarch64. The snapshot includes patches and configuration;
+place the source tarballs in <code>DISTFILES</code> for <code>abuild</code>. The guest loads
+shared libraries dynamically. To substitute a rebuilt library, replace the relevant APK
+and checksum locally and rebuild the catalog using <code>python3 tools/build.py index</code>.</p>
+<p>The wland archive contains the source of the compositor and relay (MPL-2.0) and its MIT SDK.
+See <a href="https://github.com/gabbhack/nimplay/blob/master/tools/linux.py">NimPlay packaging</a>.
+These downloads are not needed to run programs.</p>
+<ul>
+<li><a href="sources/alsa-lib-1.2.15.3.tar.bz2" download>alsa-lib-1.2.15.3.tar.bz2</a></li>
+<li><a href="sources/aports-45a0d26f95d0df04a333893536665219275ad52f.tar.gz" download>aports-45a0d26f95d0df04a333893536665219275ad52f.tar.gz</a></li>
+<li><a href="sources/busybox-1.37.0.tar.bz2" download>busybox-1.37.0.tar.bz2</a></li>
+<li><a href="sources/linux-7.3.8.tar.xz.00" download>linux-7.3.8.tar.xz.00</a></li>
+<li><a href="sources/linux-7.3.8.tar.xz.01" download>linux-7.3.8.tar.xz.01</a></li>
+<li><a href="sources/linux-7.3.8.tar.xz.02" download>linux-7.3.8.tar.xz.02</a></li>
+<li><a href="sources/linux-7.3.8.tar.xz.03" download>linux-7.3.8.tar.xz.03</a></li>
+<li><a href="sources/musl-1.2.6.tar.gz" download>musl-1.2.6.tar.gz</a></li>
+<li><a href="sources/skalibs-2.15.0.0.tar.gz" download>skalibs-2.15.0.0.tar.gz</a></li>
+<li><a href="sources/tcc-0.9.27_git20250619.tar.gz" download>tcc-0.9.27_git20250619.tar.gz</a></li>
+<li><a href="sources/unkernel-8c60aa603a3e57e385b2abc7217702faf9a6cf81.tar.gz" download>unkernel-8c60aa603a3e57e385b2abc7217702faf9a6cf81.tar.gz</a></li>
+<li><a href="sources/utmps-0.1.3.3.tar.gz" download>utmps-0.1.3.3.tar.gz</a></li>
+<li><a href="sources/wland-e72f4c9c7577b7549a80096d028f5d255aa86df0.tar.gz" download>wland-e72f4c9c7577b7549a80096d028f5d255aa86df0.tar.gz</a></li>
+</ul>
