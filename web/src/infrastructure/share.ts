@@ -1,4 +1,5 @@
 import * as Schema from 'effect/Schema';
+import { record } from '../workers/requests.ts';
 import { readProject, validateInputs, type ProjectState } from '../domain/project.ts';
 import { normalizeFlags } from '../domain/flags.ts';
 import { validateLocks, packageLimit, packageNamePattern, packageRef } from '../domain/selection.ts';
@@ -115,14 +116,11 @@ async function unpack(value: string): Promise<unknown> {
 
 export async function readLink(hash: string, fallback: string) {
   const params = new URLSearchParams(readHash(hash).slice(1));
-  // Pins belong to the shared selection, never to the recipient's local packages.
-  if (
-    params.getAll('p').length > 1 ||
-    params.getAll('r').length > 1 ||
-    (params.has('r') && !params.has('p'))
-  ) {
-    throw Error('Invalid package selection.');
+  for (const key of ['b', 'z', 'files', 'i', 'v', 'f', 'o', 'flags', 'p', 'r']) {
+    if (params.getAll(key).length > 1) throw Error('Conflicting project data.');
   }
+  // Pins belong to the shared selection, never to the recipient's local packages.
+  if (params.has('r') && !params.has('p')) throw Error('Invalid package selection.');
   if (params.has('z') && ['b', 'files', 'i'].some((key) => params.has(key)))
     throw Error('Conflicting project data.');
   const zipped = params.get('z'),
@@ -136,15 +134,17 @@ export async function readLink(hash: string, fallback: string) {
           inputs: decodeJSON(params.get('i')),
         };
   if (!payload || typeof payload !== 'object') throw Error('Invalid shared project.');
-  const formats = (params.get('f') || '').split(',');
+  const ids = params.get('v')?.split(',') ?? [];
+  const formats = params.get('f')?.split(',') ?? [];
+  if (formats.length > ids.length) throw Error('Missing compiler for requested output format.');
   const options = decodeJSON(params.get('o'));
-  if (!Array.isArray(options) || options.length > 6) throw Error('Invalid pane options.');
-  const versions = params.get('v');
-  const ids = versions ? versions.split(',') : [];
-  if (formats.slice(ids.length).some(Boolean)) throw Error('Missing compiler for requested output format.');
+  if (!Array.isArray(options) || options.length > ids.length || ids.length > 6)
+    throw Error('Invalid pane options.');
   const selected = ids.map((id, i) => {
     const pane: unknown = options[i];
-    return { ...(pane && typeof pane === 'object' ? pane : {}), id, format: formats[i] || 'run' };
+    if (pane !== undefined && (!record(pane) || 'id' in pane || 'format' in pane))
+      throw Error('Invalid pane options.');
+    return { ...pane, id, format: formats[i] };
   });
   const state = validateState({
     ...payload,

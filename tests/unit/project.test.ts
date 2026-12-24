@@ -56,6 +56,35 @@ void test('legacy Directory links, JSON projects and gzip fragments round trip w
   }
 });
 
+void test('share fields cannot conflict or supply options for an absent pane', async () => {
+  const link = '#b=ZWNobyA0Mg&v=2.4.4';
+  assert.equal((await readLink(link, '')).selected[0]?.format, 'run');
+  const pair = await readLink(link + ',2.2.16&f=js,c&o=' + legacy([{ flags: '-d:one' }]), '');
+  assert.deepEqual(
+    pair.selected.map((p) => [p.format, p.flags]),
+    [
+      ['js', '-d:one'],
+      ['c', ''],
+    ],
+  );
+  const zipped = gzipSync(JSON.stringify(state)).toString('base64url');
+  for (const hash of [
+    link + '&f=&f=js',
+    link + '&f=',
+    link + '&f=c,',
+    link + '&v=2.2.16',
+    link + '&b=',
+    '#z=' + zipped + '&z=',
+    link + '&flags=&flags=-d:two',
+    ...['files', 'o', 'i'].map((field) => link + '&' + field + '=' + legacy([]) + '&' + field + '='),
+    '#b=&o=' + legacy([{}]),
+    link + '&o=' + legacy([{}, {}]),
+    ...[null, 1, 'js', [], { id: '2.2.16' }, { format: 'js' }].map((opt) => link + '&o=' + legacy([opt])),
+  ]) {
+    await assert.rejects(readLink(hash, ''), hash);
+  }
+});
+
 void test('invalid project, input, settings, pins and compiler metadata never reach the workspace', async () => {
   assert.throws(() => readSettings({ ...state, selected: [{ id: '../compiler' }] }));
   assert.throws(() => validateState({ ...state, modules: [['main.nim', 'overwrite']] }));

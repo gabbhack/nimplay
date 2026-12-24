@@ -114,11 +114,9 @@ export class PlaygroundPane implements DiffPane {
   }
 
   switchTo(compiler: Installation) {
-    const adapt = !this.unavailable;
     this.compiler = compiler.fork();
     this.saved = undefined;
     this.linux = inheritedLinux(compiler, this.linux);
-    if (adapt && !this.formats.includes(this.format)) this.format = 'run';
   }
 }
 
