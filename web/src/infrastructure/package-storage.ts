@@ -1,0 +1,72 @@
+import * as Schema from 'effect/Schema';
+import { PackageFailure, type InstalledGraph } from '../domain/packages.ts';
+
+export interface PackageStorage {
+  initial: InstalledGraph;
+  commit: (mutate: (graph: InstalledGraph) => InstalledGraph) => Promise<InstalledGraph | null>;
+}
+
+const packageName = Schema.String.pipe(Schema.pattern(/^\w[\w.-]{0,127}$/));
+const entry = Schema.is(Schema.Struct({
+  name: packageName,
+  files: Schema.Array(Schema.Struct({ path: Schema.String, data: Schema.instanceOf(Blob) })),
+  size: Schema.Number.pipe(Schema.int(), Schema.nonNegative()),
+  dependencies: Schema.Array(packageName),
+  repo: Schema.optional(Schema.String),
+  ref: Schema.optional(Schema.String),
+  sha: Schema.optional(Schema.String),
+  direct: Schema.optional(Schema.Boolean),
+  external: Schema.optional(Schema.Boolean),
+  skipped: Schema.optional(Schema.Array(Schema.String)),
+}));
+
+// Check metadata and Blob handles, never copy or decode file bodies.
+function readGraph(value: unknown): InstalledGraph {
+  if (value === undefined) return new Map();
+  if (!(value instanceof Map) || [...value].some(([name, pkg]) => !entry(pkg) || pkg.name !== name)) {
+    throw new PackageFailure('Invalid stored package graph.');
+  }
+  return value;
+}
+
+function result<A>(request: IDBRequest<A>) {
+  return new Promise<A>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+// Read, recheck and write in the same transaction. Only storage failures
+// permit a memory fallback. A graph conflict must reach the caller.
+function commit(db: IDBDatabase, mutate: (graph: InstalledGraph) => InstalledGraph) {
+  return new Promise<InstalledGraph | null>((resolve, reject) => {
+    let next: InstalledGraph;
+    try {
+      const tx = db.transaction('sources', 'readwrite');
+      tx.oncomplete = () => resolve(next);
+      tx.onabort = () => resolve(null);
+      const store = tx.objectStore('sources');
+      const read = store.get('installed');
+      read.onsuccess = () => {
+        try { next = mutate(readGraph(read.result)); }
+        catch (error) { reject(error); return; }
+        try { store.put(next, 'installed'); }
+        catch { tx.abort(); }
+      };
+    } catch { resolve(null); }
+  });
+}
+
+export async function openPackageStorage(): Promise<PackageStorage & { close: () => void }> {
+  let db: IDBDatabase | undefined;
+  try {
+    const request = indexedDB.open('nimplay-packages', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('sources');
+    db = await result(request);
+    const initial = readGraph(await result(db.transaction('sources').objectStore('sources').get('installed')));
+    return { initial, commit: mutate => commit(db!, mutate), close: () => db!.close() };
+  } catch {
+    db?.close();
+    return { initial: new Map(), commit: async () => null, close: () => {} };
+  }
+}

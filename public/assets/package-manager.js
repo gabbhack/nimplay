@@ -1,8 +1,8 @@
-import { packageRef } from './package-files.js';
-import {
-  registry, canonicalSelection, projectGraph, resolvePackages, download, install, remove,
-  checkLimits, matchesRef, mismatch, packageLimit,
-} from './packages.js';
+import * as Effect from 'effect/Effect';
+import { runtime } from '../../web/src/application/runtime.ts';
+import { changePackage, initialPackages, loadRegistry } from '../../web/src/application/packages.ts';
+import { canonicalSelection, projectGraph, matchesRef, mismatch } from '../../web/src/domain/packages.ts';
+import { packageLimit, validateLocks } from '../../web/src/domain/selection.ts';
 
 const $ = selector => document.querySelector(selector);
 const button = $('#packages');
@@ -12,46 +12,16 @@ const status = $('#package-status');
 const transfer = $('#package-transfer');
 const list = $('#package-list');
 let stored = new Map(), temporary = new Map(), installed = new Map();
-let index, loading, request, error, db, changed, retryRemoval;
+let index, loading, request, error, changed, retryRemoval, retry;
 const entries = new Map();
 let roots = new Map(), locks = new Map(), labels = new Map(), conflict = '';
-export { packageLimit };
+export { packageLimit, validateLocks };
 const limitMessage = `More than ${packageLimit} packages including unresolved pins. Omit a package to use this selection.`;
-
-// Store one complete graph, including binary source blobs, in one transaction.
-// A private window or a full disk must not prevent use in the current tab.
-function result(request) {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
 
 export async function initPackages(onChange) {
   changed = onChange;
-  try {
-    const request = indexedDB.open('nimplay-packages', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('sources');
-    db = await result(request);
-    stored = installed = await result(db.transaction('sources').objectStore('sources').get('installed')) || new Map();
-  } catch { db = null; }
+  stored = installed = await runtime.runPromise(initialPackages);
   button.disabled = false;
-}
-
-function validPin(sha) {
-  if (typeof sha !== 'string') return false;
-  if (/^(?:[a-f0-9]{40}|cdn-[a-f0-9]{64})$/.test(sha)) return true;
-  const tag = sha.match(/^tag-([^:]{1,128}):[a-f0-9]{64}$/)?.[1];
-  return tag && packageRef.test(tag) && !/^[a-f0-9]{40}$/.test(tag);
-}
-
-export function validateLocks(locks) {
-  if (!locks || Object.getPrototypeOf(locks) !== Object.prototype || Object.keys(locks).length > packageLimit ||
-      Object.entries(locks).some(([name, sha]) => !/^\w[\w.-]{0,127}$/.test(name) ||
-        !validPin(sha))) {
-    throw Error('Invalid package revisions.');
-  }
-  return locks;
 }
 
 // Opening a link must never fetch, replace or delete package sources.
@@ -60,6 +30,7 @@ export function selectPackages(specs, revisions = {}) {
   request?.abort();
   dialog.close();
   error = '';
+  retry = retryRemoval = null;
   labels.clear();
   search.value = '';
   roots = new Map(specs?.map(spec => spec.split('@')) ??
@@ -105,134 +76,58 @@ function publish(graph, local) {
   installed = new Map([...temporary, ...stored]);
 }
 
-// IndexedDB serializes read-write transactions on the same object store.
-// Read and mutate in one transaction, without waiting for network I/O. Only
-// storage failures return null; graph conflicts must never trigger fallback.
-function commit(mutate) {
-  if (!db) return null;
-  return new Promise((resolve, reject) => {
-    let next;
-    try {
-      const tx = db.transaction('sources', 'readwrite');
-      tx.oncomplete = () => resolve(next);
-      tx.onabort = () => resolve(null);
-      const store = tx.objectStore('sources');
-      const read = store.get('installed');
-      read.onsuccess = () => {
-        const latest = read.result || new Map();
-        try { next = mutate(latest); }
-        catch (e) {
-          // A dependency may have disappeared during the download. Retry
-          // against the actual cache instead of skipping that dependency again.
-          publish(latest, temporary);
-          updateCount();
-          changed();
-          reject(e);
-          return;
-        }
-        try { store.put(next, 'installed'); }
-        catch { tx.abort(); }
-      };
-    } catch { resolve(null); }
-  });
-}
-
-function checkPlan(graph, selected, revisions) {
-  checkLimits(graph);
-  const { overLimit, pins } = projectGraph(graph, selected, revisions, true);
-  if (overLimit) throw Error(`Package limit: ${packageLimit} packages including unresolved pins.`);
-  return pins;
-}
-
-async function save(name, additions, replace, plan) {
-  const selected = roots, revisions = locks; // Navigation can replace the project during commit.
-  const removing = !additions;
-  const previous = installed.get(name);
-  const local = removing ? remove(temporary, name, selected) : temporary;
-  if (removing && !stored.has(name)) return publish(stored, local);
-
-  // An install relying on tab-only sources must also stay in this tab.
-  // Never persist dangling references or silently copy temporary sources to disk.
-  const tabOnly = (replace && !stored.has(name)) || (additions && [...additions.values()].some(pkg =>
-    pkg.dependencies.some(dep => temporary.has(dep) && !stored.has(dep))));
-  const next = !tabOnly && await commit(latest => {
-    const current = latest.get(name);
-    if ((replace || removing) && (!current || current.ref !== previous.ref || current.sha !== previous.sha)) {
-      throw Error(`${name} changed in another tab. Check the installed revision.`);
-    }
-    const graph = removing ? remove(latest, name, selected) : install(latest, name, additions, replace, selected, revisions);
-    const combined = new Map([...local, ...graph]);
-    if (removing) checkLimits(combined);
-    else checkPlan(combined, plan.roots, plan.locks);
-    return graph;
-  });
-  if (next) {
-    publish(next, local);
-  } else if (removing) {
-    retryRemoval = name;
-    throw Error(`Could not remove ${name} from storage. Retry removal.`);
-  } else {
-    if (replace && stored.has(name)) throw Error(`Could not replace ${name} in storage. Retry replacement.`);
-    const fallback = install(temporary, name, new Map([...installed, ...additions]), replace, selected, revisions);
-    checkPlan(new Map([...fallback, ...stored]), plan.roots, plan.locks);
-    publish(stored, fallback);
-  }
-}
-
 async function change(item, replace) {
   if (request || conflict) return;
   const { name } = item;
-  const cached = installed.get(name);
   request = new AbortController();
   const { signal } = request;
   error = '';
+  retry = null;
   render();
   try {
-    if (roots.has(name) && cached && !replace) {
-      await save(name);
-      retryRemoval = null;
-      if (!signal.aborted) {
-        roots.delete(name);
-        labels.delete(name);
-        locks = projectGraph(installed, roots, locks, !!index).pins;
+    const operation = changePackage({
+      item, replace, index, installed, temporary, stored, roots, locks,
+      progress: text => {
+        if (signal.aborted) return;
+        transfer.hidden = !text;
+        transfer.querySelector('span').textContent = text;
+      },
+      approve: (parent, repos) => confirm(
+        `${parent} requires GitHub repositories outside nim-lang/packages. Download these and their dependencies?\n\n${repos.join('\n')}`),
+    });
+    const result = await runtime.runPromise(Effect.either(operation), { signal });
+    if (signal.aborted) return;
+    if (result._tag === 'Left') {
+      const problem = result.left;
+      if (problem.latest) {
+        publish(problem.latest, temporary);
+        updateCount();
+        changed();
       }
-    } else {
-      if (!replace && !roots.has(name) && roots.size >= packageLimit) throw Error(`Package limit: ${packageLimit} packages.`);
-      const selected = new Map(roots);
-      if (!replace && !selected.has(name)) selected.set(name, cached?.ref);
-      let pins;
-      if (!cached || replace) {
-        transfer.hidden = false;
-        transfer.querySelector('button').onclick = () => request.abort();
-        const progress = text => {
-          if (!signal.aborted) transfer.querySelector('span').textContent = text;
-        };
-        const { additions, downloads } = await resolvePackages(index, installed, item, signal, progress,
-          roots, locks, (parent, repos) => confirm(
-            `${parent} requires GitHub repositories outside nim-lang/packages. Download these and their dependencies?\n\n${repos.join('\n')}`));
-        signal.throwIfAborted();
-        pins = checkPlan(install(installed, name, additions, replace, roots, locks), selected, locks);
-        await download(downloads, progress);
-        signal.throwIfAborted();
-        transfer.hidden = true;
-        await save(name, additions, replace, { roots: selected, locks: pins });
-      } else pins = checkPlan(installed, selected, locks);
-      if (!signal.aborted) {
-        roots = selected;
-        locks = pins;
-      }
+      error = problem.message;
+      if (problem.action === 'RetryRemoval') retryRemoval = name;
+      if (problem.action === 'Retry' && !problem.latest) retry = () => change(item, replace);
+      // Replace and Omit are available only on the affected package rows.
+      return;
     }
+    const next = result.right;
+    publish(next.stored, next.temporary);
+    roots = next.roots;
+    locks = next.locks;
+    if (!roots.has(name)) labels.delete(name);
+    retryRemoval = null;
     updateCount();
-    if (!signal.aborted) changed();
+    changed();
   } catch (e) {
     if (!signal.aborted) error = e.message;
   } finally {
-    request.abort();
     request = null;
     transfer.hidden = true;
     render();
   }
 }
+
+transfer.querySelector('button').onclick = () => request?.abort();
 
 function revisionLabel(sha) {
   if (!sha) return 'jsDelivr'; // Older cached CDN downloads have no pin.
@@ -284,6 +179,8 @@ function row(item, active, overLimit) {
       skip.onclick = () => {
         roots.delete(name);
         labels.delete(name);
+        error = '';
+        retry = null;
         if (conflict) {
           locks.delete(name);
           if (!roots.size) locks.clear();
@@ -322,11 +219,11 @@ function render() {
   status.classList.toggle('failed', !!conflict || overLimit || !!error);
   status.textContent = conflict || (overLimit ? limitMessage : error || (loading ? 'Loading nim-lang/packages…' : !list.childElementCount ? 'No matching packages.' :
     `${installed.size} installed · ${available.length > 20 ? 'Showing first 20 of ' : ''}${available.length} available`));
-  if (!index && !loading) {
-    const retry = document.createElement('button');
-    retry.textContent = 'Retry';
-    retry.onclick = load;
-    status.append(retry);
+  if ((!index && !loading) || retry) {
+    const action = document.createElement('button');
+    action.textContent = 'Retry';
+    action.onclick = retry || load;
+    status.append(action);
   }
 }
 
@@ -336,7 +233,7 @@ async function load() {
   error = '';
   render();
   try {
-    index = await registry(AbortSignal.timeout(30000));
+    index = await runtime.runPromise(loadRegistry, { signal: AbortSignal.timeout(30000) });
     for (const item of index.values()) entries.set(item.name, item);
     const original = locks;
     resolveSelection();
@@ -356,7 +253,7 @@ button.onclick = () => {
 };
 $('#close-packages').onclick = () => dialog.close();
 search.oninput = () => {
-  if (index) error = '';
+  if (index) { error = ''; retry = null; }
   list.scrollTop = 0;
   render();
 };

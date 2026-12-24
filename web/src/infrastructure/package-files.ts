@@ -1,0 +1,193 @@
+import * as Schema from 'effect/Schema';
+import { packageRef } from '../domain/selection.ts';
+import { PackageFailure, registryIndex, validPath, type PackageEntry } from '../domain/packages.ts';
+import { manifest } from '../domain/nimble.ts';
+import { resourcePath, nimFile, manifestFile, sourceFiles, type Metadata } from '../domain/package-resources.ts';
+
+const record = Schema.Struct({
+  name: Schema.String,
+  url: Schema.optional(Schema.String),
+  method: Schema.optional(Schema.String),
+  subdir: Schema.optional(Schema.String),
+  description: Schema.optional(Schema.String),
+  tags: Schema.optional(Schema.Array(Schema.String)),
+  alias: Schema.optional(Schema.String),
+});
+
+export async function registry(signal: AbortSignal) {
+  const response = await get(`${raw}/nim-lang/packages/master/packages.json`, signal);
+  const items = Schema.decodeUnknownSync(Schema.Array(Schema.Unknown))(await response.json());
+  return registryIndex(items.filter(Schema.is(record)));
+}
+
+const readTree = Schema.decodeUnknownSync(Schema.Struct({
+  sha: Schema.String,
+  truncated: Schema.optional(Schema.Boolean),
+  tree: Schema.Array(Schema.Struct({
+    path: Schema.String, type: Schema.String, mode: Schema.optional(Schema.String), size: Schema.optional(Schema.Number),
+  })),
+}));
+const readListing = Schema.decodeUnknownSync(Schema.Struct({
+  type: Schema.optional(Schema.String), name: Schema.optional(Schema.String), version: Schema.optional(Schema.String),
+  files: Schema.Array(Schema.Struct({ name: Schema.String, size: Schema.optional(Schema.Number), hash: Schema.String })),
+}));
+
+interface Listing {
+  base: string;
+  sha?: string | undefined;
+  cdn?: boolean;
+  tag?: string | undefined;
+  entries: Metadata[];
+}
+
+// GitHub's archive endpoint doesn't allow cross-origin fetches. Its Git
+// Trees API, raw files and jsDelivr's flat file listings do.
+const raw = 'https://raw.githubusercontent.com';
+const commit = /^[a-f0-9]{40}$/;
+const trees = new Map<string, Listing>();
+const encoder = new TextEncoder();
+
+function rateLimit({ headers, status }: Response) {
+  const limit = headers.get('x-ratelimit-limit');
+  const exhausted = headers.get('x-ratelimit-remaining') === '0';
+  const retry = Number(headers.get('retry-after'));
+  if (!exhausted && status !== 429 && !retry) return;
+  const seconds = retry || Number(headers.get('x-ratelimit-reset')) - Date.now() / 1000;
+  const delay = seconds > 0 ? ` Retry in ${Math.ceil(seconds / 60)} min.` : '';
+  const quota = exhausted && limit ? ` (${limit}/${limit})` : '';
+  return `GitHub API rate limit reached${quota} (HTTP ${status}).${delay}`;
+}
+
+async function get(url: string, signal: AbortSignal, cache: RequestCache = 'default') {
+  const options: RequestInit = { signal, cache, credentials: 'omit', referrerPolicy: 'no-referrer' };
+  // One interrupted GET shouldn't discard hundreds of already fetched files.
+  // Do not retry cancellation, HTTP errors or failed checksum checks.
+  const response = await fetch(url, options).catch(error => {
+    if (signal.aborted || !(error instanceof TypeError)) throw error;
+    return fetch(url, options);
+  });
+  if (!response.ok) {
+    const detail = url.startsWith('https://api.github.com/') && rateLimit(response);
+    const cdn = url.startsWith('https://data.jsdelivr.com/') && await response.json().catch(() => null);
+    const reason = typeof cdn?.message === 'string' ? cdn.message.slice(0, 200) : url;
+    throw Object.assign(new PackageFailure(detail || `HTTP ${response.status}: ${reason}`, 'Retry'), { status: response.status });
+  }
+  return response;
+}
+
+async function cdnFiles(repo: string, signal: AbortSignal, ref?: string): Promise<Listing> {
+  if (!crypto.subtle) throw Error('jsDelivr verification requires HTTPS or localhost.');
+  const target = `${repo}@${ref || 'HEAD'}`;
+  const response = await get(`https://data.jsdelivr.com/v1/packages/gh/${target}?structure=flat`, signal);
+  const { type, name, version, files } = readListing(await response.json());
+  // Never substitute HEAD or a semver range for a requested Git ref. For
+  // tags and commits also read the bytes from the exact ref on GitHub.
+  if (ref && (type !== 'gh' || name?.toLowerCase() !== repo.toLowerCase() ||
+      (version !== ref && version !== ref.replace(/^[vV]/, '')))) {
+    throw Error('jsDelivr returned a different repository or version.');
+  }
+  const sha = ref && commit.test(ref) ? ref : undefined;
+  return {
+    base: ref ? `${raw}/${repo}/${sha || 'refs/tags/' + ref}` : `https://cdn.jsdelivr.net/gh/${target}`,
+    sha, cdn: true, tag: sha ? undefined : ref,
+    entries: files.filter(f => f.name.startsWith('/'))
+      .map(f => ({ path: f.name.slice(1), size: f.size, hash: f.hash })),
+  };
+}
+
+function remember(repo: string, result: Listing) {
+  // Cache only successful immutable resolutions. A retry of HEAD or a tag
+  // still resolves it afresh. Bound memory even for very large repositories.
+  if (result.sha && result.entries.length <= 8192) {
+    if (trees.size >= 16) trees.delete(trees.keys().next().value!);
+    trees.set(`${repo}@${result.sha}`, result);
+  }
+  return result;
+}
+
+async function repositoryFiles(repo: string, signal: AbortSignal, revision?: string, ref?: string) {
+  if (revision?.startsWith('cdn-')) {
+    if (ref) throw Error('A Git ref cannot use an unversioned jsDelivr pin.');
+    return cdnFiles(repo, signal);
+  }
+  if (revision?.startsWith('tag-')) {
+    // A selected tag may later be just a transitive dependency, without a
+    // matching root selection. The immutable pin still needs the exact tag.
+    const tag = revision.slice(4, revision.indexOf(':'));
+    if (!packageRef.test(tag) || commit.test(tag)) throw Error('Invalid jsDelivr tag.');
+    return cdnFiles(repo, signal, tag);
+  }
+  const target = revision || ref || 'HEAD';
+  const immutable = commit.test(target);
+  const key = `${repo}@${target}`;
+  if (immutable && trees.has(key)) return trees.get(key)!;
+  let response;
+  try {
+    response = await get(`https://api.github.com/repos/${repo}/git/trees/${target}?recursive=1`,
+      signal, immutable ? 'force-cache' : 'default');
+  } catch (error) {
+    if (!(error instanceof PackageFailure) || !('status' in error) || (error.status !== 403 && error.status !== 429)) throw error;
+    try { return remember(repo, await cdnFiles(repo, signal, revision || ref)); }
+    catch (fallback) {
+      signal.throwIfAborted();
+      throw new PackageFailure(`${error.message} jsDelivr fallback failed: ${fallback instanceof Error ? fallback.message : fallback}`, 'Retry');
+    }
+  }
+  const { tree, sha, truncated } = readTree(await response.json());
+  if (truncated || !Array.isArray(tree) || !commit.test(sha)) throw Error('Incomplete Git tree.');
+  if (revision && sha !== revision) throw Error('GitHub returned a different revision.');
+  const result = {
+    base: `${raw}/${repo}/${sha}`, sha,
+    entries: tree.filter(f => f.type === 'blob' && f.mode !== '120000').map(({ path, size }) => ({ path, size })),
+  };
+  return remember(repo, result);
+}
+
+async function listingPin(paths: Metadata[], tag?: string) {
+  const entries = paths.map(f => [f.path, f.hash]);
+  const listing = JSON.stringify(tag ? [tag, entries] : entries);
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(listing));
+  return (tag ? `tag-${tag}:` : 'cdn-') + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function readFile({ base, cdn }: Listing, file: Metadata, signal: AbortSignal) {
+  if (file.size === undefined || !Number.isSafeInteger(file.size) || file.size < 0) throw Error(`Invalid file size: ${file.path}`);
+  const response = await get(`${base}/${file.path}`, signal);
+  const data = await response.blob();
+  if (data.size !== file.size) throw Error(`Incomplete download: ${file.path}`);
+  if (cdn) {
+    const digest = await crypto.subtle.digest('SHA-256', await data.arrayBuffer());
+    const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
+    if (hash !== file.hash) throw Error(`Checksum mismatch: ${file.path}`);
+  }
+  return data;
+}
+
+export async function sources({ repo, prefix = '', name }: PackageEntry, signal: AbortSignal, revision?: string, ref?: string) {
+  if (!repo) throw Error('Only GitHub git repositories are supported.');
+  const listing = await repositoryFiles(repo, signal, revision, ref);
+  const entries = listing.entries.filter(({ path }) => path.startsWith(prefix));
+  let paths = entries.filter(({ path }) => resourcePath(path));
+  const read = (file: Metadata, signal: AbortSignal) => readFile(listing, file, signal);
+  let { sha } = listing;
+  if (!sha) {
+    // Check the entire listing before reading even the manifest: installExt
+    // can name arbitrary resources. Legacy pins covered only .nim/.nimble;
+    // never add files to those projects that their authors didn't pin.
+    paths.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+    sha = await listingPin(paths, listing.tag);
+    if (revision && sha !== revision) {
+      // Older pins excluded paths containing spaces or non-ASCII characters.
+      paths = paths.filter(f => validPath(f.path));
+      sha = await listingPin(paths, listing.tag);
+    }
+    if (revision && sha !== revision && revision.startsWith('cdn-')) {
+      paths = paths.filter(f => nimFile(f.path));
+      sha = await listingPin(paths);
+    }
+    if (revision && sha !== revision) throw Error('jsDelivr listing changed since this package was pinned.');
+  }
+  const spec = manifestFile(paths, prefix, name);
+  const { dir, requires, extensions } = manifest(spec ? await (await read(spec, signal)).text() : '');
+  return { sha, requires, read, ...sourceFiles(entries, paths, prefix, name, dir, extensions) };
+}
