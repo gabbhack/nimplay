@@ -1,5 +1,5 @@
-import { jspi } from './compilers.js?v=9';
-import { groups } from '../examples/index.js?v=2';
+import { jspi, smp } from './compilers.js?v=9';
+import { groups } from '../examples/index.js?v=3';
 
 const items = groups.flatMap(group => group.items);
 export const examples = Object.fromEntries(items.map(item => [item.id, item.source]));
@@ -74,7 +74,11 @@ export function initExamples(load, compilers) {
       // Only quick examples should reach the main.nim change handler.
       event.stopImmediatePropagation();
       select.value = '';
-      if (await load({ source, modules, packages, flags, selected }) === false) return;
+      // Threaded lessons also run on hosts without cross-origin isolation.
+      // Adapt only the example, never a saved project or an explicit link.
+      const panes = selected.map(pane => !smp && pane.linux?.mode === 'smp'
+        ? { ...pane, linux: { ...pane.linux, mode: 'threads' } } : pane);
+      if (await load({ source, modules, packages, flags, selected: panes }) === false) return;
     }
     const heading = element('h2', item.title);
     heading.id = 'lesson-title';

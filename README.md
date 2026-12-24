@@ -323,6 +323,19 @@ Click the canvas for keyboard and pointer input; Tab leaves it. Stop also
 terminates a program that never closes its window. Opening a link does not
 execute the program or install the guest.
 
+Under **Examples → Linux ARM64 · full projects**, choose **Linux · Paint**
+then press **Run**. Drag to draw, right-drag to erase, or pick a new brush.
+Try adding a ball in **Bouncing Balls**, stepping a pattern in **Game of Life**,
+computing `7 * 6` in **Calculator** or clicking to zoom in **Mandelbrot**.
+The fractal splits its rows between two Nim threads, using two virtual CPUs
+when available and one otherwise.
+
+![SDL2 output from Paint, Mandelbrot, Bouncing Balls, Game of Life and Calculator](screenshots/linux-examples.png)
+
+These five projects select Linux and SDL2 automatically. Edit the example in
+`main.nim` or its drawing and input routines in `studio.nim`. Each closes after
+20 seconds or when you press Esc in the display. Run again to start over.
+
 | Linux option | Extra download, excluding Nim | What it enables |
 | --- | ---: | --- |
 | 1 CPU (default) | ~5.1 MB | Linux, BusyBox, musl, TinyCC, temporary files, processes and loopback sockets |

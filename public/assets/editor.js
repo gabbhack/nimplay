@@ -1,5 +1,5 @@
 import { createProject } from './project.js';
-import { examples } from './examples.js?v=9';
+import { examples } from './examples.js?v=10';
 
 const $ = selector => document.querySelector(selector);
 
