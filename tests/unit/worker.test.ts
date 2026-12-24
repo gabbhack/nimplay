@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { isReply } from '../../web/src/infrastructure/worker-client.ts';
 import { protocol } from '../../web/src/workers/protocol.ts';
 
-test('worker replies require a known version, event type and payload', () => {
+void test('worker replies require a known version, event type and payload', () => {
   const valid = { version: protocol, type: 'result', format: 'js', code: 0, output: '', stderr: '', diagnostics: [] };
   assert.ok(isReply(valid));
   assert.ok(!isReply({ ...valid, version: 0 }));

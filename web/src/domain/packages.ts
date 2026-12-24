@@ -49,8 +49,8 @@ export interface RegistryRecord {
 function repository({ url, method, subdir }: RegistryRecord) {
   if (typeof url !== 'string') return;
   const match = url.match(/^https:\/\/(?:www\.)?github\.com\/([\w-]+\/[\w.-]+)\/?(?:\?subdir=([\w./-]+))?$/i);
-  if (!match || method !== 'git') return;
-  const repo = match[1]!.replace(/\.git$/i, '');
+  if (!match?.[1] || method !== 'git') return;
+  const repo = match[1].replace(/\.git$/i, '');
   const dir = subdir || match[2] || '';
   if (!validPath(repo) || (dir && !validPath(dir))) return;
   return { repo, prefix: dir ? dir + '/' : '' };
@@ -59,8 +59,8 @@ function repository({ url, method, subdir }: RegistryRecord) {
 export function registryIndex(list: readonly RegistryRecord[]): Registry {
   const entries: Registry = new Map(), aliases = [];
   for (const item of list) {
-    if (typeof item?.name !== 'string' || !/^\w[\w.-]*$/.test(item.name)) continue;
-    if (typeof item.alias === 'string') aliases.push(item);
+    if (!/^\w[\w.-]*$/.test(item.name)) continue;
+    if (typeof item.alias === 'string') aliases.push({ name: item.name, alias: item.alias });
     else {
       const { name, description = '', tags = [] } = item;
       const search = [name, description, tags].join(' ').toLowerCase();
@@ -68,9 +68,9 @@ export function registryIndex(list: readonly RegistryRecord[]): Registry {
     }
   }
   for (const { name, alias } of aliases) {
-    const target = entries.get(packageKey(alias!));
+    const target = entries.get(packageKey(alias));
     if (!target) continue;
-    target.search += ' ' + name.toLowerCase();
+    target.search = (target.search ?? '') + ' ' + name.toLowerCase();
     entries.set(packageKey(name), target);
   }
   if (!entries.size) throw Error('Empty package registry.');
@@ -99,7 +99,8 @@ export function matchesRef(pkg: PackageNode<unknown> | undefined, ref: string | 
 // A direct URL is never allowed to redirect a registered package name.
 export function dependency(index: Registry, request: string, external: Registry) {
   const repo = request.startsWith('https://') ? request.slice('https://github.com/'.length).replace(/\.git$/, '') : null;
-  const name = repo ? repo.split('/')[1]! : request;
+  const name = repo ? repo.split('/')[1] : request;
+  if (!name) throw Error(`Invalid dependency: ${request}`);
   const target = index.get(packageKey(name));
   if (!repo) {
     if (!target) throw Error(`Dependency not found in nim-lang/packages: ${name}`);
@@ -114,8 +115,10 @@ export function dependency(index: Registry, request: string, external: Registry)
   }
   const previous = external.get(packageKey(name));
   if (previous && previous.repo?.toLowerCase() !== repo.toLowerCase()) throw Error(`Conflicting GitHub dependencies: ${name}`);
-  if (!previous) external.set(packageKey(name), { name, repo, external: true });
-  return external.get(packageKey(name))!;
+  if (previous) return previous;
+  const entry = { name, repo, external: true };
+  external.set(packageKey(name), entry);
+  return entry;
 }
 
 // Resolve aliases only after an explicit registry request. Persist the registry
@@ -189,7 +192,8 @@ export function install<F>(installed: InstalledGraph<F>, name: string, additions
     if (requested && (requested.external || pkg.external) && requested.repo?.toLowerCase() !== pkg.repo?.toLowerCase()) {
       throw new PackageFailure(`${key} changed repositories in another tab. Retry the download.`, 'Retry');
     }
-    if (!locks.has(key) && !matchesRef(pkg, roots.get(key))) throw new PackageFailure(`Replace ${key} with ${roots.get(key)} first.`, 'Replace');
+    const ref = roots.get(key);
+    if (ref && !locks.has(key) && !matchesRef(pkg, ref)) throw new PackageFailure(`Replace ${key} with ${ref} first.`, 'Replace');
     next.set(key, { ...pkg, direct: (key === name && (!replace || roots.has(key))) || !!existing?.direct });
     for (const dep of pkg.dependencies) needed.add(dep);
   }
@@ -214,12 +218,14 @@ export function remove<F>(installed: InstalledGraph<F>, name: string | null, roo
   // A shared project may select a dependency that just lost its last owner.
   // Persist these roots so another tab cannot collect them. Determine the full
   // set before visiting their dependencies: selected roots can depend on each other.
-  const retained = [...roots.keys()].filter(key => key !== name && installed.has(key) && !next.has(key));
+  const retained = [...roots.keys()].filter(key => key !== name && !next.has(key));
   for (const key of retained) {
-    const pkg = installed.get(key)!;
+    const pkg = installed.get(key);
+    if (!pkg) continue;
     keep(pkg);
     next.set(key, { ...pkg, direct: true });
   }
-  if (name && next.has(name)) next.set(name, { ...next.get(name)!, direct: false });
+  const remaining = name && next.get(name);
+  if (remaining) next.set(remaining.name, { ...remaining, direct: false });
   return next;
 }

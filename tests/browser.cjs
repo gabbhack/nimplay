@@ -364,7 +364,7 @@ test('examples: engine-specific programs temporarily narrow the comparison', asy
       ['expressions', /\(2 \+ 5\) \* 6 = 42/], ['errors', /\? -> ValueError/],
       ['overflow', /10\^10 overflowed to/], ['itinerary', /3\. Summit/],
     ]],
-    ['Nim', nim, [['json', /Total moons: 3/], ['wasm', /After:  \[-11, -4, 0, 3, 5, 42\]/]]],
+    ['Nim', nim, [['json', /Total moons: 3/], ['wasm', /After: {2}\[-11, -4, 0, 3, 5, 42\]/]]],
   ]) {
     assert.equal(await page.isDisabled(`#examples [data-engine="${engine}"]`), !pkg);
     if (!pkg) continue;
@@ -418,7 +418,7 @@ test('examples: return to a single older Nim pane after trying Nimony', { skip: 
   assert.equal(await page.inputValue('.format'), 'c');
   await page.selectOption('.format', 'run');
   await run(page);
-  assert.match(await page.textContent('.output'), /After:  \[-11, -4, 0, 3, 5, 42\]/);
+  assert.match(await page.textContent('.output'), /After: {2}\[-11, -4, 0, 3, 5, 42\]/);
   await page.selectOption('#examples', 'squares');
   assert.equal(await page.inputValue('.format'), 'run');
 });
@@ -429,7 +429,7 @@ test('examples: WASI temporarily switches JS to Run without losing the original 
   await page.selectOption('#examples', 'wasm');
   assert.equal(await page.inputValue('.format'), 'run');
   await run(page);
-  assert.match(await page.textContent('.output'), /After:  \[-11, -4, 0, 3, 5, 42\]/);
+  assert.match(await page.textContent('.output'), /After: {2}\[-11, -4, 0, 3, 5, 42\]/);
   await page.selectOption('#examples', 'json');
   assert.equal(await page.inputValue('.format'), 'js');
   await page.selectOption('#examples', 'wasm');
@@ -1139,7 +1139,8 @@ test('Nim runtime errors keep their stack trace after a warning', { skip: !nim }
   assert.match(text, /main\.nim\(3[\s\S]*Error: unhandled exception: .*main\.nim\(2, \d+\).*AssertionDefect/);
   await page.locator('.stderr button').last().click();
   assert.equal(await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getCursor().line), 1);
-  assert.doesNotMatch(text, /\x1b|errno: 29/);
+  assert.ok(!text.includes('\x1b'));
+  assert.doesNotMatch(text, /errno: 29/);
 });
 
 test('runtime navigation preserves an unterminated stderr prefix', { skip: !nim }, async t => {
@@ -1412,7 +1413,7 @@ test('six individual runs share two slots; Diff keeps unchanged panes and groups
     await setSource(page, 'for i in 1..4000: echo NimVersion');
     await page.evaluate(() => document.querySelectorAll('.single').forEach(button => button.click()));
     await waitForExit(page, 0);
-    assert.deepEqual(await page.evaluate(() => workerStats), { active: 0, peak: 2, started: 6 });
+    assert.deepEqual(await page.evaluate(() => window.workerStats), { active: 0, peak: 2, started: 6 });
     await page.click('#diff');
     await page.waitForSelector('mark');
     assert.equal(await page.locator('mark').count(), 5);
@@ -1422,10 +1423,10 @@ test('six individual runs share two slots; Diff keeps unchanged panes and groups
       window.original = Array.from(document.querySelectorAll('.result'), el => el.firstChild);
       document.querySelectorAll('.single')[2].click();
     });
-    await page.waitForFunction(() => workerStats.started === 7 && workerStats.active === 0);
+    await page.waitForFunction(() => window.workerStats.started === 7 && window.workerStats.active === 0);
     await waitForExit(page, 0);
     assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('.result'),
-      (el, i) => original[i] === el.firstChild)), [true, true, false, true, true, true]);
+      (el, i) => window.original[i] === el.firstChild)), [true, true, false, true, true, true]);
     await page.locator('.close').first().click();
     await page.waitForFunction(() => document.querySelectorAll('mark').length === 4);
     assert.equal(await page.locator('article').first().locator('mark').count(), 0);
@@ -1540,7 +1541,7 @@ test('Verify checks a cached package without running it and Run checks the bytes
     await row.getByText(/^Downloaded/).waitFor();
     await page.click('#dismiss');
     assert.deepEqual(requested, []);
-    assert.equal(await page.evaluate(() => workerStats.started), 0);
+    assert.equal(await page.evaluate(() => window.workerStats.started), 0);
     await corruptFile(page, 'wasi.js');
     await setSource(page, 'echo NimVersion');
     await run(page);
@@ -1618,11 +1619,11 @@ test('Stop cancels a queued cache lock without reading files or occupying the ru
         ready();
       }));
     }));
-    const release = () => holder.evaluate(() => { release(); return holding; });
+    const release = () => holder.evaluate(() => { window.release(); return window.holding; });
     await page.evaluate(() => {
       window.reads = 0;
       const match = Cache.prototype.match;
-      Cache.prototype.match = function (...args) { reads++; return match.apply(this, args); };
+      Cache.prototype.match = function (...args) { window.reads++; return match.apply(this, args); };
     });
     const singles = page.locator('.single');
     const pending = async () => (await navigator.locks.query()).pending.some(l => l.name === 'nimplay-compilers-v1');
@@ -1647,7 +1648,7 @@ test('Stop cancels a queued cache lock without reading files or occupying the ru
     }, { times: 1 });
     try { await stopWaiting(1); } finally { await release(); }
     assert.deepEqual(await cachedFiles(page), files);
-    assert.equal(await page.evaluate(() => reads), 0);
+    assert.equal(await page.evaluate(() => window.reads), 0);
   });
 
 test('removing a Nim version preserves the shared SDK installed by another tab',
@@ -1743,7 +1744,7 @@ test('dense Diff highlights 10,000 alternating changes without rebuilding or scr
     assert.equal(await page.locator('.result mark').count(), 0);
     assert.deepEqual(await page.locator('.result').allTextContents(), versions.map(v => `same\n${v}\n`.repeat(2000)));
     assert.ok(await page.evaluate(ids => [...CSS.highlights.get('diff')].every(range => {
-      const i = nodes.indexOf(range.startContainer);
+      const i = window.nodes.indexOf(range.startContainer);
       return i > 0 && range.startContainer.data.slice(range.startOffset, range.endOffset) === ids[i];
     }), versions));
     assert.equal(await page.locator('.output').nth(1).evaluate(el => el.scrollTop), 5000);
@@ -1751,7 +1752,7 @@ test('dense Diff highlights 10,000 alternating changes without rebuilding or scr
     await page.waitForFunction(() => CSS.highlights.get('diff').size === 8000);
     await page.click('#diff');
     await page.waitForFunction(() => !CSS.highlights.get('diff').size);
-    assert.ok(await page.evaluate(() => nodes.slice(0, 5).every(node => node.isConnected)));
+    assert.ok(await page.evaluate(() => window.nodes.slice(0, 5).every(node => node.isConnected)));
     assert.equal(await page.locator('.output').nth(1).evaluate(el => el.scrollTop), 5000);
   });
 
@@ -1806,10 +1807,10 @@ test('low memory: cancelling queued individual runs and stopping all releases th
       await page.click('#run'); // Stop the active download and the last queued run.
       await page.locator('#run').filter({ hasText: 'Download & run' }).waitFor();
       assert.deepEqual([...requested], [versions[0]]);
-      assert.equal(await page.evaluate(() => workerStats.started), 0);
+      assert.equal(await page.evaluate(() => window.workerStats.started), 0);
     } finally { release(); }
     await run(page);
-    assert.deepEqual(await page.evaluate(() => workerStats), { active: 0, peak: 1, started: 3 });
+    assert.deepEqual(await page.evaluate(() => window.workerStats), { active: 0, peak: 1, started: 3 });
   });
 
 test('a touch device without deviceMemory runs individual panes sequentially',
@@ -1818,7 +1819,7 @@ test('a touch device without deviceMemory runs individual panes sequentially',
     await trackWorkers(page);
     await page.evaluate(() => document.querySelectorAll('.single').forEach(button => button.click()));
     await waitForExit(page, 0);
-    assert.deepEqual(await page.evaluate(() => workerStats), { active: 0, peak: 1, started: 2 });
+    assert.deepEqual(await page.evaluate(() => window.workerStats), { active: 0, peak: 1, started: 2 });
   });
 
 test('completion reuses the document index and Ctrl+Space includes recent edits', async t => {
@@ -1834,7 +1835,7 @@ test('completion reuses the document index and Ctrl+Space includes recent edits'
   });
   await page.keyboard.type('uniqu');
   await page.locator('#hints button').filter({ hasText: 'uniqueLocal' }).waitFor();
-  assert.ok(await page.evaluate(() => reads < 2));
+  assert.ok(await page.evaluate(() => window.reads < 2));
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await page.keyboard.insertText('let justEdited = 3\necho justE');

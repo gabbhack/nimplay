@@ -17,7 +17,8 @@ export class Scheduler {
 
   private schedule() {
     while (this.waiting[0] && this.waiting[0].cost <= this.available) {
-      const job = this.waiting.shift()!;
+      const job = this.waiting[0];
+      this.waiting.shift();
       this.available -= job.cost;
       job.start();
     }
@@ -26,8 +27,8 @@ export class Scheduler {
   acquire(smp: boolean) {
     // Register cleanup before waiting so interruption cannot lose a granted slot.
     return Effect.acquireRelease(Effect.sync(() => {
-      const { promise, resolve } = Promise.withResolvers<void>();
-      const ticket = { cost: smp ? this.capacity : 1, start: resolve };
+      const { promise, resolve } = Promise.withResolvers<undefined>();
+      const ticket = { cost: smp ? this.capacity : 1, start: () => resolve(undefined) };
       this.waiting.push(ticket);
       this.schedule();
       return { promise, ticket };

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as Effect from 'effect/Effect';
 import { Scheduler } from '../../web/src/application/scheduler.ts';
 
-test('cancelling the first queued SMP job wakes the next job without freeing a running slot', async () => {
+void test('cancelling the first queued SMP job wakes the next job without freeing a running slot', async () => {
   const scheduler = new Scheduler(2);
   const started: string[] = [];
   const begin = (name: string, smp = false) => {

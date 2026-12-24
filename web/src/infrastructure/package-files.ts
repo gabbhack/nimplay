@@ -62,21 +62,22 @@ async function get(url: string, signal: AbortSignal, cache: RequestCache = 'defa
   const options: RequestInit = { signal, cache, credentials: 'omit', referrerPolicy: 'no-referrer' };
   // One interrupted GET shouldn't discard hundreds of already fetched files.
   // Do not retry cancellation, HTTP errors or failed checksum checks.
-  const response = await fetch(url, options).catch(error => {
+  const response = await fetch(url, options).catch((error: unknown) => {
     if (signal.aborted || !(error instanceof TypeError)) throw error;
     return fetch(url, options);
   });
   if (!response.ok) {
     const detail = url.startsWith('https://api.github.com/') && rateLimit(response);
-    const cdn = url.startsWith('https://data.jsdelivr.com/') && await response.json().catch(() => null);
-    const reason = typeof cdn?.message === 'string' ? cdn.message.slice(0, 200) : url;
+    const cdn: unknown = url.startsWith('https://data.jsdelivr.com/') && await response.json().catch(() => null);
+    const reason = cdn && typeof cdn === 'object' && 'message' in cdn && typeof cdn.message === 'string'
+      ? cdn.message.slice(0, 200) : url;
     throw Object.assign(new PackageFailure(detail || `HTTP ${response.status}: ${reason}`, 'Retry'), { status: response.status });
   }
   return response;
 }
 
 async function cdnFiles(repo: string, signal: AbortSignal, ref?: string): Promise<Listing> {
-  if (!crypto.subtle) throw Error('jsDelivr verification requires HTTPS or localhost.');
+  if (!('subtle' in crypto)) throw Error('jsDelivr verification requires HTTPS or localhost.');
   const target = `${repo}@${ref || 'HEAD'}`;
   const response = await get(`https://data.jsdelivr.com/v1/packages/gh/${target}?structure=flat`, signal);
   const { type, name, version, files } = readListing(await response.json());
@@ -99,7 +100,10 @@ function remember(repo: string, result: Listing) {
   // Cache only successful immutable resolutions. A retry of HEAD or a tag
   // still resolves it afresh. Bound memory even for very large repositories.
   if (result.sha && result.entries.length <= 8192) {
-    if (trees.size >= 16) trees.delete(trees.keys().next().value!);
+    if (trees.size >= 16) {
+      const oldest = trees.keys().next();
+      if (!oldest.done) trees.delete(oldest.value);
+    }
     trees.set(`${repo}@${result.sha}`, result);
   }
   return result;
@@ -120,7 +124,8 @@ async function repositoryFiles(repo: string, signal: AbortSignal, revision?: str
   const target = revision || ref || 'HEAD';
   const immutable = commit.test(target);
   const key = `${repo}@${target}`;
-  if (immutable && trees.has(key)) return trees.get(key)!;
+  const cached = immutable && trees.get(key);
+  if (cached) return cached;
   let response;
   try {
     response = await get(`https://api.github.com/repos/${repo}/git/trees/${target}?recursive=1`,
@@ -130,11 +135,11 @@ async function repositoryFiles(repo: string, signal: AbortSignal, revision?: str
     try { return remember(repo, await cdnFiles(repo, signal, revision || ref)); }
     catch (fallback) {
       signal.throwIfAborted();
-      throw new PackageFailure(`${error.message} jsDelivr fallback failed: ${fallback instanceof Error ? fallback.message : fallback}`, 'Retry');
+      throw new PackageFailure(`${error.message} jsDelivr fallback failed: ${fallback instanceof Error ? fallback.message : String(fallback)}`, 'Retry');
     }
   }
   const { tree, sha, truncated } = readTree(await response.json());
-  if (truncated || !Array.isArray(tree) || !commit.test(sha)) throw Error('Incomplete Git tree.');
+  if (truncated || !commit.test(sha)) throw Error('Incomplete Git tree.');
   if (revision && sha !== revision) throw Error('GitHub returned a different revision.');
   const result = {
     base: `${raw}/${repo}/${sha}`, sha,

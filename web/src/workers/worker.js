@@ -1,5 +1,5 @@
 import { resourcePath, resourceKind } from '../domain/package-resources.ts';
-import { protocol } from './protocol.ts';
+import { ansiColor, protocol } from './protocol.ts';
 
 // A fresh worker owns exactly one program. No user source leaves this worker
 // for compilation; the main thread supplies the verified compiler files.
@@ -333,7 +333,7 @@ function library(bytes) {
 }
 
 function compilerMessage(text) {
-  const line = text.replace(/\x1b\[[0-9;]*m/g, '');
+  const line = text.replace(ansiColor, '');
   const match = line.match(/^(.+?\.nim)\((\d+),\s*(\d+)\)\s+(Error|Warning):\s*(.*)$/);
   if (match) {
     const [, file, row, col, level, message] = match;

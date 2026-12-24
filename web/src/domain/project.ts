@@ -45,12 +45,16 @@ export function toRunInput({ state: { source, modules, flags, inputs }, mounted 
 
 export const maxCases = 16, maxLength = 16384;
 
+const array = (value: unknown): value is unknown[] => Array.isArray(value);
+
 // One plain stdin entry, or a list of tests (including expected empty output).
 export function validateInputs(cases: unknown = []): Input[] {
   const valid = (value: unknown) => typeof value === 'string' && value.length <= maxLength;
-  if (!Array.isArray(cases) || cases.length > maxCases ||
-      cases.some(item => !valid(item?.input) ||
-        !(valid(item.expected) || (cases.length === 1 && item.expected === undefined)))) {
+  if (!array(cases) || cases.length > maxCases || !cases.every((item): item is Input => {
+    if (!item || typeof item !== 'object' || !('input' in item) || !valid(item.input)) return false;
+    const expected = 'expected' in item ? item.expected : undefined;
+    return valid(expected) || (cases.length === 1 && expected === undefined);
+  })) {
     throw Error('Invalid input or test cases.');
   }
   return cases;
@@ -60,7 +64,7 @@ export const main = 'main.nim';
 const maxFiles = 64;
 const modulePath = /^(?:[A-Za-z]\w*\/)*[A-Za-z]\w*\.nim$/;
 
-export function checkName(name: unknown, docs: ReadonlyMap<string, unknown>) {
+export function checkName(name: unknown, docs: ReadonlyMap<string, unknown>): asserts name is string {
   if (typeof name !== 'string' || name.length > 200 || !modulePath.test(name)) {
     throw Error('Use a relative module name, for example helpers.nim or lib/mathutils.nim.');
   }
@@ -70,10 +74,10 @@ export function checkName(name: unknown, docs: ReadonlyMap<string, unknown>) {
 
 // Validate the entire untrusted fragment before replacing any open document.
 export function readProject(source: unknown, modules: unknown) {
-  if (typeof source !== 'string' || !Array.isArray(modules)) throw Error('Invalid project.');
+  if (typeof source !== 'string' || !array(modules)) throw Error('Invalid project.');
   const files = new Map([[main, source]]);
   for (const pair of modules) {
-    if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[1] !== 'string') throw Error('Invalid module.');
+    if (!array(pair) || pair.length !== 2 || typeof pair[1] !== 'string') throw Error('Invalid module.');
     checkName(pair[0], files);
     files.set(pair[0], pair[1]);
   }

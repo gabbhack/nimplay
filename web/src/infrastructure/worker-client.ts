@@ -77,10 +77,10 @@ export class WorkerClient {
       client.timer = window.setTimeout(() => resume(Effect.fail(Error('Formatting timed out.'))), 30000);
       client.worker.onerror = client.worker.onmessageerror = unavailable;
       client.worker.onmessage = ({ data }: MessageEvent<unknown>) => {
-        if (!isReply(data)) return unavailable();
-        if (data.type === 'error') return resume(Effect.fail(Error(data.error)));
-        if (data.type === 'formatted') return resume(Effect.succeed(data.output));
-        unavailable();
+        if (!isReply(data)) unavailable();
+        else if (data.type === 'error') resume(Effect.fail(Error(data.error)));
+        else if (data.type === 'formatted') resume(Effect.succeed(data.output));
+        else unavailable();
       };
       client.worker.postMessage({ version: protocol, type: 'format', source } satisfies WorkerRequest);
     }));
@@ -103,13 +103,22 @@ export class WorkerClient {
       worker.onerror = event => fail(event.message || 'Compiler worker stopped.');
       worker.onmessageerror = incompatible;
       worker.onmessage = ({ data }: MessageEvent<unknown>) => {
-        if (!isReply(data)) return incompatible();
+        if (!isReply(data)) { incompatible(); return; }
         try {
           switch (data.type) {
-            case 'error': return fail(data.error);
-            case 'frame': return linux?.display ? devices?.paint(data.frame) : incompatible();
-            case 'pcm': return linux?.audio ? devices?.play(data.pcm) : incompatible();
-            case 'result': return data.format === format ? resume(Effect.succeed(data)) : incompatible();
+            case 'error': fail(data.error); break;
+            case 'frame':
+              if (linux?.display) devices?.paint(data.frame);
+              else incompatible();
+              break;
+            case 'pcm':
+              if (linux?.audio) devices?.play(data.pcm);
+              else incompatible();
+              break;
+            case 'result':
+              if (data.format === format) resume(Effect.succeed(data));
+              else incompatible();
+              break;
             case 'stage':
               // Xwayland readiness starts one deadline shared by all cases.
               // Interactive programs keep running until exit or Stop.
@@ -118,8 +127,9 @@ export class WorkerClient {
                 clearTimeout(client.timer);
                 if (cases?.[0]?.expected !== undefined) client.timer = deadline(30);
               }
-              return progress(data.stage);
-            default: return incompatible();
+              progress(data.stage);
+              break;
+            default: incompatible();
           }
         } catch (error) { fail(error instanceof Error ? error.message : String(error)); }
       };
