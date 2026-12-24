@@ -119,6 +119,25 @@ module.exports = ({ test, assert, open, run, setSource, packages, nimony, corrup
     assert.equal(await errors.last().textContent(), '');
   });
 
+  test('Linux: a successful run in another pane supersedes a stale download error in the manager', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.click('.duplicate');
+    await page.route('**/kernel.gz?*', route => route.fulfill({ status: 503 }), { times: 1 });
+    await page.locator('.single').first().click();
+    const error = page.locator('.load-error').first();
+    await error.getByText('kernel.gz: HTTP 503').waitFor();
+    await page.locator('.single').last().click();
+    await page.locator('.state').last().filter({ hasText: 'Exit 0' }).waitFor();
+    await page.click('#manage');
+    const core = page.locator('#inventory .entry').filter({ hasText: 'Linux ARM64' });
+    const status = await core.innerText();
+    assert.match(status, /Downloaded/);
+    assert.match(status, /Remove/);
+    assert.doesNotMatch(status, /503|Retry/);
+    assert.equal(await error.textContent(), 'kernel.gz: HTTP 503');
+  });
+
   test('Linux: retrying the frontend does not install the WASI SDK', async t => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
