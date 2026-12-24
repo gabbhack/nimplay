@@ -2,6 +2,30 @@ module.exports = ({ test, assert, open, run, setSource, packages, nimony, corrup
   const nim = packages.find(p => p.linux && p.id === '2.4.4');
   if (!nim) return;
 
+  test('Linux: the manager links to packaged notices and corresponding source', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.click('#manage');
+    const link = page.getByRole('link', { name: 'Linux licenses and source' });
+    await link.waitFor();
+    await page.goto(new URL(await link.getAttribute('href'), page.url()).href);
+    const notices = await page.request.get(new URL('THIRD-PARTY-NOTICES.txt', page.url()).href);
+    assert.ok(notices.ok());
+    const text = await notices.text();
+    const section = name => text.split(`=== ${name}@`)[1]?.split('\n=== ')[0];
+    assert.match(section('libbsd'), /Redistribution and use in source and binary forms/i);
+    assert.match(section('libx11'), /Permission is hereby granted/i);
+    assert.match(section('alsa-lib'), /GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1/);
+    const pins = await page.request.get(new URL('linux.sha256', page.url()).href);
+    assert.ok(pins.ok());
+    for (const [, file] of (await pins.text()).matchAll(/\/([^/\s]+\.apk)$/gm)) {
+      assert.ok(text.includes('\n' + file + '\n'), file);
+    }
+    const links = await page.locator('a[download]').allTextContents();
+    for (const component of ['alsa-lib', 'tcc', 'aports', 'busybox', 'linux', 'unkernel', 'wland']) {
+      assert.ok(links.some(name => name.startsWith(component + '-')), component);
+    }
+  });
+
   test('Linux: mixed targets share the frontend and survive sharing and format changes', async t => {
     const page = await open(t);
     await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
@@ -20,6 +44,7 @@ module.exports = ({ test, assert, open, run, setSource, packages, nimony, corrup
     for (const [name, meta] of Object.entries(nim.linux)) {
       assert.equal(requests.includes('/compilers/linux/' + name), meta.layer === 'core', name);
     }
+    assert.ok(!requests.some(p => p.includes('/sources/') || p.includes('NOTICES')));
     await page.click('#share');
     await page.getByText('Link copied', { exact: true }).waitFor();
     const link = await page.evaluate(() => navigator.clipboard.readText());
@@ -46,6 +71,81 @@ module.exports = ({ test, assert, open, run, setSource, packages, nimony, corrup
     await page.locator('.state').last().filter({ hasText: 'Exit 0' }).waitFor();
     await page.locator('.format').first().selectOption('run');
     assert.equal(await page.locator('.runtime').first().inputValue(), 'linux');
+  });
+
+  test('Linux: WASI quick example temporarily replaces the runtime and restores its options', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.selectOption('.linux-options select', 'threads');
+    const display = page.locator('.linux-options input').first();
+    await display.check();
+    await page.selectOption('#examples', 'wasm');
+    assert.equal(await page.inputValue('.runtime'), 'wasi');
+    await run(page);
+    assert.match(await page.textContent('.result'), /^Target: wasm32/);
+    await page.selectOption('#examples', 'squares');
+    assert.equal(await page.inputValue('.runtime'), 'linux');
+    assert.equal(await page.inputValue('.linux-options select'), 'threads');
+    assert.ok(await display.isChecked());
+  });
+
+  test('Linux: Retry belongs only to the failed layer and does not download WASI', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.click('.duplicate');
+    await page.locator('.linux-options').last().locator('input').first().check();
+    const errors = page.locator('.load-error');
+    for (const [i, file] of ['kernel.gz', 'display.tar.gz'].entries()) {
+      await page.route(`**/${file}?*`, route => route.fulfill({ status: 503 }), { times: 1 });
+      await page.locator('.single').nth(i).click();
+      await errors.nth(i).getByText(`${file}: HTTP 503`).waitFor();
+    }
+    await page.click('#manage');
+    const rows = page.locator('#inventory .entry');
+    const core = rows.filter({ hasText: 'Linux ARM64' });
+    const display = rows.filter({ hasText: 'Linux · SDL2' });
+    assert.equal(await rows.getByText('Retry', { exact: true }).count(), 2);
+    assert.doesNotMatch(await rows.first().innerText(), /503|Retry/);
+    assert.match(await core.innerText(), /kernel.gz: HTTP 503/);
+    assert.match(await display.innerText(), /display.tar.gz: HTTP 503/);
+    const requested = trackPackageDownloads(page);
+    await core.getByText('Retry').click();
+    await core.getByText(/Downloaded/).waitFor();
+    assert.deepEqual(requested.sort(), Object.keys(nim.linux).filter(f => nim.linux[f].layer === 'core').sort());
+    assert.equal(await errors.first().textContent(), '');
+    assert.match(await errors.last().textContent(), /display.tar.gz: HTTP 503/);
+    await display.getByText('Retry').click();
+    await display.getByText(/Downloaded/).waitFor();
+    assert.equal(await errors.last().textContent(), '');
+  });
+
+  test('Linux: retrying the frontend does not install the WASI SDK', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.route('**/nim.wasm?*', route => route.fulfill({ status: 503 }), { times: 1 });
+    await page.click('#run');
+    await page.locator('.load-error').getByText('nim.wasm: HTTP 503').waitFor();
+    await page.click('#manage');
+    const rows = page.locator('#inventory .entry');
+    assert.equal(await rows.getByText('Retry', { exact: true }).count(), 1);
+    const requested = trackPackageDownloads(page);
+    await rows.first().getByText('Retry', { exact: true }).click();
+    await rows.first().getByText('Remove', { exact: true }).waitFor();
+    assert.deepEqual(requested.sort(), Object.keys(nim.files).filter(f => !nim.files[f].folder).sort());
+    assert.match(await rows.first().innerText(), /Partial/);
+    assert.equal(await page.textContent('.load-error'), '');
+  });
+
+  test('Linux: one expected-output case starts without compiler scratch files', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await setSource(page, `import std/os
+echo fileExists("/tmp/1.c"), " ", fileExists("/tmp/nimbase.h")`);
+    await page.click('#input');
+    await page.check('#test-mode');
+    await page.locator('#inputs textarea').nth(1).fill('false false');
+    await run(page);
+    assert.equal(await page.locator('.case-results .pass').count(), 1, await page.textContent('.result'));
   });
 
   test('Linux: guest loopback and filesystem isolated across panes and stdin cases', async t => {

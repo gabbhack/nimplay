@@ -138,7 +138,7 @@ class Installations {
     // frontend's row (or one Nim row on reload), not on every Nim version.
     this.sdkRow = this.items.find(c => c.engine === 'Nim' && c.hasFrontend) ||
       this.sdkRow || this.items.find(c => c.engine === 'Nim');
-    for (const item of incomplete) if (item.complete) item.error = '';
+    for (const item of incomplete) if (item.complete) item.failure = null;
     for (const item of this.inventory) {
       // Restoring the SDK can fill the last gap in another compiler. Its
       // remaining files have not been checked by the restoring compiler.
@@ -253,13 +253,14 @@ class Compiler {
     });
     this.update = update;
     this.verified = false;
-    this.stage = this.error = this.removalError = '';
+    this.stage = this.removalError = '';
+    this.failure = null;
   }
 
   // The download manager owns the installation. A duplicate pane shares
   // its components, but controls its own worker, queue slot and cancellation.
   fork() {
-    return Object.assign(Object.create(this.installation), { stage: '', error: '', request: null });
+    return Object.assign(Object.create(this.installation), { stage: '', failure: null, request: null });
   }
 
   // The library browser reads verified source archives without executing the compiler.
@@ -289,6 +290,8 @@ class Compiler {
     return !format || ['run', 'wasm', 'wat'].includes(format) ? this.files : this.files.filter(file => !file.folder);
   }
 
+  get error() { return this.failure?.message || ''; }
+
   get memory() { return this.files.some(f => f.memory); }
   get complete() { return this.files.every(f => f.memory || f.cached); }
   get installed() { return this.complete && this.verified; }
@@ -313,7 +316,8 @@ class Compiler {
   }
 
   async remove() {
-    this.error = this.removalError = '';
+    this.failure = null;
+    this.removalError = '';
     await this.store.lock(() => this.store.remove(this));
     this.update();
   }
@@ -324,7 +328,16 @@ class Compiler {
     this.transferSize = files.reduce((sum, f) => sum + f.size, 0);
     const cancelled = new Promise((_, reject) => { signal.onabort = () => reject(signal.reason); });
     try {
-      const downloads = Promise.all(files.map(file => file.prepare(this)));
+      const downloads = Promise.all(files.map(async file => {
+        try { return await file.prepare(this); }
+        catch (cause) {
+          // A shared request can serve jobs for different Nim installations.
+          // Attribute errors per consumer, not on the shared promise.
+          const error = new Error(cause?.message || 'Download failed.', { cause });
+          error.installation = this.store.layers[file.layer] || this.installation;
+          throw error;
+        }
+      }));
       this.update();
       return await Promise.race([downloads, cancelled]);
     } finally {
@@ -415,16 +428,32 @@ class Compiler {
     }
   }
 
+  async install(jobs) {
+    // Retry only files requested from this installation. A Linux run or a
+    // code generator needs the Nim frontend but not the shared WASI SDK.
+    const retries = [this, ...jobs].filter(job => job.failure?.installation === this);
+    const files = new Set(retries.flatMap(job => job.failure.files));
+    const required = files.size && files.size < this.files.length ? [...files] : this.files;
+    if (await this.runJob(required)) {
+      for (const job of retries) if (job.failure?.installation === this) job.failure = null;
+      this.update();
+    }
+  }
+
   // No source means install only. A new worker for each execution also resets
   // compiler globals, WASM memory, and the filesystem between programs.
-  async start(source, format = 'run', flags = '', project = {}, devices) {
+  start(source, format = 'run', flags = '', project = {}, devices) {
+    const linux = source !== undefined && format === 'run' ? project.linux : undefined;
+    return this.runJob(this.filesFor(format, linux), { source, format, flags, project, devices, linux });
+  }
+
+  async runJob(required, { source, format = 'run', flags = '', project, devices, linux } = {}) {
     if (this.stage) return;
     const request = this.request = new AbortController();
     const { signal } = request;
-    this.error = '';
+    this.failure = null;
     this.removalError = '';
     let worker, timer, reserved = 0;
-    const linux = source !== undefined && format === 'run' ? project.linux : undefined;
     try {
       const options = parseFlags(flags);
       if (format !== 'run' && !this.formats.includes(format)) {
@@ -448,14 +477,13 @@ class Compiler {
       // Another pane can still see a missing SDK file while we wait for the
       // cache lock. Share the finished download until commit or memory fallback,
       // and release our interest immediately if the load fails or is cancelled.
-      const required = this.filesFor(source === undefined ? null : format, linux);
       const data = await this.load(signal, transfer, required).finally(() => {
         for (const file of required) file.release(this);
       });
       signal.throwIfAborted();
       // A Linux run verifies the requested layers, not a WASI installation.
       for (const layer of this.layersFor(linux)) layer.verified = true;
-      if (source === undefined) return;
+      if (source === undefined) return true;
       this.stage = 'Starting';
       this.update();
       // v1 ignored format and always ran the source. Also nest the payload so
@@ -487,7 +515,8 @@ class Compiler {
         worker.postMessage({ job }, required.every(f => f.memory) ? [] : transfer);
       });
     } catch (error) {
-      if (!signal.aborted) this.error = error.message || 'Download failed.';
+      if (error.installation) error.files = error.installation.files.filter(f => required.includes(f));
+      if (!signal.aborted) this.failure = error;
     } finally {
       clearTimeout(timer);
       request.abort();

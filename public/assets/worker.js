@@ -229,7 +229,7 @@ async function runCases(execute, cases = []) {
     const out = stream();
     let code = 1, trap;
     try {
-      code = await execute(encoder.encode(input), out.write, cases.length > 1);
+      code = await execute(encoder.encode(input), out.write, true);
     } catch (error) {
       // Propagate the Linux subprocess limit rather than reporting a case
       // trap and starting the next case with a fresh allowance.

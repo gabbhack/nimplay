@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 
 from common import BUILD, ROOT, fetch
+import linux_notices
 
 MODULES = ROOT / 'node_modules'
 PINS = ROOT / 'tools/linux.sha256'
@@ -126,6 +127,7 @@ def layer(group, root, folder):
 def build(folder):
     CACHE.mkdir(parents=True, exist_ok=True)
     folder.mkdir(exist_ok=True)
+    packages = {}
     kernels(folder)
     for name, source in [('linux', 'src/linux.js'), ('display', 'src/display.js')]:
         (folder / f'{name}.js.gz').write_bytes(gzip.compress(bundle(source, 'nim' + name.title()), mtime=0))
@@ -138,11 +140,16 @@ def build(folder):
             metadata.unlink(missing_ok=True)
             subprocess.run(['bsdtar', '--no-same-owner', '-xf', archive, '-C', root], check=True)
             if archive.suffix == '.xbps':
+                if not archive.name.startswith('libglvnd-'):
+                    raise ValueError(f'Missing Void notice for {archive.name}')
                 # libglvnd comes from Void, not Alpine. Keep the actual
                 # attribution, not .PKGINFO left by the preceding archive.
                 shutil.copy(root / 'props.plist', folder / (archive.name + '.plist'))
                 shutil.copy(root / 'usr/share/licenses/libglvnd/LICENSE', folder / 'libglvnd-LICENSE')
             else:
+                info = dict(re.findall(r'^(origin|pkgver) = (.+)$', metadata.read_text(), re.M))
+                key = info['origin'] + '@' + info['pkgver']
+                packages.setdefault(key, []).append(archive.name)
                 shutil.copy(metadata, folder / (archive.name + '.txt'))
         for group in ('linux', 'audio', 'display'):
             layer(group, Path(work) / group, folder)
@@ -150,6 +157,7 @@ def build(folder):
         for name in names:
             shutil.copy(MODULES / mod / name, folder / f'{mod}-{name}')
     shutil.copy(PINS, folder)
+    linux_notices.publish(folder, packages)
     return {'core': ['linux.js.gz', 'kernel.gz', 'linux.tar.gz'],
             'display': ['display.js.gz', 'display.tar.gz', 'wland.gz'],
             'audio': ['audio.tar.gz'], 'smp': ['smp.gz']}
