@@ -1,8 +1,8 @@
 import { readProject } from './project.js';
 import { normalizeFlags } from './flags.js';
-import { validateLocks, packageLimit } from './package-manager.js?v=11';
-import { validateInputs } from './runtime.js?v=2';
-import { packageRef } from './package-files.js?v=1';
+import { validateLocks, packageLimit } from './package-manager.js';
+import { validateInputs } from './runtime.js';
+import { packageRef } from './package-files.js';
 
 const linkLimit = 1900000;
 const payloadLimit = 8 * 1024 * 1024;

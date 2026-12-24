@@ -1,4 +1,4 @@
-import { raw, get, repositoryFiles, listingPin, readFile } from './package-files.js?v=1';
+import { raw, get, repositoryFiles, listingPin, readFile } from './package-files.js';
 import { resourcePath, resourceKind } from './package-resources.js';
 
 const key = name => name.toLowerCase().replace(/_/g, '');

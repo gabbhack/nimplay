@@ -7,9 +7,9 @@ import { bigints, bitMask } from './packages/index.js';
 import { nimonySamples, shapes } from './nimony/index.js';
 import { comparisons } from './nimony/compare.js';
 import { wasm, layout } from './wasm/index.js';
-import { studio } from './linux/studio.js?v=3';
+import { studio } from './linux/studio.js';
 import { paint, balls, life, calculator, mandelbrot } from './linux/graphics.js';
-import { wordSize, sdlWindow } from './linux/index.js?v=2';
+import { wordSize, sdlWindow } from './linux/index.js';
 
 const nim = { id: '2.4.4', format: 'run' };
 const linux = { mode: 'single', display: false, audio: false };
