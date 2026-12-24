@@ -1,5 +1,5 @@
 export const wasm = {
-  id: 'wasm', title: 'Sorting with WASI libc', formats: 'run c cpp nif',
+  id: 'wasm', title: 'Sorting with WASI libc', formats: 'run c cpp nif', runtime: 'wasi',
   description: 'Nim can call `qsort` from `<stdlib.h>`. A `cdecl` callback compares two elements.',
   expected: 'Target: wasm32\nBefore: [42, -11, 0, 3, 5, -4]\nAfter:  [-11, -4, 0, 3, 5, 42]',
   task: 'Reverse the comparison in `cmp` to sort in descending order.',

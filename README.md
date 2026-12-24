@@ -5,16 +5,18 @@ across compiler versions. Forked from [PMunch's playground](https://github.com/P
 The site is static: a compiler download contains no user code. The program and
 its output stay on the device. **Share** puts every project file, the selected
 package names, requested versions and resolved revisions, inputs, flags, compilers
-and formats in the URL fragment. Anyone with the link can read them. Opening
-a shared link in the same tab asks before discarding source or flag edits,
-including edits in inactive files.
+and formats (including per-pane Linux settings) in the URL fragment.
+Anyone with the link can read them. Opening a shared link in the same
+tab asks before discarding source or flag edits, including edits in inactive files.
 
 ## Using the playground
 
 - Select a compiler version and an output format in each pane. **Run** (the
-  default) executes the program. Choose a [code format](#generated-code) to
+  default) executes the program. Nim runs on WASI by default; select
+  [Linux ARM64](#linux-arm64-experimental) to use the Linux guest instead.
+  Choose a [code format](#generated-code) to
   compile without running it. **Compare** adds a pane (up to six). Use
-  **Duplicate pane** to keep the same version, format and flag settings.
+  **Duplicate pane** to keep the same version, format, runtime and flag settings.
   Each pane can be stopped independently, even during a shared download.
 - Ctrl/Cmd+Enter or the main button processes the same snapshot in every pane,
   using each pane's selection. Individual and batch jobs share one queue per
@@ -33,11 +35,13 @@ including edits in inactive files.
 - Compiler binaries are downloaded on use or install. **Compilers**
   lists the installed packages, actual download progress, and removal controls.
   Sizes and progress count package bytes before HTTP compression, not network
-  traffic. All Nim versions share one ~25 MB C toolchain, downloaded once and
-  removed with the last installed Nim version. Generating C, C++, JS or NIF
-  only downloads the Nim frontend. Run, WASM, WAT and full installs add the
-  toolchain. Nim Check never needs it.
-  Nimony does not need it.
+  traffic. WASI Run, WASM, WAT and full Nim installs add a shared ~25 MB
+  Clang/LLD toolchain. The last Nim installation owns its removal. Linux Run
+  needs only the Nim frontend and the selected Linux layers. The Nim version
+  row may say **Partial** if the WASI toolchain is missing; the Run button
+  counts only what this project needs. Linux layers have their own removal
+  controls and stay cached across Nim versions. Generating C, C++, JS or NIF
+  and Nim Check only download the Nim frontend. Nimony remains independent.
   HTTPS or localhost enables SHA-256 verification and Cache Storage.
   The cache is best-effort: the browser may evict packages under storage
   pressure. **Partial** packages count toward the cached total but are not
@@ -296,11 +300,11 @@ Review it before posting. NimPlay never submits the issue.
 
 ### WASM and input
 
-**Run**, **WASM** and **WAT** show the executable size and compilation time,
+**Run** (except Linux), **WASM** and **WAT** show the executable size and compilation time,
 excluding downloads. Select the size to inspect imports and exports.
 **Download WASM** saves the exact linked module. Choose **WASM** to build
 without starting the program. **WAT** also disassembles the module with the
-bundled WebAssembly Binary Toolkit. Nim uses WASI for all three modes.
+bundled WebAssembly Binary Toolkit. Nim uses WASI for both build-only modes.
 Nimony modules require the host imports shown in the inspector.
 
 **Input** supplies stdin for Nim. In **Test cases**, enter up to 16 inputs and
@@ -309,6 +313,42 @@ cases. Each starts in a fresh instance. A pass requires exit code zero and
 matching stdout, ignoring CRLF differences and one final newline. Run time covers
 all cases together. Nimony has no stdin support. Input and expectations travel
 with the Share link.
+
+### Linux ARM64 (experimental)
+
+In a Nim **Run** pane, change **WASI** to **Linux ARM64**. Try **Examples →
+WASI vs Linux · Native integers** to run the same source with both targets,
+or **Linux · SDL2 window** to interact with a software-rendered window.
+Click the canvas for keyboard and pointer input; Tab leaves it. Stop also
+terminates a program that never closes its window. Opening a link does not
+execute the program or install the guest.
+
+| Linux option | Extra download, excluding Nim | What it enables |
+| --- | ---: | --- |
+| 1 CPU (default) | ~5.1 MB | Linux, BusyBox, musl, TinyCC, temporary files, processes and loopback sockets |
+| 1 CPU · Threads | none | Nim threads with emulated TLS, time-sliced on one CPU |
+| 2 CPUs · Threads | ~1.0 MB | Two virtual CPUs; occupies the whole tab's run queue |
+| SDL2 / X11 | ~5.3 MB | 800×450 software display, SDL2, Xwayland and wland |
+| ALSA audio | ~0.4 MB | Guest playback through Web Audio, no microphone |
+
+- Linux requires WebAssembly JSPI (`Suspending` and `promising`). An unsupported
+  configuration reports an error instead of silently running a different target.
+  Existing links without a runtime keep using WASI. Other output formats and
+  the regression scanner keep their original targets.
+- Both threaded modes require Nim 2.4 or newer. Two CPUs also require
+  `SharedArrayBuffer` and a cross-origin isolated page. To enable them on a
+  compatible host, serve `Cross-Origin-Opener-Policy: same-origin` and
+  `Cross-Origin-Embedder-Policy: require-corp`. This is not required for
+  separate panes to run in parallel or for one-CPU guests on GitHub Pages.
+- The Linux target is 64-bit, not wasm32. It can change overflow, pointer
+  sizes and conditional compilation. TinyCC is not an optimizing replacement
+  for Clang. Use WASI for compute-heavy workloads and WebAssembly inspection.
+  Neither the browser's network nor the host filesystem is attached to the
+  guest. `127.0.0.1` refers to this run, not the user's computer or another pane.
+- Extra packages are runtime libraries, not arbitrary desktop development kits.
+  Use `dynlib` with installed sonames such as `libSDL2-2.0.so.0` and
+  `libasound.so.2`. There is no package manager, external TCP relay, GPU
+  acceleration, C++ linking or support for arbitrary C files and linker flags.
 
 ## Generated code
 
@@ -344,8 +384,14 @@ code such as Nim `static` blocks, but never runs the generated program.
 
 Use an official [Nim Linux x64 distribution](https://nim-lang.org/install_unix.html)
 with compiler sources, Python 3, `curl` and [Emscripten 4.0.22](https://emscripten.org/docs/getting_started/downloads.html)
-(`emcc` on PATH). The catalog build uses Node 22+ and npm for the pinned
-Clang/LLD binaries, WASI shim, WABT and bundler. Building Nimony also needs
+(`emcc` on PATH). The catalog build uses Node 24.20+ and npm for the pinned
+Clang/LLD binaries, WASI shim, WABT, unkernel, wland and bundler. For the
+Linux SDK install GNU tar, `readelf` and `bsdtar` (on Ubuntu: `sudo apt-get
+install binutils libarchive-tools`). The first catalog build downloads the
+ARM64 packages in `tools/linux.sha256` and the upstream archives for license
+notices and corresponding source (~285 MiB, cached in `build/linux/sources`).
+These checksummed archives are build inputs, not browser runtime downloads.
+Rebuild old Nim frontend packages to enable Linux. Building Nimony also needs
 `tar`, a native C compiler and Nim 2.4.4.
 
 ```sh
@@ -395,7 +441,7 @@ a build leaves the previous deployment in place.
 
 ## Execution model
 
-- **Nim** in Run mode executes WebAssembly, not NimScript. `src/webnim.nim` uses the
+- **Nim + WASI** executes WebAssembly, not NimScript. `src/webnim.nim` uses the
   selected compiler's C backend and standard library in a worker. Clang compiles
   the generated C files, then `wasm-ld` links a WASI executable. `src/wasi.js`
   instantiates it separately from the compiler, with the supplied stdin, separate
@@ -416,6 +462,24 @@ a build leaves the previous deployment in place.
   `tools/wasi.py` packages only the required tools, headers, libraries and
   notices in `public/compilers/wasi/`. The version-specific compiler itself
   uses ARC from 1.6.12 onwards and a one-shot heap on older releases.
+- **Nim + Linux** uses the same browser frontend to generate C for Linux
+  ARM64 with ARC. Only the generated C and `nimbase.h` are sent to the
+  guest. `src/linux.js` runs TinyCC and the resulting ELF inside a fresh
+  96 MiB [unkernel](https://github.com/pithings/unkernel) guest in the
+  compiler worker. Test cases share the compiled binary but not mutable
+  guest state. `src/display.js` connects an optional [wland](https://github.com/pithings/wland)
+  compositor. Old versions assume TinyCC implies x86; only the temporary
+  Linux copy of the atomics library is adjusted, not the downloaded sources.
+  `tools/linux.py` assembles these layers without running the target binaries.
+  **Compilers → Linux licenses and source** links to the generated notices and
+  source downloads under `public/compilers/linux/`. Keep this directory intact
+  when redistributing the SDK, including the split Linux source, unkernel and
+  wland trees, Alpine recipes, patches and BusyBox, TinyCC and ALSA sources.
+  They are outside the runtime catalog and the offline shell. When changing
+  APKs, update `tools/linux-sources.sha256` (SHA-256, origin@pkgver, Alpine
+  v3.24 distfile, upstream notice paths). Check the source against the
+  `APKBUILD` recorded by the APK and review corresponding-source requirements;
+  update `tools/linux_notices.py` for changes to the hosted source set.
 - **Nimony** is a separate, experimental wasm32 target. The stable version
   is pinned in `tools/nimony.py`. At build time, the native driver prepares standard modules
   for the standalone target. In the browser `public/assets/worker.js` passes user
@@ -435,7 +499,7 @@ a build leaves the previous deployment in place.
 ## Browser tests
 
 Build at least one package first. Build Nim and Nimony to include comparisons.
-Tests use Node 22+ and start their own loopback server.
+Tests use Node 24.20+ and start their own loopback server.
 
 ```sh
 npm ci

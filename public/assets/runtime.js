@@ -119,7 +119,7 @@ function caseResults(cases) {
 export function renderRuntime(el, result) {
   el.querySelector('.wasm-bar')?.remove();
   el.querySelector('.case-results')?.remove();
-  if (!result?.wasm) return;
+  if (!result?.wasm && !(result?.linux && result.compiled)) return;
   const { wasm, compileMs, runMs, cases } = result;
   const bar = document.createElement('div');
   bar.className = 'wasm-bar';
@@ -127,17 +127,22 @@ export function renderRuntime(el, result) {
     <button class="download-wasm">Download WASM</button>
     <button class="inspect-wasm" title="View imports and exports" aria-haspopup="dialog"></button>
     <div class="spacer"></div><span></span>`;
-  const [download, details] = bar.querySelectorAll('button');
-  download.onclick = () => {
-    const link = document.createElement('a');
-    link.download = 'main.wasm';
-    link.href = URL.createObjectURL(wasm);
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  };
-  details.textContent = `${(wasm.size / 1024).toFixed(1)} KiB ▾`;
-  details.setAttribute('aria-label', `View imports and exports, ${wasm.size} bytes`);
-  details.onclick = () => inspect(result);
+  if (result.linux) {
+    bar.querySelectorAll('button').forEach(button => button.remove());
+    bar.prepend('Linux ARM64 · TinyCC');
+  } else {
+    const [download, details] = bar.querySelectorAll('button');
+    download.onclick = () => {
+      const link = document.createElement('a');
+      link.download = 'main.wasm';
+      link.href = URL.createObjectURL(wasm);
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+    details.textContent = `${(wasm.size / 1024).toFixed(1)} KiB ▾`;
+    details.setAttribute('aria-label', `View imports and exports, ${wasm.size} bytes`);
+    details.onclick = () => inspect(result);
+  }
   const time = ms => ms >= 1000 ? (ms / 1000).toFixed(2) + ' s' : ms.toFixed(1) + ' ms';
   bar.querySelector('span').textContent = 'Compile ' + time(compileMs) +
     (runMs === undefined ? '' : ' · Run ' + time(runMs));
