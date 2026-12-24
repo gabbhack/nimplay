@@ -19,6 +19,14 @@
     return () => { pane.el = null; };
   }
 
+  let devices = { display: false, audio: false };
+  function changeRuntime(event) {
+    if (linux) devices = { display: linux.display, audio: linux.audio };
+    actions.configure(pane, {
+      linux: event.currentTarget.value === 'linux' ? { mode: 'single', ...devices } : undefined,
+    });
+  }
+
   function setting(key, value) {
     actions.configure(pane, { linux: { ...linux, [key]: value } });
   }
@@ -29,9 +37,9 @@
     <select class="compiler" aria-label="Compiler" title={compiler.label} disabled={busy}
       value={compiler.id} onchange={e => actions.switchCompiler(pane, e.currentTarget.value)}>
       {#if !compiler.installation}<option disabled value={compiler.id}>{compiler.id} (unavailable)</option>{/if}
-      {#each groups as [label, choices]}
+      {#each groups as [label, choices] (label)}
         <optgroup {label}>
-          {#each choices as c}
+          {#each choices as c (c.id)}
             <option value={c.id} title={c.revision ? c.label : undefined}>{c.name}</option>
           {/each}
         </optgroup>
@@ -40,12 +48,11 @@
     <select class="format" aria-label="Output format" title="Run the program or generate code only" disabled={busy}
       value={format} onchange={e => actions.configure(pane, { format: e.currentTarget.value })}>
       {#if unavailable}<option disabled value={format}>{format} (unavailable)</option>{/if}
-      {#each row.formats as f}<option value={f}>{actions.formats[f]}</option>{/each}
+      {#each row.formats as f (f)}<option value={f}>{actions.formats[f]}</option>{/each}
     </select>
     <select class="runtime" aria-label="Runtime" hidden={!linuxVisible} disabled={busy} value={linux ? 'linux' : 'wasi'}
       title={jspi ? 'Execution environment' : 'Linux requires WebAssembly JSPI'}
-      onchange={e => actions.configure(pane, { linux: e.currentTarget.value === 'linux'
-        ? { mode: 'single', display: false, audio: false } : undefined })}>
+      onchange={changeRuntime}>
       <option value="wasi">WASI</option>
       <option value="linux" disabled={!jspi || !compiler.supportsLinux}>Linux ARM64</option>
     </select>
@@ -92,7 +99,8 @@
       oninput={e => actions.configure(pane, { target: e.currentTarget.value.trim() })}>
   </label>
   <progress hidden={stage !== 'Downloading'} max={row.size} value={row.bytes}></progress>
-  <!-- The focusable output and display accept keyboard scrolling and Linux input. -->
+  <!-- Keep the elements adjacent so whitespace never becomes part of stdout. -->
+  <!-- prettier-ignore -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="output" tabindex="0" aria-live="polite"><!-- svelte-ignore a11y_no_noninteractive_tabindex --><canvas hidden tabindex="0" aria-label="Linux display" title="Click to focus. Tab to leave."></canvas><div class="load-error">{unavailable || row.error || ''}</div><div class="result"></div></div>
+  <div class="output" tabindex="0" aria-live="polite"><canvas hidden tabindex="0" aria-label="Linux display" title="Click to focus. Tab to leave."></canvas><div class="load-error">{unavailable || row.error || ''}</div><div class="result"></div></div>
 </article>
