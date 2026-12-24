@@ -63,6 +63,63 @@ module.exports = ({ test, assert, open, run, setSource, nim, nimony }) => {
     }
   });
 
+  test('Input keeps keyboard focus and test values across row edits and mode changes', async (t) => {
+    const page = await open(t);
+    const toggle = page.getByRole('button', { name: 'Input', exact: true });
+    const fields = page.getByRole('textbox', { name: 'Input', exact: true });
+    const tests = page.getByRole('checkbox', { name: 'Test cases' });
+    const remove = page.getByRole('button', { name: 'Remove case' });
+    await toggle.press('Enter');
+    assert.ok(await fields.evaluate((el) => el === document.activeElement));
+    await fields.fill('one');
+    await tests.check();
+    for (const value of ['two', 'three']) {
+      await page.getByRole('button', { name: 'Add case' }).press('Enter');
+      assert.ok(await fields.last().evaluate((el) => el === document.activeElement));
+      await fields.last().fill(value);
+    }
+    await tests.uncheck();
+    assert.equal(await fields.inputValue(), 'one');
+    await tests.check();
+    await remove.nth(1).press('Enter');
+    assert.equal(await page.inputValue('#inputs textarea:focus'), 'three');
+    await remove.last().press('Enter');
+    assert.equal(await page.inputValue('#inputs textarea:focus'), 'one');
+    assert.equal(await remove.count(), 0);
+    await toggle.press('Enter');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  });
+
+  test('Input edits do not change queued test cases', { skip: !nim }, async (t) => {
+    const page = await open(t, '#v=' + nim.id, { memory: 2 });
+    await setSource(page, 'stdout.write stdin.readAll()');
+    await page.click('.duplicate');
+    await page.click('#input');
+    await page.check('#test-mode');
+    const fields = page.locator('#inputs textarea');
+    await fields.first().fill('before');
+    await fields.last().fill('before');
+    const gate = Promise.withResolvers();
+    await page.route(/nim\.wasm\?/, async (route) => {
+      await gate.promise;
+      await route.continue();
+    });
+    try {
+      await page.click('#run');
+      await page.locator('.state').last().filter({ hasText: 'Queued' }).waitFor();
+      await fields.first().fill('after');
+      await fields.last().fill('after');
+    } finally {
+      gate.resolve();
+    }
+    for (const pane of await page.locator('article').all())
+      await pane.locator('.case-results .pass').waitFor();
+    assert.deepEqual(await page.locator('.case-results tbody td:first-child').allTextContents(), [
+      'before',
+      'before',
+    ]);
+  });
+
   test('Input runs each case in a fresh instance of one Nim build', { skip: !nim }, async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await setSource(page, 'stdout.write stdin.readAll()');

@@ -3,17 +3,26 @@
   import { sizeOf, type Installation as Compiler } from '../infrastructure/compiler-cache.ts';
   import { offlineRegistration, toggleOffline } from '../infrastructure/offline.ts';
 
-  type Pane = {
-    compiler: RunJob | { installation?: undefined };
-    format: string;
-    linux?: import('../domain/project.ts').Pane['linux'];
-  };
-  let dialog: HTMLDialogElement;
-  let rows = $state.raw<ReturnType<typeof row>[]>([]);
-  let total = $state(0);
-  let linux = $state(false);
-  let failure = $state('');
+  import type { Workspace } from './workspace.svelte.ts';
+  import type { PlaygroundPane } from './panes.svelte.ts';
 
+  let { workspace }: { workspace: Workspace } = $props();
+  let dialog: HTMLDialogElement;
+  let visible = $state(false);
+  const inventory = $derived.by(() => {
+    if (!visible) return [];
+    workspace.trackDownloads();
+    return [...(workspace.compilers[0]?.store.inventory ?? [])];
+  });
+  const total = $derived(sizeOf(inventory));
+  const linux = $derived(workspace.compilers.some((c) => c.supportsLinux));
+  const rows = $derived.by(() => {
+    if (!visible) return [];
+    const { panes, compilers } = workspace;
+    const selected = panes.map((pane) => pane.compiler.installation).filter((c) => c !== undefined);
+    const choices = [...compilers].sort((a, b) => Number(!!b.revision) - Number(!!a.revision));
+    return Array.from(new Set([...selected, ...choices, ...inventory]), (c) => row(c, panes));
+  });
   let offline = $state<boolean>();
   let busy = $state(false);
   let message = $state('');
@@ -33,8 +42,8 @@
     }
   }
 
-  function row(c: Compiler, panes: Pane[]) {
-    const uses = (p: Pane): p is Pane & { compiler: RunJob } =>
+  function row(c: Compiler, panes: PlaygroundPane[]) {
+    const uses = (p: PlaygroundPane): p is PlaygroundPane & { compiler: RunJob } =>
       p.compiler.installation === c ||
       (!!p.compiler.installation &&
         c.engine === 'Linux' &&
@@ -82,19 +91,9 @@
     };
   }
 
-  export function refresh(compilers: Compiler[], panes: Pane[]) {
-    if (!dialog.open) return;
-    const inventory = compilers[0]?.store.inventory || [];
-    const selected = panes.map((pane) => pane.compiler.installation).filter((c) => c !== undefined);
-    const choices = [...compilers].sort((a, b) => Number(!!b.revision) - Number(!!a.revision));
-    rows = Array.from(new Set([...selected, ...choices, ...inventory]), (c) => row(c, panes));
-    total = sizeOf(inventory);
-    linux = compilers.some((c) => c.supportsLinux);
-  }
-
-  export function open(compilers: Compiler[], panes: Pane[]) {
+  export function open() {
+    visible = true;
     dialog.showModal();
-    refresh(compilers, panes);
     if (busy) return;
     busy = true;
     offlineRegistration()
@@ -109,13 +108,9 @@
         message = error instanceof Error ? error.message : String(error);
       });
   }
-
-  export function fail(message: string) {
-    failure = message;
-  }
 </script>
 
-<dialog bind:this={dialog} id="compilers" aria-labelledby="downloads">
+<dialog bind:this={dialog} onclose={() => (visible = dialog.open)} id="compilers" aria-labelledby="downloads">
   <div class="toolbar">
     <h2 id="downloads">Compilers</h2>
     <div class="spacer"></div>
@@ -133,8 +128,8 @@
     </button>
   </div>
   <div id="inventory">
-    {#if failure}
-      {failure}
+    {#if visible && workspace.failure}
+      {workspace.failure}
     {:else}
       {#each rows as item (item.compiler)}
         <div class="entry" title={item.compiler.revision}>

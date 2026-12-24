@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { Actions, PlaygroundPane } from './app.ts';
+  import type { Actions } from './app.ts';
+  import type { PlaygroundPane } from './panes.svelte.ts';
   let { save }: { save: Actions['applyFlags'] | undefined } = $props();
   let dialog: HTMLDialogElement, field: HTMLInputElement;
   let pane = $state.raw<PlaygroundPane>();

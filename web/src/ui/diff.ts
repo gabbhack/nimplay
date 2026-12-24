@@ -1,5 +1,5 @@
 import { maxLines, split, matches } from '../domain/diff.ts';
-import type { RunResult } from './runtime.ts';
+import type { WorkerResult } from '../infrastructure/worker-replies.ts';
 
 interface Block {
   pane: DiffPane;
@@ -22,7 +22,7 @@ export interface DiffPane {
   el?: HTMLElement | null;
   stdout?: HTMLElement | null;
   reference?: string | null | undefined;
-  result?: Pick<RunResult, 'output' | 'format'> | null;
+  result?: Pick<WorkerResult, 'output' | 'format'> | null;
   highlight?: { disconnect(): void } | null | undefined;
   diff?: PaneDiff | null;
 }
@@ -35,7 +35,7 @@ export interface DiffControls {
   changes(total: number, current?: number): void;
 }
 
-export function createDiff(panes: DiffPane[], update: () => void, ui: DiffControls) {
+export function createDiff(panes: DiffPane[], ui: DiffControls) {
   let changes: Block[] = [],
     current = -1;
 
@@ -50,14 +50,12 @@ export function createDiff(panes: DiffPane[], update: () => void, ui: DiffContro
   }
 
   function refreshBase() {
-    // The first pane renders before its peers. Redraw it once with the
-    // union of their deletions, including when a peer is closed or rerun.
+    // The base shows the union of deletions from all its peers.
     changes[current]?.pane.stdout?.style.removeProperty('--change');
     current = -1;
     changes = [];
     ui.changes(0);
     if (panes[0]) panes[0].reference = undefined;
-    update();
   }
 
   function clearHighlights(pane: DiffPane) {
@@ -247,7 +245,6 @@ export function createDiff(panes: DiffPane[], update: () => void, ui: DiffContro
 
   function redraw() {
     for (const pane of panes) if (pane.reference != null) pane.reference = undefined;
-    update();
   }
 
   function scroll({ target }: Event) {
