@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import { SvelteMap } from 'svelte/reactivity';
   import * as Effect from 'effect/Effect';
   import { runtime } from '../application/runtime.ts';
   import { changePackage, initialPackages, loadRegistry } from '../application/packages.ts';
@@ -62,9 +63,9 @@
 
   // Opening a link must never fetch, replace or delete package sources.
   export function selectPackages(specs?: string[] | null, revisions = {}) {
-    locks = new Map(Object.entries(validateLocks(revisions)));
+    locks = new SvelteMap(Object.entries(validateLocks(revisions)));
     resetDialog();
-    labels = new Map();
+    labels = new SvelteMap();
     roots = specs ? new Map(specs.map(spec => {
       const [name, ref] = spec.split('@');
       return [name!, ref];
@@ -168,7 +169,7 @@
   }
 
   function omit(name: string) {
-    const next = new Map(roots);
+    const next = new SvelteMap(roots);
     next.delete(name);
     roots = next;
     labels.delete(name);
