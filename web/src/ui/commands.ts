@@ -39,29 +39,31 @@ if (embedded) {
   brand.title = 'Open this example in NimPlay';
 }
 
+export function initEmbed({ share, notice, signal }: Pick<Commands, 'share' | 'notice' | 'signal'>) {
+  async function openExample(event: Event) {
+    event.preventDefault();
+    const tab = window.open();
+    if (!tab) {
+      notice('Allow popups or use Share to copy a link.');
+      return;
+    }
+    tab.opener = null;
+    try {
+      tab.location.replace(await share());
+    } catch (error) {
+      tab.close();
+      notice(error instanceof Error ? error.message : String(error));
+    }
+  }
+  $('.brand').addEventListener('click', (event) => void openExample(event), { signal });
+}
+
 export function initCommands({ navigation, format, share, copy, notice, view, signal }: Commands) {
   const dialog = $('#command-palette', HTMLDialogElement),
     search = $('#command-search', HTMLInputElement),
     list = $('#command-list');
   const trigger = $('#commands', HTMLButtonElement);
   let active: HTMLElement | null = null;
-  if (embedded) {
-    $('.brand').onclick = async (event) => {
-      event.preventDefault();
-      const tab = window.open();
-      if (!tab) {
-        notice('Allow popups or use Share to copy a link.');
-        return;
-      }
-      tab.opener = null;
-      try {
-        tab.location.replace(await share());
-      } catch (error) {
-        tab.close();
-        notice(error instanceof Error ? error.message : String(error));
-      }
-    };
-  }
   function toggleTheme() {
     const next = root.dataset.theme === 'light' ? 'dark' : 'light';
     setTheme(next);
