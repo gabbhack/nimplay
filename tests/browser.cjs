@@ -78,6 +78,17 @@ test('Release: an embedded playground loads below a path prefix', async (t) => {
   assert.deepEqual(await cachedFiles(page), files);
 });
 
+test('Release: a missing playground bundle leaves visible reload guidance', async (t) => {
+  const page = await open(t);
+  const fallback = page.getByText(/Loading NimPlay.*reload/i);
+  await page.route('**/_astro/Playground.*.js', (route) => route.fulfill({ status: 404 }), { times: 1 });
+  await page.reload({ waitUntil: 'networkidle' });
+  assert.ok(await fallback.isVisible());
+  await page.reload();
+  await page.waitForSelector('#run:enabled');
+  assert.ok(await fallback.isHidden());
+});
+
 for (const [failure, response] of [
   ['missing workspace chunk', { status: 404 }],
   [
