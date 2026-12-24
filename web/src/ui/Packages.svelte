@@ -94,6 +94,7 @@
         const problem = result.left;
         if (problem.latest) {
           selection.stored = problem.latest;
+          if (!selection.conflict) selection.locks = selection.graph.pins;
           selection.changed?.();
         }
         error = problem.message;
@@ -192,7 +193,9 @@
         name.toLowerCase() === query ? 0 : name.toLowerCase().startsWith(query) ? 1 : 2;
       available.sort((a, b) => rank(a) - rank(b));
     }
-    const pinned = [...requested, ...installed.values()].filter(matches);
+    // Keyed rows outlive removed packages. Keep blobs out of their click handlers.
+    const cached = Array.from(installed.values(), ({ name, repo, external }) => ({ name, repo, external }));
+    const pinned = [...requested, ...cached].filter(matches);
     return { rows: [...pinned, ...available.slice(0, 20)].map(row), count: available.length };
   });
 
