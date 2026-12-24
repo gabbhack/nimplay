@@ -22,7 +22,7 @@ if (embedded) {
   brand.title = 'Open this example in NimPlay';
 }
 
-export function initCommands({ navigation, format, share, copy, notice, view }) {
+export function initCommands({ navigation, format, share, copy, notice, view, signal }) {
   const dialog = $('#command-palette'), search = $('#command-search'), list = $('#command-list');
   const trigger = $('#commands');
   let active;
@@ -124,6 +124,7 @@ export function initCommands({ navigation, format, share, copy, notice, view }) 
   trigger.onclick = () => {
     search.value = '';
     dialog.showModal();
+    search.focus();
     filter();
   };
   document.addEventListener('keydown', event => {
@@ -133,5 +134,5 @@ export function initCommands({ navigation, format, share, copy, notice, view }) 
     else return;
     event.preventDefault();
     event.stopPropagation();
-  }, true);
+  }, { capture: true, signal });
 }

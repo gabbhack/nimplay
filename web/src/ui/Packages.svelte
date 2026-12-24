@@ -105,18 +105,6 @@
     };
   });
 
-  // Temporary toolbar bridge until the main layout owns this button.
-  $effect(() => {
-    const button = document.querySelector<HTMLButtonElement>('#packages')!;
-    const span = button.querySelector('span')!;
-    button.disabled = packageButton.disabled;
-    button.title = packageButton.title;
-    span.hidden = packageButton.hidden;
-    span.textContent = packageButton.text;
-    button.onclick = open;
-    return () => { button.onclick = null; };
-  });
-
   export function open() {
     dialog.showModal();
     input.select();
