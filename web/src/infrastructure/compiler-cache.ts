@@ -6,7 +6,7 @@ import type { RunInput } from '../workers/protocol.ts';
 import { readCatalog } from './catalog.ts';
 
 type Layer = NonNullable<CompilerFile['layer']>;
-type Update = () => void;
+export type Update = (event?: 'progress') => void;
 type Linux = RunInput['linux'];
 type LayerSpec = {
   id: 'linux';
@@ -324,7 +324,7 @@ export class Component {
       buffer.set(value, offset);
       offset += value.byteLength;
       this.bytes += value.byteLength;
-      this.update();
+      this.update('progress');
     }
     if (offset !== this.size) throw Error(`Incomplete download: ${this.name}`);
     if (!(await this.verified(buffer))) throw Error(`Checksum mismatch: ${this.name}`);
@@ -410,6 +410,7 @@ export class Installation extends CompilerTask {
     const linuxRun = format === 'run' && linux && this.supportsLinux;
     const wasi = (format === 'run' && !linuxRun) || format === 'wasm' || format === 'wat';
     const files = this.files.filter((f) => f.name !== 'stdlib.json' && (wasi || !f.folder));
+    if (wasi && files.length === this.files.length) return this.files;
     if (linuxRun) files.push(...this.layersFor(linux).flatMap((layer) => layer.files));
     return files;
   }

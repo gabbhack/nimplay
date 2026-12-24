@@ -78,6 +78,24 @@ test('Release: an embedded playground loads below a path prefix', async (t) => {
   assert.deepEqual(await cachedFiles(page), files);
 });
 
+test('Release: cannot enter input before the workspace can track edits', async (t) => {
+  const page = await open(t);
+  const gate = Promise.withResolvers();
+  await page.route('**/_astro/workspace.*.js', async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  try {
+    await page.reload({ waitUntil: 'commit' });
+    await page.waitForSelector('#input');
+    assert.ok(await page.isDisabled('#input'));
+  } finally {
+    gate.resolve();
+  }
+  await page.waitForSelector('#run:enabled');
+  assert.ok(await page.isEnabled('#input'));
+});
+
 test('Release: a missing playground bundle leaves visible reload guidance', async (t) => {
   const page = await open(t);
   const fallback = page.getByText(/Loading NimPlay.*reload/i);
@@ -418,6 +436,8 @@ echo 42`,
   await waitForExit(page, 0);
   await page.click('#diff');
   await page.waitForSelector('mark .cm-keyword');
+  // The second pane now differs from both its initial format and the shared project.
+  page.once('dialog', (dialog) => dialog.accept());
   await page.goto(link);
   await page.waitForFunction(() => document.querySelectorAll('.format')[1]?.value === 'llvm');
   assert.equal(await formats.first().inputValue(), 'c');
@@ -846,6 +866,35 @@ when not defined(release) or pilot != "Ada":
     return results;
   });
   for (const { engine, optimized } of results) assert.equal(optimized, engine === 'Nimony');
+});
+
+test('a single job locks its compiler before the next animation frame', async (t) => {
+  const page = await open(t, '#v=' + packages[0].id);
+  const locked = await page.evaluate(async () => {
+    document.querySelector('.single').click();
+    await Promise.resolve();
+    return document.querySelector('.compiler').disabled && document.querySelector('.format').disabled;
+  });
+  assert.ok(locked);
+  await page.click('.single');
+  await page.waitForSelector('.compiler:enabled');
+});
+
+test('reopening the compiler manager before its close event keeps the inventory', async (t) => {
+  const page = await open(t);
+  await page.click('#manage');
+  const count = await page.locator('#inventory .entry').count();
+  assert.ok(count);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        document.querySelector('#compilers').addEventListener('close', () => resolve(), { once: true });
+        document.querySelector('#dismiss').click();
+        document.querySelector('#manage').click();
+      }),
+  );
+  assert.ok(await page.isVisible('#compilers'));
+  assert.equal(await page.locator('#inventory .entry').count(), count);
 });
 
 test('closed compiler inventory ignores editor changes and shows the latest progress on reopen', async (t) => {
@@ -1735,8 +1784,11 @@ test('a failed fallback download does not override a verified installation', asy
   await page.click('#run');
   const error = page.locator('.load-error');
   await error.getByText(/HTTP 503/).waitFor();
-  // The row must be consistent even before reopening triggers a cache refresh.
+  // Check the existing inventory first, then reopen with a working refresh.
+  await denyNextCompilerLock(page);
+  await page.click('#manage');
   assert.match(await row.locator('span').textContent(), /^Downloaded/);
+  await page.click('#dismiss');
   await page.click('#manage');
   await row.getByText('Remove', { exact: true }).waitFor();
   assert.match(await row.locator('span').textContent(), /^Downloaded/);
@@ -1802,15 +1854,17 @@ test(
     );
     // Re-running a non-reference pane must not replace its neighbours' nodes.
     await page.evaluate(() => {
-      window.original = Array.from(document.querySelectorAll('.result'), (el) => el.firstChild);
+      window.outputNodes = () =>
+        Array.from(document.querySelectorAll('.result'), (el, i) =>
+          i ? el.querySelector('mark') : el.lastElementChild,
+        );
+      window.original = window.outputNodes();
       document.querySelectorAll('.single')[2].click();
     });
     await page.waitForFunction(() => window.workerStats.started === 7 && window.workerStats.active === 0);
     await waitForExit(page, 0);
     assert.deepEqual(
-      await page.evaluate(() =>
-        Array.from(document.querySelectorAll('.result'), (el, i) => window.original[i] === el.firstChild),
-      ),
+      await page.evaluate(() => window.outputNodes().map((el, i) => !!el && window.original[i] === el)),
       [true, true, false, true, true, true],
     );
     await page.locator('.close').first().click();
@@ -2534,6 +2588,7 @@ test(
     await page.click('#close-packages');
     requests.length = 0;
     const code = Buffer.from('import other\necho word').toString('base64url');
+    page.once('dialog', (dialog) => dialog.accept());
     await page.goto(helpers.url + `#b=${code}&p=other,common@v1.2.3-rc.1`);
     await page.getByText('1 missing', { exact: true }).waitFor();
     await run(page, 1);
@@ -3289,6 +3344,18 @@ test('generation only fetches the frontend, then Run adds the shared SDK', { ski
   await page.selectOption('.format', 'run');
   await run(page);
   assert.deepEqual(requested.sort(), runFiles(nim));
+});
+
+test('Run verifies every listed file in a catalog predating the library index', { skip: !nim }, async (t) => {
+  const page = await open(t, '#v=' + nim.id);
+  const entry = structuredClone(nim);
+  delete entry.files['stdlib.json'];
+  await page.route('**/compilers/index.json', (route) => route.fulfill({ json: [entry] }));
+  await page.reload();
+  await page.waitForSelector('#run:enabled');
+  await run(page);
+  await page.click('#manage');
+  assert.match(await page.locator('#inventory .entry').first().innerText(), /Downloaded/);
 });
 
 test(

@@ -3,6 +3,7 @@ import { runtime } from '../application/runtime.ts';
 import { initialPackages } from '../application/packages.ts';
 import {
   canonicalSelection,
+  packageKey,
   projectGraph,
   matchesRef,
   type InstalledGraph,
@@ -50,13 +51,21 @@ class PackageSelection {
   }
 
   omit(name: string) {
+    const ref = this.roots.get(name);
     const next = new SvelteMap(this.roots);
     next.delete(name);
     this.roots = next;
     this.labels.delete(name);
     if (this.conflict) {
-      this.locks.delete(name);
-      if (!this.roots.size) this.locks.clear();
+      // Other roots may still need this pin. Only drop it to resolve competing aliases.
+      const canonical = (id: string) => this.index?.get(packageKey(id))?.name ?? packageKey(id);
+      const alias = (id: string) => canonical(id) === canonical(name);
+      if (!next.size) this.locks.clear();
+      else if (
+        [...next].some(([id, other]) => alias(id) && other !== ref) ||
+        [...this.locks].some(([id, pin]) => alias(id) && pin !== this.locks.get(name))
+      )
+        this.locks.delete(name);
       this.resolve();
     } else this.locks = this.graph.pins;
     this.changed?.();
