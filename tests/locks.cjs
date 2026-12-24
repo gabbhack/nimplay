@@ -231,6 +231,59 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     });
   }
 
+  test('Locks: an unresolved alias pin can refer to the cached root itself', async (t) => {
+    const first = await open(t);
+    await repositories(first);
+    await first.click('#packages');
+    await row(first, 'common').getByText('Download').click();
+    await row(first, 'common').getByText('Remove').waitFor();
+    const page = await first.context().newPage();
+    const requests = await repositories(page);
+    const locks = { OldCommon: pins.common };
+    await page.goto(
+      first.url() + '#b=&p=common&r=' + Buffer.from(JSON.stringify(locks)).toString('base64url'),
+    );
+    await page.waitForSelector('#run:enabled');
+    assert.deepEqual(await state(page), { names: ['common'], locks, mounted: [] });
+    assert.equal(await page.textContent('#packages span'), 'Unresolved');
+    assert.deepEqual(requests, []);
+    await page.click('#packages');
+    await row(page, 'common').getByText('Replace').click();
+    await row(page, 'common').getByText('Remove').waitFor();
+    assert.deepEqual((await state(page)).locks, { common: pins.common });
+  });
+
+  test('Locks: newly mounted cached roots must update an existing draft after registry lookup', async (t) => {
+    const first = await open(t);
+    await repositories(first);
+    await first.click('#packages');
+    await row(first, 'extra').getByText('Download').click();
+    await row(first, 'extra').getByText('Remove').waitFor();
+    const page = await first.context().newPage();
+    await repositories(page);
+    await page.goto(
+      first.url() + '#b=&p=greeting,extra&r=' + Buffer.from(JSON.stringify(pins)).toString('base64url'),
+    );
+    await page.waitForSelector('#run:enabled');
+    await setSource(page, 'echo 42');
+    const flush = async () => {
+      await page.click('#projects');
+      await page.click('#close-projects');
+    };
+    const draft = async () =>
+      page.evaluate(() => JSON.parse(localStorage.getItem(history.state.nimplayDraft)).locks);
+    await flush();
+    assert.deepEqual(await draft(), pins);
+    await page.click('#packages');
+    await page.locator('#package-status').filter({ hasText: 'installed' }).waitFor();
+    await page.click('#close-packages');
+    await flush();
+    const current = await state(page);
+
+    assert.deepEqual(current.locks, { ...pins, extra: previous });
+    assert.deepEqual(await draft(), current.locks);
+  });
+
   test('Locks: conflicting aliases block installation until an explicit Omit', async (t) => {
     const page = await open(t, '#b=&p=greeting,OldCommon@v2,common@v1');
     const requests = await repositories(page);

@@ -142,7 +142,10 @@ export function projectStorage({ getState, loadState }, enabled, report, close) 
   let key,
     saved,
     timer,
-    url = location.href;
+    url = location.href,
+    position = history.state?.nimplayPosition;
+
+  const currentEntry = () => url === location.href && position === history.state?.nimplayPosition;
 
   function flush() {
     if (!timer) return;
@@ -157,7 +160,7 @@ export function projectStorage({ getState, loadState }, enabled, report, close) 
       if (!url.includes('#')) localStorage.setItem(latest, id);
       key = id;
       saved = text;
-      if (url === location.href && history.state?.nimplayDraft !== id) {
+      if (currentEntry() && history.state?.nimplayDraft !== id) {
         history.replaceState({ ...history.state, nimplayDraft: id }, '');
       }
     } catch (error) {
@@ -165,7 +168,7 @@ export function projectStorage({ getState, loadState }, enabled, report, close) 
     }
   }
   function changed() {
-    if (!enabled() || location.href !== url) return;
+    if (!enabled() || !currentEntry()) return;
     clearTimeout(timer);
     if (!key) {
       // The reload history entry is already frozen when pagehide fires.
@@ -193,6 +196,7 @@ export function projectStorage({ getState, loadState }, enabled, report, close) 
     key = draft?.id;
     saved = draft?.text;
     url = location.href;
+    position = history.state?.nimplayPosition;
     if (key && history.state?.nimplayDraft !== key)
       history.replaceState({ ...history.state, nimplayDraft: key }, '');
     close();
