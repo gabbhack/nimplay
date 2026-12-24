@@ -220,6 +220,21 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     });
   }
 
+  test('Locks: legacy records count against limits before downloading source files', async (t) => {
+    const page = await open(t, '#b=');
+    const requests = await repositories(page);
+    await writeCache(page, [
+      { name: 'x'.repeat(129), direct: true },
+      ...Array.from({ length: 127 }, (_, i) => ({ name: 'kit' + i, direct: true })),
+    ]);
+    await page.reload();
+    await page.click('#packages');
+    await page.fill('#package-search', 'extra');
+    await row(page, 'extra').getByText('Download').click();
+    await page.locator('#package-status.failed').filter({ hasText: 'Package limit' }).waitFor();
+    assert.deepEqual(requests, [registry, tree('extra', 'HEAD')]);
+  });
+
   test('Locks: an unrelated removal keeps dependencies of older cached packages', async (t) => {
     const page = await open(t, '#b=&p=extra');
     await repositories(page);

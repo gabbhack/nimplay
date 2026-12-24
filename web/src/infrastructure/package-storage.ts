@@ -1,7 +1,12 @@
 import * as Schema from 'effect/Schema';
-import { checkLimits, PackageFailure, type InstalledGraph, type PackageNode } from '../domain/packages.ts';
+import {
+  compatiblePackages,
+  PackageFailure,
+  type InstalledGraph,
+  type PackageNode,
+} from '../domain/packages.ts';
 import { resourcePath } from '../domain/package-resources.ts';
-import { packageLimit, packageNamePattern, packageRef, validPin } from '../domain/selection.ts';
+import { packageLimit, packageRef, validPin } from '../domain/selection.ts';
 
 export interface PackageStorage {
   initial: InstalledGraph;
@@ -31,8 +36,6 @@ const entry = Schema.is(
 
 const invalidCache =
   'Invalid or incomplete package cache. Changes are blocked. Restore the cache and reload.';
-const legacyCache =
-  'Some cached packages need an older release. To remove them, use that release and reload.';
 
 // Check metadata and Blob handles, never copy or decode file bodies.
 function validEntry(value: unknown): value is PackageNode {
@@ -46,8 +49,7 @@ function validEntry(value: unknown): value is PackageNode {
 
 function readGraph(value: unknown = new Map()) {
   const initial: InstalledGraph = new Map();
-  const hidden: InstalledGraph = new Map();
-  if (!(value instanceof Map) || value.size > packageLimit) return { initial, hidden, invalid: true };
+  if (!(value instanceof Map) || value.size > packageLimit) return { initial, invalid: true };
   let invalid = false;
   for (const [name, pkg] of value) {
     if (!validEntry(pkg) || pkg.name !== name) {
@@ -55,35 +57,9 @@ function readGraph(value: unknown = new Map()) {
       continue;
     }
     if (pkg.dependencies.some((child) => !value.has(child))) invalid = true;
-    const target = packageNamePattern.test(pkg.name) ? initial : hidden;
-    target.set(pkg.name, pkg);
+    initial.set(pkg.name, pkg);
   }
-  // An unusable dependency also excludes every parent, regardless of record order.
-  let count;
-  do {
-    count = initial.size;
-    for (const [name, pkg] of initial) {
-      if (pkg.dependencies.every((child) => initial.has(child))) continue;
-      hidden.set(name, pkg);
-      initial.delete(name);
-    }
-  } while (initial.size !== count);
-  return { initial, hidden, invalid };
-}
-
-function preserveLegacy(initial: InstalledGraph, hidden: InstalledGraph, next: InstalledGraph) {
-  if (!hidden.size) return next;
-  // Removal and replacement may have collected dependencies still needed by an older release.
-  const needed = new Set(hidden.keys());
-  for (const name of needed) {
-    const pkg = hidden.get(name) ?? initial.get(name);
-    if (!pkg || next.has(name)) throw new PackageFailure(legacyCache);
-    if (initial.has(name)) next.set(name, { ...pkg, direct: false });
-    for (const child of pkg.dependencies) if (!next.has(child)) needed.add(child);
-  }
-  const persisted = new Map([...next, ...hidden]);
-  checkLimits(persisted);
-  return persisted;
+  return { initial: invalid ? compatiblePackages(initial) : initial, invalid };
 }
 
 function result<A>(request: IDBRequest<A>) {
@@ -113,18 +89,16 @@ function commit(db: IDBDatabase, mutate: (graph: InstalledGraph) => InstalledGra
       const store = tx.objectStore('sources');
       const read = store.get('installed');
       read.onsuccess = () => {
-        let persisted: InstalledGraph;
         try {
-          const { initial, hidden, invalid } = readGraph(read.result);
+          const { initial, invalid } = readGraph(read.result);
           if (invalid) throw new PackageFailure(invalidCache);
           next = mutate(initial);
-          persisted = preserveLegacy(initial, hidden, next);
         } catch (error) {
           reject(error instanceof Error ? error : Error(String(error)));
           return;
         }
         try {
-          store.put(persisted, 'installed');
+          store.put(next, 'installed');
         } catch {
           tx.abort();
         }
@@ -144,13 +118,13 @@ export async function openPackageStorage(): Promise<PackageStorage & { close: ()
     const request = indexedDB.open('nimplay-packages', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('sources');
     db = await result(request);
-    const { initial, hidden, invalid } = readGraph(
+    const { initial, invalid } = readGraph(
       await result(db.transaction('sources').objectStore('sources').get('installed')),
     );
     const connection = db;
     return {
       initial,
-      warning: invalid ? invalidCache : hidden.size ? legacyCache : '',
+      warning: invalid ? invalidCache : '',
       commit: (mutate, signal) => commit(connection, mutate, signal),
       close: () => connection.close(),
     };
