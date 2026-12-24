@@ -188,6 +188,14 @@ class Component {
   constructor(name, url, meta, update) {
     Object.assign(this, meta, { name, url, update });
     this.consumers = new Set();
+    // A component may be shared by several installations. Keep one retry
+    // token per owner, without retaining any pane or its historical errors.
+    this.retries = new Map();
+  }
+
+  retryFor(installation) {
+    if (!this.retries.has(installation)) this.retries.set(installation, { file: this, installation });
+    return this.retries.get(installation);
   }
 
   // Only active loads have tab-local consumers. Persistent ownership is
@@ -292,6 +300,11 @@ class Compiler {
 
   get error() { return this.failure?.message || ''; }
 
+  canRetry(job) {
+    const retry = job.failure?.retry;
+    return retry && retry.file.retries.get(this) === retry;
+  }
+
   get memory() { return this.files.some(f => f.memory); }
   get complete() { return this.files.every(f => f.memory || f.cached); }
   get installed() { return this.complete && this.verified; }
@@ -319,6 +332,9 @@ class Compiler {
     this.failure = null;
     this.removalError = '';
     await this.store.lock(() => this.store.remove(this));
+    if (!this.removalError) {
+      for (const file of this.files) file.retries.delete(this);
+    }
     this.update();
   }
 
@@ -334,7 +350,7 @@ class Compiler {
           // A shared request can serve jobs for different Nim installations.
           // Attribute errors per consumer, not on the shared promise.
           const error = new Error(cause?.message || 'Download failed.', { cause });
-          error.installation = this.store.layers[file.layer] || this.installation;
+          error.retry = file.retryFor(this.store.layers[file.layer] || this.installation);
           throw error;
         }
       }));
@@ -349,7 +365,7 @@ class Compiler {
   // to fetch and before writing: another tab may install or remove the SDK.
   async load(signal, transfer, files) {
     if (files.every(f => f.memory)) {
-      if (files === this.files) this.installation.verified = true;
+      this.markLoaded(files);
       return files.map(f => f.memory);
     }
     const data = new Map(), repairs = new Set();
@@ -393,7 +409,7 @@ class Compiler {
         if (!persistent || !await this.commit(data, repairs, signal)) {
           for (const file of files) file.memory = data.get(file);
         }
-        if (files === this.files) this.installation.verified = true;
+        this.markLoaded(files);
       }, signal);
       signal.throwIfAborted();
       if (!missing) return files.map(f => data.get(f));
@@ -402,6 +418,13 @@ class Compiler {
       // Only transfer private cache reads, never detach a shared buffer.
       missing.forEach((file, i) => data.set(file, downloaded[i]));
     }
+  }
+
+  // Retire retries only once verified bytes are available in cache or memory.
+  // Loading a frontend alone is a recovery even without the WASI SDK.
+  markLoaded(files) {
+    for (const file of files) file.retries.clear();
+    if (files === this.files) this.installation.verified = true;
   }
 
   // Called with a fresh inventory and the lock held. Repair existing keys
@@ -431,11 +454,11 @@ class Compiler {
   async install(jobs) {
     // Retry only files requested from this installation. A Linux run or a
     // code generator needs the Nim frontend but not the shared WASI SDK.
-    const retries = [this, ...jobs].filter(job => job.failure?.installation === this);
+    const retries = [this, ...jobs].filter(job => this.canRetry(job));
     const files = new Set(retries.flatMap(job => job.failure.files));
     const required = files.size && files.size < this.files.length ? [...files] : this.files;
     if (await this.runJob(required)) {
-      for (const job of retries) if (job.failure?.installation === this) job.failure = null;
+      for (const job of retries) if (job.failure?.retry?.installation === this) job.failure = null;
       this.update();
     }
   }
@@ -515,7 +538,7 @@ class Compiler {
         worker.postMessage({ job }, required.every(f => f.memory) ? [] : transfer);
       });
     } catch (error) {
-      if (error.installation) error.files = error.installation.files.filter(f => required.includes(f));
+      if (error.retry) error.files = error.retry.installation.files.filter(f => required.includes(f));
       if (!signal.aborted) this.failure = error;
     } finally {
       clearTimeout(timer);
