@@ -14,15 +14,17 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
 
   async function repositories(page) {
     const requests = [];
-    const files = new Map([[registry, JSON.stringify(Object.keys(pins).map(name =>
-      ({ name, method: 'git', url: `https://github.com/example/${name}` })))]]);
-    for (const [name, revision] of Object.entries(pins)) {
-      for (const ref of ['HEAD', revision]) {
-        const sha = ref === 'HEAD' ? previous : revision;
+    const repos = { ...pins, extra: previous };
+    const entries = Object.keys(repos).map(name => ({ name, method: 'git', url: `https://github.com/example/${name}` }));
+    entries.push({ name: 'OldCommon', alias: 'common' });
+    const files = new Map([[registry, JSON.stringify(entries)]]);
+    for (const [name, revision] of Object.entries(repos)) {
+      for (const ref of ['HEAD', previous, revision, 'v2']) {
+        const sha = ref === 'HEAD' || ref === previous ? previous : revision;
         const sources = name === 'greeting' ? {
           'greeting.nimble': 'requires "common"',
           'greeting.nim': 'import pkg/common\nexport common',
-        } : { 'common.nim': `const word* = "${sha}"` };
+        } : { [name + '.nim']: `const word* = "${sha}"` };
         const entries = Object.entries(sources).map(([path, body]) => {
           files.set(`https://raw.githubusercontent.com/example/${name}/${sha}/${path}`, body);
           return { path, size: body.length, type: 'blob' };
@@ -37,6 +39,160 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     });
     return requests;
   }
+
+  for (const reload of [false, true]) {
+    test(`Locks: installing another root preserves this project's transitive pin ${reload ? 'after reload' : 'in a stale tab'}`, async t => {
+      const page = await open(t, '#b=');
+      await repositories(page);
+      await page.click('#packages');
+      await row(page, 'greeting').getByText('Download').click();
+      await row(page, 'greeting').getByText('Remove').waitFor();
+      await page.click('#close-packages');
+      await page.waitForFunction(() => localStorage.getItem(history.state.nimplayDraft));
+
+      const other = await page.context().newPage();
+      await repositories(other);
+      await other.goto(page.url().split('#')[0] + '#b=&p=common@v2');
+      await other.click('#packages');
+      await row(other, 'common@v2').getByText('Replace').click();
+      await row(other, 'common@v2').getByText('Remove').waitFor();
+      assert.deepEqual((await state(other)).locks, { common: pins.common });
+
+      if (reload) await page.reload();
+      await page.click('#packages');
+      await row(page, 'extra').getByText('Download').click();
+      await row(page, 'extra').getByText('Remove').waitFor();
+      const locks = { greeting: previous, common: previous, extra: previous };
+      const expected = { locks, names: ['greeting', 'extra'], mounted: ['greeting', 'extra'] };
+      assert.deepEqual(await state(page), expected);
+      await page.click('#close-packages');
+      await page.evaluate(() => { navigator.clipboard.writeText = async url => { window.shared = url; }; });
+      await page.click('#share');
+      const link = new URL(await (await page.waitForFunction(() => window.shared)).jsonValue());
+      assert.deepEqual(JSON.parse(Buffer.from(new URLSearchParams(link.hash.slice(1)).get('r'), 'base64url')), locks);
+      await page.reload();
+      await page.waitForSelector('#run:enabled');
+      assert.deepEqual(await state(page), expected);
+      await page.click('#packages');
+      await row(page, 'common@v2').getByText('Replace').click();
+      await row(page, 'common').getByText('Required', { exact: true }).waitFor();
+      assert.deepEqual((await state(page)).mounted, ['greeting', 'extra', 'common']);
+      await row(page, 'greeting').getByText('Remove').click();
+      await row(page, 'greeting').getByText('Download').waitFor();
+      assert.deepEqual((await state(page)).locks, { extra: previous });
+    });
+  }
+
+  test('Locks: Omit keeps a dependency pinned while another root still needs it', async t => {
+    const page = await open(t);
+    await repositories(page);
+    await page.click('#packages');
+    await row(page, 'greeting').getByText('Download').click();
+    await row(page, 'greeting').getByText('Remove').waitFor();
+    const locks = { greeting: previous, OldCommon: pins.common };
+    await page.evaluate(async locks => (await import('./assets/package-manager.js?v=9'))
+      .selectPackages(['greeting', 'OldCommon'], locks), locks);
+    await page.click('#packages');
+    await row(page, 'OldCommon').getByText('Omit').click();
+    assert.deepEqual(await state(page), {
+      locks: { greeting: previous, common: pins.common }, names: ['greeting'], mounted: ['greeting'],
+    });
+    assert.ok(await row(page, 'common').getByText('Replace').isVisible());
+  });
+
+  test('Locks: navigation cancels a download before its pins can enter a new project', async t => {
+    const page = await open(t, '#b=');
+    await repositories(page);
+    await page.click('#packages');
+    const file = `https://raw.githubusercontent.com/example/common/${previous}/common.nim`;
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route(file, async route => { await gate; await route.abort(); });
+    try {
+      const fetching = page.waitForRequest(file);
+      await row(page, 'greeting').getByText('Download').click();
+      await fetching;
+      await page.goto(page.url() + '&p=extra');
+      await page.locator('#packages span').filter({ hasText: '1 missing' }).waitFor();
+    } finally { release(); }
+    await page.click('#packages');
+    await row(page, 'greeting').getByText('Download').waitFor();
+    assert.deepEqual(await state(page), { locks: {}, names: ['extra'], mounted: [] });
+  });
+
+  test('Locks: explicit registry lookup resolves aliases before downloading a dependency', async t => {
+    const page = await open(t, '#b=&p=greeting,Old_Common@v2');
+    const requests = await repositories(page);
+    assert.deepEqual((await state(page)).names, ['greeting', 'Old_Common@v2']);
+    await page.click('#packages');
+    await row(page, 'greeting').getByText('Download').click();
+    await row(page, 'greeting').getByText('Remove').waitFor();
+    assert.deepEqual(requests.filter(url => url.includes('/git/trees/')), [tree('greeting', 'HEAD'), tree('common', 'v2')]);
+    assert.ok(await row(page, 'Old_Common@v2').getByText('Remove').isVisible());
+    const expected = { locks: { greeting: previous, common: pins.common }, names: ['greeting', 'common@v2'], mounted: ['greeting', 'common'] };
+    assert.deepEqual(await state(page), expected);
+    await page.reload();
+    await page.waitForSelector('#run:enabled');
+    assert.deepEqual(await state(page), expected);
+  });
+
+  test('Locks: conflicting aliases block installation until an explicit Omit', async t => {
+    const page = await open(t, '#b=&p=greeting,OldCommon@v2,common@v1');
+    const requests = await repositories(page);
+    await page.click('#packages');
+    await row(page, 'greeting').getByText('Download').waitFor();
+    assert.match(await page.textContent('#package-status'), /Conflicting.*common/i);
+    assert.ok(await row(page, 'greeting').getByText('Download').isDisabled());
+    assert.deepEqual(requests, [registry]);
+    await row(page, 'common@v1').getByText('Omit').click();
+    await row(page, 'greeting').getByText('Download').click();
+    await row(page, 'greeting').getByText('Remove').waitFor();
+    assert.equal((await state(page)).locks.common, pins.common);
+  });
+
+  test('Locks: plan the entire dependency graph before downloading any source files', async t => {
+    const page = await open(t);
+    const requests = await repositories(page);
+    await page.route(tree('common', 'HEAD'), route => route.fulfill({ headers, json: {
+      sha: previous, tree: [{ path: 'common.nim', type: 'blob', size: 64 * 1024 * 1024 }],
+    } }));
+    await page.click('#packages');
+    await row(page, 'greeting').getByText('Download').click();
+    await page.locator('#package-status.failed').filter({ hasText: 'Package size limit' }).waitFor();
+    assert.deepEqual(requests.filter(url => url.endsWith('.nim')), []);
+    assert.deepEqual((await state(page)).locks, {});
+  });
+
+  test('Locks: account for cached files and reclaim orphan dependencies during Replace', async t => {
+    const page = await open(t, '#b=&p=greeting@v2');
+    const requests = await repositories(page);
+    await page.evaluate(previous => new Promise((resolve, reject) => {
+      const request = indexedDB.open('nimplay-packages');
+      request.onerror = reject;
+      request.onsuccess = () => {
+        const tx = request.result.transaction('sources', 'readwrite');
+        const pkg = { sha: previous, repo: 'example/greeting', files: [], size: 0 };
+        tx.objectStore('sources').put(new Map([
+          ['greeting', { ...pkg, name: 'greeting', direct: true, dependencies: ['common'] }],
+          ['common', { ...pkg, name: 'common', dependencies: [], size: 64 * 1024 * 1024 }],
+        ]), 'installed');
+        tx.oncomplete = () => { request.result.close(); resolve(); };
+        tx.onabort = reject;
+      };
+    }), previous);
+    await page.reload();
+    await page.click('#packages');
+    await row(page, 'extra').getByText('Download').click();
+    await page.locator('#package-status.failed').filter({ hasText: 'Package size limit' }).waitFor();
+    assert.deepEqual(requests.filter(url => url.endsWith('.nim')), []);
+    await page.route(tree('greeting', 'v2'), route => route.fulfill({ headers, json: {
+      sha: pins.greeting, tree: [{ path: 'greeting.nim', type: 'blob', size: 'import pkg/common\nexport common'.length }],
+    } }));
+    await row(page, 'greeting@v2').getByText('Replace').click();
+    await row(page, 'greeting@v2').getByText('Remove').waitFor();
+    assert.deepEqual(await state(page), { locks: { greeting: pins.greeting }, names: ['greeting@v2'], mounted: ['greeting'] });
+    assert.ok(await row(page, 'common').getByText('Download').isVisible());
+  });
 
   test('Locks: restore direct and transitive trees offline and download both only on demand', { skip: !nim }, async t => {
     const page = await open(t, '#v=' + nim.id);
@@ -104,10 +260,11 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
   test('Locks: adding packages preserves the limit for unresolved pins', async t => {
     const locks = Object.fromEntries(Array.from({ length: 128 }, (_, i) => ['absent' + i, previous]));
     const page = await open(t, '#b=&p=absent0&r=' + Buffer.from(JSON.stringify(locks)).toString('base64url'));
-    await repositories(page);
+    const requests = await repositories(page);
     await page.click('#packages');
     await row(page, 'common').getByText('Download').click();
     await page.locator('#package-status.failed').filter({ hasText: 'Package limit' }).waitFor();
+    assert.deepEqual(requests.filter(url => url.endsWith('.nim')), []);
     assert.deepEqual(await state(page), { locks, names: ['absent0'], mounted: [] });
   });
 
