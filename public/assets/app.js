@@ -14,7 +14,7 @@ import { initOffline } from './offline.js';
 import { initProjects } from './projects.js';
 import { captureProject, toPortableState, toRunInput } from '../../web/src/domain/project.ts';
 import { readLink, validateState, shareURL } from '../../web/src/infrastructure/share.ts';
-import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js';
+import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from '../../web/src/ui/Packages.svelte';
 import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js';
 
 const $ = selector => document.querySelector(selector);

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Packages from './Packages.svelte';
   import shell from '../../../public/index.html?raw';
 
   // Keep the existing controls in one unmanaged subtree until each component takes over.
@@ -8,3 +9,4 @@
 </script>
 
 {@html body}
+<Packages />
