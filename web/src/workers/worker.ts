@@ -297,7 +297,6 @@ async function runCases(execute: Execute, cases: RunInput['cases'] = []) {
     return execute(encoder.encode(cases[0]?.input ?? ''), stdout.write);
   }
   const results: NonNullable<WorkerResult['cases']>[number][] = [];
-  runtime.cases = results;
   let exit = 0;
   for (const { input, expected } of cases) {
     const out = stream();
@@ -306,9 +305,9 @@ async function runCases(execute: Execute, cases: RunInput['cases'] = []) {
     try {
       code = await execute(encoder.encode(input), out.write, true);
     } catch (error) {
-      // Propagate the Linux subprocess limit rather than reporting a case
-      // trap and starting the next case with a fresh allowance.
-      if ((record(error) && error.code === 'ENOBUFS') || bytesWritten > maxBytes) throw error;
+      // Copy and output limits apply to the entire set of cases.
+      if ((record(error) && (error.code === 'ENOBUFS' || error.code === 'EFBIG')) || bytesWritten > maxBytes)
+        throw error;
       trap = messageOf(error);
       logLine(`Case ${results.length + 1}: ${trap}`);
     }
@@ -316,6 +315,7 @@ async function runCases(execute: Execute, cases: RunInput['cases'] = []) {
     const { output: actual, escaped } = out.preview();
     results.push({ input, expected: expected ?? '', actual, code, escaped, trap });
   }
+  runtime.cases = results;
   // Keep case boundaries and exit codes in Diff and Copy, even without newlines.
   const lines = results.map(
     ({ actual, code, escaped, trap }, i) =>

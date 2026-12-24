@@ -97,7 +97,14 @@ export async function build({ sources, header, includes }, files, opt, maxBuffer
       // Each test has a pristine filesystem and process table. Reuse only
       // the linked binary, copied before any user code has executed.
       if (testCase && !elf) {
-        const copy = await vm.exec('cat', [binary], { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 });
+        const copy = await vm
+          .exec('cat', [binary], { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 })
+          .catch((error) => {
+            if (error.code !== 'ENOBUFS') throw error;
+            throw Object.assign(Error('Linux executable exceeds the 16 MiB test case limit.'), {
+              code: 'EFBIG',
+            });
+          });
         if (copy.exitCode !== 0) throw Error('Cannot copy the Linux executable.');
         elf = copy.stdout;
       }
