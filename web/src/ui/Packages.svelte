@@ -41,8 +41,9 @@
     if (selection.index || loading) return;
     loading = true;
     error = '';
+    let signal = registryRequest.signal;
     try {
-      const signal = AbortSignal.any([registryRequest.signal, AbortSignal.timeout(30000)]);
+      signal = AbortSignal.any([signal, AbortSignal.timeout(30000)]);
       const index = await registry(signal);
       signal.throwIfAborted();
       selection.index = index;
@@ -57,8 +58,9 @@
       )
         selection.changed?.();
     } catch (e) {
-      if (!registryRequest.signal.aborted)
-        error = `Package registry unavailable: ${e instanceof Error ? e.message : String(e)}`;
+      if (registryRequest.signal.aborted) return;
+      const cause: unknown = signal.reason ?? e;
+      error = `Package registry unavailable: ${cause instanceof Error ? cause.message : String(cause)}`;
     } finally {
       loading = false;
     }
