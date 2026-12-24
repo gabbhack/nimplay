@@ -1,9 +1,9 @@
 import { readProject } from './project.js';
 import { normalizeFlags } from './flags.js';
-import { validateLocks } from './package-manager.js?v=8';
+import { validateLocks, packageLimit } from './package-manager.js?v=9';
 import { validateInputs } from './runtime.js?v=2';
+import { packageRef } from './package-files.js?v=1';
 
-const packageRef = /^(?:[vV]?\d+(?:\.\d+)*(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?|[a-f0-9]{40})$/;
 const linkLimit = 1900000;
 const payloadLimit = 8 * 1024 * 1024;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -28,14 +28,19 @@ const decodeJSON = value => JSON.parse(decoder.decode(bytes(value)));
 export function validateState({ source, modules, selected, flags, packages, locks = {}, inputs }) {
   const files = readProject(source, modules);
   validateLocks(locks);
-  if (!Array.isArray(packages) || packages.length > 32) throw Error('Invalid package selection.');
+  if (!Array.isArray(packages) || packages.length > packageLimit) throw Error('Invalid package selection.');
   const refs = new Map();
   for (const spec of packages) {
     if (typeof spec !== 'string') throw Error('Invalid package selection.');
     const [name, ref, extra] = spec.split('@', 3);
     if (!/^\w[\w.-]{0,127}$/.test(name) || extra !== undefined) throw Error('Invalid package selection.');
     if (ref !== undefined && (ref.length > 128 || !packageRef.test(ref))) throw Error('Invalid package version.');
-    if (ref && Object.hasOwn(locks, name) && locks[name].startsWith('cdn-')) throw Error('A Git ref cannot use a jsDelivr pin.');
+    if (ref && Object.hasOwn(locks, name)) {
+      const pin = locks[name];
+      if (pin.startsWith('cdn-') || (pin.startsWith('tag-') && !pin.startsWith(`tag-${ref}:`))) {
+        throw Error('A Git ref cannot use a different jsDelivr pin.');
+      }
+    }
     if (refs.has(name) && refs.get(name) !== ref) throw Error('Conflicting package versions.');
     refs.set(name, ref);
   }
@@ -97,7 +102,7 @@ export async function readLink(hash, fallback) {
   const selected = ids.map((id, i) => ({ ...options[i], id, format: formats[i] || 'run' }));
   const state = validateState({
     ...payload, selected, flags: params.get('flags') || '',
-    packages: params.has('p') ? params.get('p').split(',', 33) : [],
+    packages: params.has('p') ? params.get('p').split(',', packageLimit + 1) : [],
     locks: params.has('r') ? decodeJSON(params.get('r')) : {},
   });
   if (!params.has('b') && !params.has('z') && !params.has('p')) state.packages = null;

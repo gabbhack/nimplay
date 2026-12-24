@@ -1,18 +1,7 @@
-// The index contains repository URLs, not archives. GitHub's archive endpoint
-// doesn't allow cross-origin fetches. Its Git Trees API and raw files do.
-const raw = 'https://raw.githubusercontent.com';
+import { raw, get, repositoryFiles, listingPin, readFile } from './package-files.js?v=1';
+
 const key = name => name.toLowerCase().replace(/_/g, '');
 const validPath = path => /^\w[\w.+-]*(?:\/\w[\w.+-]*)*$/.test(path);
-
-async function get(url, signal) {
-  const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
-  if (!response.ok) {
-    const error = Error(`HTTP ${response.status}: ${url}`);
-    error.status = response.status;
-    throw error;
-  }
-  return response;
-}
 
 function repository({ url, method, subdir }) {
   if (typeof url !== 'string') return;
@@ -103,109 +92,84 @@ function manifestTokens(text) {
 // A literal prefix is not a value: e.g. "bump" & suffix may name a
 // different repository. Require a complete assignment or argument list.
 function literalValues(tokens, i, field) {
-  const list = field === 'requires';
-  const parens = list && tokens[i]?.word === '(';
-  if (parens) i++;
+  const list = field !== 'srcDir';
+  const array = field === 'installExt';
+  if (array && tokens[i]?.word === '@') i++;
+  if (field === 'requires' && tokens[i]?.word === ':') i++;
+  const close = array ? ']' : list && tokens[i]?.word === '(' ? ')' : null;
   const values = [];
   const unsupported = () => Error(`Unsupported Nimble ${field} expression. Use string literals only.`);
-  while (true) {
+  if (array && tokens[i]?.word !== '[') throw unsupported();
+  if (close) i++;
+  while (!(array && tokens[i]?.word === ']')) {
     const value = tokens[i++]?.literal;
     if (value === undefined) throw unsupported();
     values.push(value);
     if (!list || tokens[i]?.word !== ',') break;
     i++;
-    if (parens && tokens[i]?.word === ')') break; // trailing comma
+    if (close && tokens[i]?.word === close) break; // trailing comma
   }
-  if (parens && tokens[i++]?.word !== ')') throw unsupported();
+  if (close && tokens[i++]?.word !== close) throw unsupported();
   const next = tokens[i];
   if (next && !next.top && next.word !== ';') throw unsupported();
   return values;
 }
 
 // Read only literal, top-level declarations. A .nimble file is executable
-// NimScript: never run it, its tasks, or URLs supplied as dependencies.
+// NimScript: never run it, its tasks, or custom commands.
 function manifest(text) {
   const tokens = manifestTokens(text.replace(/\r\n?/g, '\n'));
   const requires = new Set();
-  let dir;
+  let dir, extensions;
   for (let i = 0; i < tokens.length; i++) {
     const { word, top } = tokens[i];
     if (!top) continue;
     if (/^src_?dir$/i.test(word) && tokens[i + 1]?.word === '=') {
       [dir] = literalValues(tokens, i + 2, 'srcDir');
     }
+    if (/^install_?ext$/i.test(word) && tokens[i + 1]?.word === '=') {
+      extensions = literalValues(tokens, i + 2, 'installExt').map(ext => ext.replace(/^\./, '').toLowerCase());
+      if (extensions.some(ext => !/^[\w+-]+$/.test(ext))) throw Error('Invalid Nimble installExt.');
+    }
     if (!/^requires$/i.test(word)) continue;
     for (const value of literalValues(tokens, i + 1, 'requires')) {
       for (const spec of value.split(',')) {
-        const name = spec.trim().match(/^(\w[\w.-]*)(?=\s|[<>=#@~^!]|$)/)?.[1];
+        const name = spec.trim().match(/^((?:https:\/\/github\.com\/[\w-]+\/)?\w[\w.-]*)(?=\s|[<>=#@~^!]|$)/)?.[1];
         if (!name) throw Error(`Unsupported Nimble requirement: ${spec}`);
         if (key(name) !== 'nim') requires.add(name);
       }
     }
   }
-  return { dir, requires };
+  return { dir, requires, extensions };
 }
 
-async function cdnFiles(repo, signal) {
-  if (!crypto.subtle) throw Error('jsDelivr verification requires HTTPS or localhost.');
-  const cdn = await get(`https://data.jsdelivr.com/v1/packages/gh/${repo}@HEAD?structure=flat`, signal);
-  const { files } = await cdn.json();
-  return {
-    base: `https://cdn.jsdelivr.net/gh/${repo}@HEAD`,
-    entries: files.filter(f => /\.nim(?:ble)?$/.test(f.name))
-      .map(f => ({ path: f.name.slice(1), size: f.size, hash: f.hash })),
-  };
-}
+// Use a small set of common source/asset extensions by default. Explicit
+// installExt entries can bring additional data, never build scripts to run.
+const defaults = ['h', 'c', 'inc', 'ttf', 'otf', 'z', 'bin', 'dat', 'png', 'jpg', 'jpeg', 'svg', 'txt', 'json'];
+const nimFile = path => /\.nim(?:ble)?$/.test(path);
 
-async function repositoryFiles(repo, signal, revision, ref) {
-  if (ref && revision?.startsWith('cdn-')) throw Error('A Git ref cannot use a jsDelivr pin.');
-  if (revision?.startsWith('cdn-')) return cdnFiles(repo, signal);
-  let response;
-  try {
-    response = await get(`https://api.github.com/repos/${repo}/git/trees/${revision || ref || 'HEAD'}?recursive=1`, signal);
-  } catch (error) {
-    // A Git ref or tree pin must never fall back to the current CDN listing.
-    if (revision || ref || (error.status !== 403 && error.status !== 429)) throw error;
-    return cdnFiles(repo, signal);
-  }
-  // Pin all raw requests, including the manifest, to the same Git tree.
-  const { tree, sha, truncated } = await response.json();
-  if (truncated || !Array.isArray(tree) || !/^[a-f0-9]{40}$/.test(sha)) throw Error('Incomplete Git tree.');
-  if (revision && sha !== revision) throw Error('GitHub returned a different revision.');
-  return {
-    base: `${raw}/${repo}/${sha}`, sha,
-    entries: tree.filter(f => f.type === 'blob' && f.mode !== '120000'),
-  };
-}
-
-async function sources({ repo, prefix, name }, signal, revision, ref) {
+async function sources({ repo, prefix = '', name }, signal, revision, ref) {
   if (!repo) throw Error('Only GitHub git repositories are supported.');
-  const { entries, base, sha: tree } = await repositoryFiles(repo, signal, revision, ref);
-  const paths = entries.filter(f => f.path.startsWith(prefix) && validPath(f.path));
-  let sha = tree;
-  if (!tree) {
-    // Keep manifest choice and the digest independent of the CDN's listing order.
+  const listing = await repositoryFiles(repo, signal, revision, ref);
+  let paths = listing.entries.filter(f => f.path.startsWith(prefix) && validPath(f.path));
+  const read = file => readFile(listing, file, signal);
+  let { sha } = listing;
+  if (!sha) {
+    // Check the entire listing before reading even the manifest: installExt
+    // can name arbitrary resources. Legacy pins covered only .nim/.nimble;
+    // never add files to those projects that their authors didn't pin.
     paths.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-    const listing = JSON.stringify(paths.map(f => [f.path, f.hash]));
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(listing));
-    sha = 'cdn-' + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
-    if (revision && sha !== revision) throw Error('jsDelivr listing changed since this package was pinned.');
-  }
-  async function read(file) {
-    const response = await get(`${base}/${file.path}`, signal);
-    const data = await response.blob();
-    if (data.size !== file.size) throw Error(`Incomplete download: ${file.path}`);
-    if (!tree) {
-      const digest = await crypto.subtle.digest('SHA-256', await data.arrayBuffer());
-      const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
-      if (hash !== file.hash) throw Error(`Checksum mismatch: ${file.path}`);
+    sha = await listingPin(paths, listing.tag);
+    if (revision && sha !== revision && revision.startsWith('cdn-')) {
+      paths = paths.filter(f => nimFile(f.path));
+      sha = await listingPin(paths);
     }
-    return data;
+    if (revision && sha !== revision) throw Error('jsDelivr listing changed since this package was pinned.');
   }
   const manifests = paths.filter(f => f.path.endsWith('.nimble') && !f.path.slice(prefix.length).includes('/'));
   const spec = manifests.find(f => key(f.path) === key(`${prefix}${name}.nimble`)) || manifests[0];
   if (spec && spec.size > 128 * 1024) throw Error('Nimble file too large.');
-  const { dir, requires } = manifest(spec ? await (await read(spec)).text() : '');
+  const { dir, requires, extensions } = manifest(spec ? await (await read(spec)).text() : '');
   const modules = paths.filter(f => f.path.endsWith('.nim'));
   const hasRoot = modules.some(f => key(f.path) === key(`${prefix}${name}.nim`));
   const useSrc = !hasRoot && modules.some(f => f.path.startsWith(prefix + 'src/'));
@@ -213,11 +177,19 @@ async function sources({ repo, prefix, name }, signal, revision, ref) {
   const src = dir == null ? (useSrc ? 'src' : '') : dir.replace(/^\.(?:\/|$)/, '').replace(/\/$/, '');
   if (src && !validPath(src)) throw Error('Unsupported srcDir.');
   const root = prefix + (src ? src + '/' : '');
-  const files = modules.filter(f => f.path.startsWith(root) &&
-    (src || !/^(?:tests?|examples?|docs?|benchmarks?|tools)\//i.test(f.path.slice(root.length))));
-  if (!files.length) throw Error('No Nim sources found.');
+  const allowed = new Set(extensions ?? defaults);
+  const files = paths.filter(({ path }) => {
+    if (!path.startsWith(root) || (!src && /^(?:tests?|examples?|docs?|benchmarks?|tools)\//i.test(path.slice(root.length)))) return false;
+    if (path.endsWith('.nim')) return true;
+    const ext = path.match(/\.([\w+-]+)$/)?.[1]?.toLowerCase();
+    return ext && !['nim', 'nims', 'nimble'].includes(ext) && allowed.has(ext);
+  });
+  if (!files.some(f => f.path.endsWith('.nim'))) throw Error('No Nim sources found.');
   return { sha, requires, files, root, read };
 }
+
+export const packageLimit = 128;
+const fileLimit = 4096, byteLimit = 64 * 1024 * 1024;
 
 export function checkLimits(graph) {
   let files = 0, bytes = 0;
@@ -225,19 +197,44 @@ export function checkLimits(graph) {
     files += pkg.files.length;
     bytes += pkg.size;
   }
-  if (graph.size > 32 || files > 512 || !Number.isSafeInteger(bytes) || bytes > 8 * 1024 * 1024) {
-    throw Error('Package limit: 32 packages, 512 files or 8 MiB total.');
-  }
+  if (graph.size > packageLimit) throw Error(`Package limit: ${graph.size} packages requested, maximum ${packageLimit}.`);
+  if (files > fileLimit) throw Error(`Package file limit: ${files} files requested, maximum ${fileLimit}.`);
+  if (!Number.isSafeInteger(bytes) || bytes < 0) throw Error('Invalid package size.');
+  if (bytes > byteLimit) throw Error(`Package size limit: ${(bytes / 1048576).toFixed(2)} MiB requested, maximum ${byteLimit / 1048576} MiB.`);
 }
 
 export function matchesRef(pkg, ref) {
-  return !ref || pkg?.ref === ref || pkg?.sha === ref;
+  return !ref || pkg?.ref === ref || pkg?.sha === ref || pkg?.sha?.startsWith(`tag-${ref}:`);
+}
+
+// Only bare, literal HTTPS GitHub repositories can supplement the registry.
+// A direct URL is never allowed to redirect a registered package name.
+function dependency(index, request, external) {
+  const repo = request.startsWith('https://') ? request.slice('https://github.com/'.length).replace(/\.git$/, '') : null;
+  const name = repo ? repo.split('/')[1] : request;
+  const target = index.get(key(name));
+  if (!repo) {
+    if (!target) throw Error(`Dependency not found in nim-lang/packages: ${name}`);
+    return target;
+  }
+  if (!validPath(repo) || name.length > 128) throw Error(`Invalid GitHub dependency: ${request}`);
+  if (target) {
+    if (target.repo?.toLowerCase() !== repo.toLowerCase() || target.prefix) {
+      throw Error(`GitHub dependency conflicts with registered package: ${name}`);
+    }
+    return target;
+  }
+  const previous = external.get(key(name));
+  if (previous && previous.repo.toLowerCase() !== repo.toLowerCase()) throw Error(`Conflicting GitHub dependencies: ${name}`);
+  if (!previous) external.set(key(name), { name, repo, external: true });
+  return external.get(key(name));
 }
 
 // Only return the new downloads, never a stale copy of the entire cache.
-export async function download(index, installed, item, signal, progress, roots, locks) {
+export async function download(index, installed, item, signal, progress, roots, locks, approve) {
   const additions = new Map();
   const pending = new Set([item]);
+  const external = new Map();
   for (const dep of pending) {
     const { name, repo } = dep;
     const ref = roots.get(name), revision = locks.get(name);
@@ -249,17 +246,27 @@ export async function download(index, installed, item, signal, progress, roots, 
     try {
       progress(`Reading ${name}…`);
       const { sha, requires, files, root, read } = await sources(dep, signal, revision, ref);
-      const dependencies = [];
+      const dependencies = [], unlisted = [];
       for (const request of requires) {
-        const target = index.get(key(request));
-        if (!target) throw Error(`Dependency not found in nim-lang/packages: ${request}`);
+        const target = dependency(index, request, external);
+        const cached = installed.get(target.name);
+        if (cached && (cached.external || target.external) && cached.repo.toLowerCase() !== target.repo.toLowerCase()) {
+          throw Error(`Remove the conflicting cached dependency first: ${target.name}`);
+        }
+        if (!cached && target.external && !pending.has(target)) unlisted.push(target.repo);
         dependencies.push(target.name);
         pending.add(target);
       }
+      if (pending.size > packageLimit) throw Error(`Package limit: more than ${packageLimit} dependencies.`);
+      if (unlisted.length && !approve?.(name, unlisted)) {
+        throw Error('Unregistered GitHub dependencies were not approved.');
+      }
+      if (files.some(f => !Number.isSafeInteger(f.size) || f.size < 0)) throw Error('Invalid package file size.');
       const size = files.reduce((total, f) => total + f.size, 0);
       const downloaded = [];
       // A pinned tree resolves directly. Its accompanying tag was never verified.
-      additions.set(name, { name, repo, ref: revision ? undefined : ref, sha, size, files, dependencies });
+      const resolved = revision ? undefined : ref;
+      additions.set(name, { name, repo, external: dep.external, ref: resolved, sha, size, files, dependencies });
       checkLimits(additions);
       const queue = files.values();
       let done = 0;
@@ -289,6 +296,10 @@ export function install(installed, name, additions, replace, roots, locks) {
     const existing = installed.get(key);
     const pkg = replace && key === name ? additions.get(key) : existing || additions.get(key);
     if (!pkg) throw Error(`${key} was removed in another tab. Retry the download.`);
+    const requested = additions.get(key);
+    if (requested && (requested.external || pkg.external) && requested.repo.toLowerCase() !== pkg.repo.toLowerCase()) {
+      throw Error(`${key} changed repositories in another tab. Retry the download.`);
+    }
     if (!locks.has(key) && !matchesRef(pkg, roots.get(key))) throw Error(`Replace ${key} with ${roots.get(key)} first.`);
     next.set(key, { ...pkg, direct: (key === name && (!replace || roots.has(key))) || !!existing?.direct });
     for (const dep of pkg.dependencies) needed.add(dep);
