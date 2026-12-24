@@ -559,12 +559,13 @@ class Compiler {
             if (data.format !== format) return reject(Error('Incompatible compiler worker. Reload the page.'));
             return resolve(data);
           }
-          // Give interactive runs a separate execution budget after Xwayland
-          // starts. Neither frames nor subsequent test cases renew it.
+          // Once Xwayland is ready, interactive runs last until exit or Stop.
+          // Only expected-output tests share a deadline across all guests.
           if (startingDisplay && data.stage === 'Running') {
             startingDisplay = false;
             clearTimeout(timer);
-            timer = deadline();
+            const testing = project.cases?.[0]?.expected !== undefined;
+            timer = testing ? deadline() : undefined;
           }
           this.stage = data.stage;
           this.update();

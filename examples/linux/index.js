@@ -9,7 +9,7 @@ export const wordSize = {
 
 export const sdlWindow = {
   id: 'linux-sdl', title: 'Linux · SDL2 window',
-  description: 'Load SDL2 from the guest filesystem using `dynlib`. This example draws with the software renderer. Click the display and press a key to exit early.',
+  description: 'Load SDL2 from the guest filesystem using `dynlib`. This example draws with the software renderer. Click the display and press any key to exit.',
   expected: 'Window closed',
   task: 'Change the RGB values in `SDL_SetRenderDrawColor` and run again.',
   source: `{.push dynlib: "libSDL2-2.0.so.0", importc, cdecl.}
@@ -19,8 +19,7 @@ proc SDL_CreateRenderer(window: pointer; index, flags: cint): pointer
 proc SDL_SetRenderDrawColor(renderer: pointer; r, g, b, a: uint8): cint
 proc SDL_RenderClear(renderer: pointer): cint
 proc SDL_RenderPresent(renderer: pointer)
-proc SDL_PollEvent(event: pointer): cint
-proc SDL_Delay(ms: uint32)
+proc SDL_WaitEvent(event: pointer): cint
 proc SDL_Quit()
 {.pop.}
 
@@ -34,12 +33,9 @@ discard SDL_SetRenderDrawColor(renderer, 48, 150, 210, 255)
 discard SDL_RenderClear(renderer)
 SDL_RenderPresent(renderer)
 var event: array[16, uint64]
-block listen:
-  for tick in 0..<200:
-    while SDL_PollEvent(addr event) != 0:
-      if (event[0] and 0xffffffff'u64) in [0x100'u64, 0x300'u64]:
-        break listen # SDL_QUIT or SDL_KEYDOWN
-    SDL_Delay(25)
+while SDL_WaitEvent(addr event) != 0:
+  if (event[0] and 0xffffffff'u64) in [0x100'u64, 0x300'u64]:
+    break # SDL_QUIT or SDL_KEYDOWN
 SDL_Quit()
 echo "Window closed"
 `,
