@@ -16,6 +16,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+      - run: npm ci
+      - run: npm run check
+      - run: npm run test:unit
+
   compilers:
     runs-on: ubuntu-24.04
     strategy:
@@ -68,7 +79,7 @@ jobs:
           retention-days: 1
 
   test:
-    needs: compilers
+    needs: [check, compilers]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -87,13 +98,14 @@ jobs:
           path: build/linux
           key: linux-sdk-${{ hashFiles('tools/linux*.sha256', 'tools/linux_notices.py') }}
       - run: python3 tools/build.py index
+      - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm test
       - uses: actions/upload-artifact@v4
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         with:
           name: site
-          path: public
+          path: dist
           retention-days: 1
 
   deploy:
@@ -106,8 +118,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: site
-          path: public
+          path: dist
       - uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./public
+          publish_dir: ./dist

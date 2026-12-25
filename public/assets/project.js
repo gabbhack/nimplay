@@ -1,30 +1,8 @@
+import { main, checkName } from '../../web/src/domain/project.ts';
+
 // One CodeMirror document per module: switching files preserves cursors, undo
 // histories and clean marks, and never changes the compilation entry point.
 const $ = selector => document.querySelector(selector);
-const main = 'main.nim';
-const maxFiles = 64;
-const modulePath = /^(?:[A-Za-z]\w*\/)*[A-Za-z]\w*\.nim$/;
-
-function checkName(name, docs) {
-  if (typeof name !== 'string' || name.length > 200 || !modulePath.test(name)) {
-    throw Error('Use a relative module name, for example helpers.nim or lib/mathutils.nim.');
-  }
-  if (docs.has(name)) throw Error('This file already exists.');
-  if (docs.size >= maxFiles) throw Error(`Projects can have up to ${maxFiles} files.`);
-}
-
-// Validate the entire untrusted fragment before replacing any open document.
-export function readProject(source, modules) {
-  if (typeof source !== 'string' || !Array.isArray(modules)) throw Error('Invalid project.');
-  const files = new Map([[main, source]]);
-  for (const pair of modules) {
-    if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[1] !== 'string') throw Error('Invalid module.');
-    checkName(pair[0], files);
-    files.set(...pair);
-  }
-  return files;
-}
-
 export function createProject(editor) {
   const docs = new Map([[main, editor.getDoc()]]);
   const tabs = $('#file-tabs');

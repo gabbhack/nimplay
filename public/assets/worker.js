@@ -1,3 +1,4 @@
+import { resourcePath, resourceKind } from '../../web/src/domain/package-resources.ts';
 // A fresh worker owns exactly one program. No user source leaves this worker
 // for compilation; the main thread supplies the verified compiler files.
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
@@ -105,7 +106,6 @@ async function mountProject(fs, { modules = [], packages = [] }, linux) {
     write('/tmp', path, text);
   }
   if (!packages.length) return includes;
-  const { resourcePath, resourceKind } = await import('./package-resources.js');
   for (const { name, files } of packages) {
     if (!/^\w[\w.-]*$/.test(name)) throw Error('Invalid package name.');
     for (const { path, data } of files) {

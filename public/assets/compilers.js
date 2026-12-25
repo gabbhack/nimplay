@@ -1,4 +1,5 @@
-import { parseFlags } from './flags.js';
+import { readCatalog } from '../../web/src/infrastructure/catalog.ts';
+import { parseFlags } from '../../web/src/domain/flags.ts';
 
 // A digest in each cache key keeps rebuilds separate. Inventory reports
 // completeness; only loading and checking the bytes verifies an installation.
@@ -59,7 +60,7 @@ export async function catalog(update) {
   try { previous = localStorage.getItem(revisionKey); } catch { /* storage disabled */ }
   const res = await fetch(new URL('index.json', base), { cache: 'no-cache' });
   if (!res.ok) throw Error('Compiler catalog unavailable. Build a compiler before serving NimPlay.');
-  const entries = await res.json();
+  const entries = readCatalog(await res.json());
   const store = new Installations(entries, update);
   try {
     // Without cross-tab locking, keep downloads private to this tab.
@@ -539,7 +540,7 @@ class Compiler {
       this.update();
       // v1 ignored format and always ran the source. Also nest the payload so
       // a stale worker served at the new URL cannot read the source or files.
-      worker = new Worker(new URL('./worker.js?v=12', import.meta.url));
+      worker = new Worker(new URL('./worker.js', import.meta.url));
       const files = Object.fromEntries(required.map((file, i) => [file.name, data[i]]));
       return await new Promise((resolve, reject) => {
         signal.onabort = () => resolve();
