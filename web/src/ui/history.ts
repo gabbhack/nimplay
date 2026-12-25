@@ -24,6 +24,7 @@ export function projectHistory(
   let currentUrl: string | undefined,
     editorPosition = 0,
     entryPosition = -1,
+    navigation = 0,
     selected: Link['selected'] = [],
     finishRestore: (() => void) | undefined,
     projects: ReturnType<typeof projectStorage> | undefined;
@@ -78,6 +79,7 @@ export function projectHistory(
   function loadState(state: unknown) {
     const link = validateState(state);
     if (wouldDiscard(link) && !confirm('Discard unsaved changes and open this project?')) return false;
+    navigation++;
     projects?.flush();
     currentUrl = location.href.split('#')[0];
     editorPosition = entryPosition;
@@ -103,6 +105,8 @@ export function projectHistory(
   }
 
   async function navigate(): Promise<void> {
+    // Back and Forward can revisit the same URL and position before its first decode finishes.
+    const visit = ++navigation;
     workspace.retryShare = undefined;
     const destination = location.href;
     // An import can replace this entry before its link opens, even if the codec never loads.
@@ -124,7 +128,13 @@ export function projectHistory(
     } catch (error) {
       unavailable = error instanceof ShareCodecUnavailable;
     }
-    if (signal.aborted || location.href !== destination || historyEntry().nimplayPosition !== next) return;
+    if (
+      visit !== navigation ||
+      signal.aborted ||
+      location.href !== destination ||
+      historyEntry().nimplayPosition !== next
+    )
+      return;
     if (!link && !unavailable) {
       notice('Invalid share link');
       if (!currentUrl && location.hash) {

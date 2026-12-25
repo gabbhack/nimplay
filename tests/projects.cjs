@@ -84,6 +84,17 @@ module.exports = ({ sharedProject, test, assert, open, run, source, setSource, a
     assert.equal(await source(page), 'echo 42');
   });
 
+  test('Projects: reloading an untouched start tab can restore a draft saved in another tab', async (t) => {
+    const page = await open(t);
+    const other = await page.context().newPage();
+    await other.goto(page.url());
+    await other.waitForSelector('#share:enabled');
+    await setSource(other, 'echo 77');
+    await other.click('#projects');
+    await reload(page);
+    assert.equal(await source(page), 'echo 77');
+  });
+
   test('Projects: autosave on reload, named snapshots, cancelled replacements and opt-out', async (t) => {
     const page = await open(t);
     const original = await source(page);
@@ -307,6 +318,33 @@ module.exports = ({ sharedProject, test, assert, open, run, source, setSource, a
     await page.waitForSelector('#run:enabled');
     assert.ok(await page.isEnabled('#commands'));
     assert.equal(await source(page), 'echo 22');
+  });
+
+  test('Projects: Back and Forward invalidate an earlier decode of the same entry', async (t) => {
+    const page = await open(t);
+    const data = gzipSync(JSON.stringify({ source: 'echo 22', modules: [] })).toString('base64url');
+    await page.evaluate(pauseUnzip);
+    await page.goto(page.url() + '#z=' + data);
+    await page.waitForFunction(() => !!window.resumeUnzip);
+    await page.evaluate(() => {
+      window.resumeFirst = window.resumeUnzip;
+    });
+    await page.goBack();
+    await page.waitForSelector('#share:enabled');
+    await page.goForward();
+    await page.waitForFunction(() => window.resumeUnzip !== window.resumeFirst);
+    await page.evaluate(() => window.resumeUnzip());
+    await page.waitForSelector('#share:enabled');
+    assert.equal(await source(page), 'echo 22');
+    const preserved = await page.evaluate(async () => {
+      const editor = document.querySelector('.CodeMirror').CodeMirror;
+      const doc = editor.getDoc();
+      window.resumeFirst();
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      return doc === editor.getDoc();
+    });
+    assert.ok(preserved, 'the older decode replaced the active document');
   });
 
   test('Projects: Copy embed code waits for navigation to finish', async (t) => {
@@ -715,7 +753,8 @@ module.exports = ({ sharedProject, test, assert, open, run, source, setSource, a
     assert.equal(await page.locator('#file-tree details').count(), 1);
     assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
   });
-  const compact = '#c=1.p0ol6jJjTACGEwvqIZ_gnX1ckEl0YEpRAvYPQ4HH90OWM3IBAA';
+  // No pinned panes, so the installed catalog supplies the default compilers.
+  const compact = '#c=1.S2-c1C1jQD3fE7ypjwsyfw5MJErArmEo8OR-yEpGLgA';
   const sample = 'import std/strutils\necho "abc".toUpperAscii\n';
   for (const timing of ['with autosave off', 'during codec loading']) {
     test('Share retry protects changes made ' + timing, async (t) => {
@@ -779,6 +818,45 @@ module.exports = ({ sharedProject, test, assert, open, run, source, setSource, a
     assert.equal(await source(page), 'echo 12');
     assert.equal(await page.evaluate(() => history.state.nimplayDraft), key);
   });
+
+  for (const removed of [false, true]) {
+    const previous = removed ? 'after draft deletion' : 'without a prior draft';
+    test(`Share restores the first edit ${previous} on Back after a failed link and reload`, async (t) => {
+      const page = await open(t, '#b=ZWNobyAxMA');
+      const original = page.url();
+      assert.equal(await source(page), 'echo 10');
+      if (removed) {
+        await setSource(page, 'echo 33');
+        await page.click('#projects');
+        page.once('dialog', (dialog) => dialog.accept());
+        await page.getByRole('button', { name: /Delete Draft/ }).click();
+        await page.click('#close-projects');
+      }
+      assert.deepEqual(
+        await page.evaluate(() =>
+          Object.keys(localStorage).filter((key) => key.startsWith('nimplay:draft:')),
+        ),
+        [],
+      );
+      const pending = Promise.withResolvers();
+      await page.route('**/compilers/fflate.js', pending.resolve);
+      await page.goto(original.split('#')[0] + compact);
+      const route = await pending.promise;
+      await setSource(page, 'echo 11');
+      await route.abort();
+      await page.getByRole('alert').waitFor();
+      await page.unroute('**/compilers/fflate.js');
+      await reload(page);
+      assert.equal(await source(page), sample);
+      await page.goBack();
+      await page.waitForURL(original);
+      await page.waitForSelector('#share:enabled');
+      assert.equal(await source(page), 'echo 11');
+      await page.goForward();
+      await page.waitForSelector('#share:enabled');
+      assert.equal(await source(page), sample);
+    });
+  }
 
   test('Share retry asks before discarding settings and reloads on confirmation', async (t) => {
     const page = await open(t);
@@ -921,15 +999,15 @@ module.exports = ({ sharedProject, test, assert, open, run, source, setSource, a
       await page.keyboard.press('Enter');
     }
     const route = await pending.promise;
-    return async () => {
-      await page.waitForFunction(() => window.copies.length);
+    return async (expectedWrites = 1) => {
+      if (expectedWrites) await page.waitForFunction(() => window.copies.length);
       await route.continue();
       const copies = await page.evaluate(async () => {
         await import(new URL('compilers/fflate.js', document.baseURI).href);
         await new Promise(requestAnimationFrame);
         return window.copies;
       });
-      assert.equal(copies.length, 1);
+      assert.equal(copies.length, expectedWrites);
       return copies[0];
     };
   }
@@ -944,6 +1022,24 @@ module.exports = ({ sharedProject, test, assert, open, run, source, setSource, a
       const link = await release();
       assert.match(new URL(link).hash, /^#[bz]=/);
       assert.equal((await sharedProject(link)).files.get('main.nim'), 'echo "newer"');
+    });
+  }
+
+  for (const [action, key] of [
+    ['copy', 'c'],
+    ['cut', 'x'],
+  ]) {
+    test('Share cannot overwrite a native editor ' + action, async (t) => {
+      const page = await open(t);
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      await setSource(page, 'echo 42');
+      const release = await delayShare(page);
+      await page.click('#editor');
+      await page.keyboard.press('Control+a');
+      await page.keyboard.press('Control+' + key);
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'echo 42');
+      await release(0);
+      assert.equal(await source(page), action === 'cut' ? '' : 'echo 42');
     });
   }
 
