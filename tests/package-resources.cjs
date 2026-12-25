@@ -10,7 +10,7 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
   const headers = { 'access-control-allow-origin': '*' };
   const index = ['kit', 'helper'].map(name => ({ name, method: 'git', url: `https://github.com/example/${name}` }));
   const snapshot = page => page.evaluate(async () => {
-    const { packageLocks, packageSnapshot } = await import(window.workspace || './assets/package-manager.js?v=11');
+    const { packageLocks, packageSnapshot } = await import(window.workspace);
     return { locks: packageLocks(), names: packageSnapshot().map(pkg => pkg.name) };
   });
 
@@ -42,7 +42,7 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
 
   function linuxRun(page, source, resources, id = '2.4.4', cases) {
     return page.evaluate(async ({ id, source, resources, cases }) => {
-      const { catalog } = await import(window.workspace || './assets/compilers.js');
+      const { catalog } = await import(window.workspace);
       const compiler = (await catalog(() => {})).find(p => p.id === id);
       const files = Object.entries(resources).map(([path, text]) => ({ path, data: new Blob([text]) }));
       return compiler.start(source, 'run', '', { linux: { mode: 'single' }, packages: [{ name: 'kit', files }], cases });

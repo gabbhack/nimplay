@@ -28,3 +28,21 @@ export function readCatalog(value: unknown): readonly CompilerSpec[] {
   if (new Set(entries.map(entry => entry.id)).size !== entries.length) throw Error('Duplicate compiler ID.');
   return entries;
 }
+
+const modulePath = Schema.String.pipe(Schema.pattern(/^(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.nim$/));
+const isIndex = Schema.is(Schema.Array(Schema.Tuple(modulePath, Schema.Int, Schema.Int)));
+
+export function readStdlib(index: unknown, data: ArrayBuffer) {
+  if (!isIndex(index)) throw Error('Invalid standard library index.');
+  const files = new Map<string, Uint8Array>();
+  let offset = 0;
+  for (const [name, start, end] of index) {
+    if (files.has(name) || start < offset || end < start || end > data.byteLength) {
+      throw Error('Invalid standard library offsets.');
+    }
+    files.set(name, new Uint8Array(data, start, end - start));
+    offset = end;
+  }
+  if (!files.has('system.nim') || !files.has('pure/strutils.nim')) throw Error('Invalid standard library index.');
+  return files;
+}
