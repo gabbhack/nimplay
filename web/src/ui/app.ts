@@ -126,9 +126,9 @@ export function start({
     };
   }
 
-  function projectLink(legacy = false) {
+  function projectLink(legacy = false, request = signal) {
     if (!workspace.restored) throw Error('Wait for the project to load.');
-    return shareURL(getState(), location.href, { legacy, signal });
+    return shareURL(getState(), location.href, { legacy, signal: request });
   }
   async function openExample() {
     let tab: Window | null = null;
@@ -143,11 +143,17 @@ export function start({
     }
   }
 
+  let sharing: AbortController | undefined;
   async function share(event: MouseEvent) {
+    sharing?.abort();
+    const request = (sharing = new AbortController());
     try {
-      await copy(await projectLink(event.shiftKey), 'Link copied');
+      const link = await projectLink(event.shiftKey, request.signal);
+      if (!request.signal.aborted) await copy(link, 'Link copied');
     } catch (error) {
-      notice(asError(error).message);
+      if (!request.signal.aborted) notice(asError(error).message);
+    } finally {
+      if (sharing === request) sharing = undefined;
     }
   }
   function refreshDownloads(event?: MessageEvent<Parameters<typeof refreshCache>[1]>) {
@@ -326,6 +332,7 @@ export function start({
   signal.addEventListener(
     'abort',
     () => {
+      sharing?.abort();
       stop();
       for (const item of workspace.compilers[0]?.store.inventory ?? []) item.request?.abort();
       if (cacheChanges) cacheChanges.onmessage = null;

@@ -365,9 +365,9 @@
     </div>
   </form>
 </dialog>
-{#if workspace.shareUnavailable}
+{#if workspace.retryShare}
   <div class="notice" role="alert">
-    Could not load the shared project. <button onclick={() => location.reload()}>Reload to retry</button>
+    Could not load the shared project. <button onclick={workspace.retryShare}>Reload to retry</button>
   </div>
 {/if}
 <div id="notice" class="notice" role="status" hidden></div>

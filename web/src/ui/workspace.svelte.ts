@@ -22,7 +22,7 @@ export class Workspace {
   failure = $state('');
   // Keep the editor inert during startup and while a failed share load awaits retry.
   restored = $state<boolean>();
-  shareUnavailable = $state(false);
+  retryShare = $state<() => void>();
   ready = $derived(this.compilers.length > 0);
 
   // Only external job and cache events need a subscription. Coalesce network chunks per frame.
