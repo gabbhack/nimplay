@@ -1,4 +1,5 @@
 import type { Editor, Mode, TextMarker } from 'codemirror';
+import { asError } from '../application/run-job.ts';
 import { CodeMirror } from './codemirror.ts';
 import { element as $ } from './dom.ts';
 import { createProject } from './project.ts';
@@ -32,12 +33,27 @@ export function createEditor(host: HTMLElement, starter: string) {
     }, 3000);
   }
 
-  async function copy(text: string, message: string) {
+  let copying: AbortController | undefined;
+  async function copy(
+    content: string | ((signal: AbortSignal) => Promise<string | undefined>),
+    message: string,
+  ) {
+    copying?.abort();
+    const request = (copying = new AbortController());
+    const { signal } = request;
+    let text: string | undefined;
     try {
+      text = typeof content === 'string' ? content : await content(signal);
+      if (text === undefined) return;
+      signal.throwIfAborted();
       await navigator.clipboard.writeText(text);
-      notice(message);
-    } catch {
-      window.prompt('Copy to clipboard:', text);
+      if (!signal.aborted) notice(message);
+    } catch (error) {
+      if (signal.aborted) return;
+      if (text === undefined) notice(asError(error).message);
+      else window.prompt('Copy to clipboard:', text);
+    } finally {
+      if (copying === request) copying = undefined;
     }
   }
 
@@ -274,6 +290,7 @@ export function createEditor(host: HTMLElement, starter: string) {
   }
 
   function destroy() {
+    copying?.abort();
     clearTimeout(indexTimer);
     clearTimeout(noticeTimer);
     observer.disconnect();

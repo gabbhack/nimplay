@@ -112,7 +112,7 @@ export function projectHistory(
     if (entry.nimplayPosition !== next) history.replaceState({ ...entry, nimplayPosition: next }, '');
     // A cancelled Back/Forward returns to the current entry.
     if (destination === currentUrl && next === editorPosition) {
-      projects?.resumeAutosave();
+      projects?.attachDraft();
       restored();
       return;
     }

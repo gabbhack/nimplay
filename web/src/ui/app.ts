@@ -29,7 +29,7 @@ export interface Controls {
   input: ProgramInputs;
   projectsView: { init(commands: ProjectCommands & Notify): ReturnType<typeof projectStorage> };
   regressionView: {
-    init(commands: ScanCommands & Notify & Pick<Editor, 'copy'> & { compilers: Installation[] }): () => void;
+    init(commands: ScanCommands & Pick<Editor, 'copy'> & { compilers: Installation[] }): () => void;
   };
   flagDialog: { open(pane: PlaygroundPane | undefined, flags: string): void; close(): void };
   editorHost: HTMLElement;
@@ -143,21 +143,6 @@ export function start({
     }
   }
 
-  let sharing: AbortController | undefined;
-  async function copyProject(kind: 'link' | 'legacy' | 'embed') {
-    sharing?.abort();
-    const request = (sharing = new AbortController());
-    try {
-      const link = await projectLink(kind === 'legacy', request.signal);
-      if (request.signal.aborted) return;
-      if (kind === 'embed') await copy(embedCode(link), 'Embed code copied');
-      else await copy(link, 'Link copied');
-    } catch (error) {
-      if (!request.signal.aborted) notice(asError(error).message);
-    } finally {
-      if (sharing === request) sharing = undefined;
-    }
-  }
   function refreshDownloads(event?: MessageEvent<Parameters<typeof refreshCache>[1]>) {
     // Keep the last known inventory if storage becomes unavailable.
     refreshCache(workspace.compilers, event?.data)
@@ -298,7 +283,8 @@ export function start({
         current: () => panes[0]?.compiler ?? { id: '' },
       });
       initCommands({
-        embed: () => copyProject('embed'),
+        embed: () =>
+          copy(async (request) => embedCode(await projectLink(false, request)), 'Embed code copied'),
         signal,
         navigation,
         view,
@@ -311,7 +297,6 @@ export function start({
       closeRegression = regressionView.init({
         compilers,
         copy,
-        notice,
         snapshot(selected) {
           const state = getState(selected);
           state.flags = regressionFlags();
@@ -332,7 +317,6 @@ export function start({
   signal.addEventListener(
     'abort',
     () => {
-      sharing?.abort();
       stop();
       for (const item of workspace.compilers[0]?.store.inventory ?? []) item.request?.abort();
       if (cacheChanges) cacheChanges.onmessage = null;
@@ -344,7 +328,7 @@ export function start({
   return {
     load,
     openExample,
-    share: (event: MouseEvent) => copyProject(event.shiftKey ? 'legacy' : 'link'),
+    share: (event: MouseEvent) => copy((request) => projectLink(event.shiftKey, request), 'Link copied'),
     refreshDownloads,
     run,
     shortcut,
