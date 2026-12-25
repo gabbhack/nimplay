@@ -135,13 +135,26 @@ async function unpack(value: string): Promise<unknown> {
 }
 
 // Keep the binary codec and its immutable dictionary out of initial navigation.
-function compactTools() {
-  return Promise.all([import('./share-v1.ts'), archiveTools()]).catch(() => undefined);
+function compactTools(signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const loading = Promise.all([import('./share-v1.ts'), archiveTools()]);
+  // Dynamic imports cannot be cancelled. Stop waiting so a draft or a legacy link can still be used.
+  return new Promise<Awaited<typeof loading> | undefined>((resolve) => {
+    const stop = () => finish();
+    const timer = setTimeout(stop, 10000);
+    function finish(tools?: Awaited<typeof loading>) {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
+      resolve(tools);
+    }
+    signal?.addEventListener('abort', stop, { once: true });
+    void loading.then(finish, stop);
+  });
 }
 
 export class ShareCodecUnavailable extends Error {}
 
-export async function readLink(hash: string, fallback: string) {
+export async function readLink(hash: string, fallback: string, signal?: AbortSignal) {
   if (typeof hash !== 'string' || hash.length > linkLimit) throw Error('Invalid share link.');
   const params = new URLSearchParams(hash.slice(1));
   const compact = params.get('c');
@@ -150,7 +163,8 @@ export async function readLink(hash: string, fallback: string) {
     if (extra !== undefined || !/^1\.[A-Za-z0-9_-]+$/.test(compact)) throw Error('Invalid compressed link.');
     const data = bytes(compact.slice(2));
     if (encode(data) !== compact.slice(2)) throw Error('Invalid compressed link.');
-    const ready = await compactTools();
+    const ready = await compactTools(signal);
+    signal?.throwIfAborted();
     if (!ready) throw new ShareCodecUnavailable();
     const [codec, tools] = ready;
     return validateState(codec.decompress(data, tools, payloadLimit));
@@ -235,7 +249,7 @@ export async function shareURL(
     !modules.some(([, body]) => loneSurrogate.test(body)) &&
     !inputs.some(({ input, expected }) => loneSurrogate.test(input) || loneSurrogate.test(expected ?? '')) &&
     !state.selected.some(({ target }) => loneSurrogate.test(target ?? ''));
-  const tools = binary ? compactTools() : undefined;
+  const tools = binary ? compactTools(signal) : undefined;
   const suffix = settings(state);
   // Compare exact unpadded lengths before allocating any large base64 strings.
   let parts: [string, Uint8Array][] = [];
