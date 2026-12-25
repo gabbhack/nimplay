@@ -73,8 +73,22 @@ test('Release: hash the final editor and archive assets and preserve their notic
   );
 });
 
-test('Release: an embedded playground loads below a path prefix', async (t) => {
+async function assertWorkspacePreload(page) {
+  const { hints, requests, workspace } = await page.evaluate(() => {
+    const workspace = new URL(window.workspace, location.href).href;
+    return {
+      workspace,
+      hints: Array.from(document.querySelectorAll('link[rel=modulepreload]'), (link) => link.href),
+      requests: performance.getEntriesByName(workspace).length,
+    };
+  });
+  assert.deepEqual(hints, [workspace]);
+  assert.equal(requests, 1);
+}
+
+test('Release: preload one workspace at root and below a path prefix', async (t) => {
   const page = await open(t);
+  await assertWorkspacePreload(page);
   await installFirst(page);
   const rootFiles = await cachedFiles(page);
   const base = page.url();
@@ -86,6 +100,7 @@ test('Release: an embedded playground loads below a path prefix', async (t) => {
   });
   await page.goto(prefix + '?embed=1&theme=light#b=ZWNobyA0Mg&v=' + (nim || nimony).id);
   await page.waitForSelector('#run:enabled', { timeout: 5000 });
+  await assertWorkspacePreload(page);
   assert.equal(await source(page), 'echo 42');
   if (nim) {
     await run(page);
@@ -133,6 +148,7 @@ test('Release: a missing playground bundle leaves visible reload guidance', asyn
 
 for (const [failure, response] of [
   ['missing workspace chunk', { status: 404 }],
+  ['workspace connection reset', null],
   [
     'workspace startup error',
     { contentType: 'text/javascript', body: 'export function start(){throw Error()}' },
@@ -141,7 +157,9 @@ for (const [failure, response] of [
   test(`Release: a ${failure} shows reload guidance`, async (t) => {
     const page = await open(t);
     await page.setViewportSize({ width: 360, height: 640 });
-    await page.route('**/assets/workspace-*.js', (route) => route.fulfill(response));
+    await page.route('**/assets/workspace-*.js', (route) =>
+      response ? route.fulfill(response) : route.abort('connectionreset'),
+    );
     await page.reload({ waitUntil: 'networkidle' });
     assert.ok(await page.getByText(/Could not load the workspace.*Reload/).isVisible());
     assert.ok(await page.isDisabled('#run'));
