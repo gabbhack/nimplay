@@ -83,11 +83,10 @@ def nim_compiler(revision=None):
     describe(folder, 'Nim', version, ['nim.js', 'nim.data', 'nim.wasm'], formats, revision)
 
 
-def offline():
-    site = PACKAGES.parent
+def offline(site=PACKAGES.parent):
     paths = ['index.html', 'manifest.webmanifest', 'compilers/index.json',
              'compilers/fflate.js', 'compilers/wabt/wabt.js']
-    for folder in ('assets', 'examples', 'codemirror'):
+    for folder in ('assets', 'examples', 'codemirror', '_astro'):
         paths.extend(path.relative_to(site).as_posix() for path in (site / folder).rglob('*')
                      if path.is_file())
     files = {}
@@ -97,6 +96,16 @@ def offline():
     script = f'const files = {json.dumps(files, indent=2)};\n' + (ROOT / 'src/offline.js').read_text()
     revision = hashlib.sha256(script.encode()).hexdigest()
     (site / 'sw.js').write_text(f'const revision = "{revision}";\n' + script)
+
+
+def site():
+    dest = ROOT / 'dist'
+    for name in ('compilers', 'codemirror'):
+        shutil.copytree(PACKAGES.parent / name, dest / name, dirs_exist_ok=True)
+    (dest / 'assets').mkdir(exist_ok=True)
+    for name in ('CNAME', 'manifest.webmanifest', 'assets/logo.svg', 'assets/logo_bw.png'):
+        shutil.copy(PACKAGES.parent / name, dest / name)
+    offline(dest)
 
 
 def catalog():
@@ -144,17 +153,19 @@ def catalog():
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('target', choices=['nim', 'nimony', 'index'])
+    cli.add_argument('target', choices=['nim', 'nimony', 'index', 'site'])
     cli.add_argument('--no-index', action='store_true', help='build only the version-specific CI artifact')
     cli.add_argument('--revision', help='full upstream commit for Nim devel or Nimony HEAD')
     args = cli.parse_args()
-    if args.revision is not None and (args.target == 'index' or not re.fullmatch('[0-9a-f]{40}', args.revision)):
+    if args.revision is not None and (args.target in ('index', 'site') or not re.fullmatch('[0-9a-f]{40}', args.revision)):
         cli.error('--revision requires a 40-character commit ID and a compiler target')
     target = args.target
-    if target == 'nim':
+    if target == 'site':
+        site()
+    elif target == 'nim':
         nim_compiler(args.revision)
     elif target == 'nimony':
         from nimony import build
         build(compile_wasm, describe, revision=args.revision)
-    if not args.no_index:
+    if not args.no_index and target != 'site':
         catalog()

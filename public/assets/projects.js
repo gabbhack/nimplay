@@ -15,7 +15,7 @@ function download(blob, name) {
 }
 
 async function exportZip({ source, modules, ...settings }) {
-  const { zipSync } = await import('../compilers/fflate.js');
+  const { zipSync } = await import(/* @vite-ignore */ new URL('compilers/fflate.js', document.baseURI).href);
   const manifest = [
     'version = "0.1.0"', 'author = "NimPlay user"', 'description = "NimPlay project"',
     'license = "Unspecified"', 'bin = @["main"]', '',
@@ -82,7 +82,7 @@ async function readFiles(files) {
     if (file.size > 2 * limit) throw Error('Import exceeds 16 MiB.');
     const data = new Uint8Array(await file.arrayBuffer());
     if (/\.json$/i.test(name)) return JSON.parse(decoder.decode(data));
-    const { unzipSync } = await import('../compilers/fflate.js');
+    const { unzipSync } = await import(/* @vite-ignore */ new URL('compilers/fflate.js', document.baseURI).href);
     const archive = unzipSync(data, {
       filter({ name, size, originalSize, compression }) {
         if (size > data.length || (!compression && size !== originalSize)) throw Error('Invalid ZIP entry.');
