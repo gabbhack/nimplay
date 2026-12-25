@@ -1409,7 +1409,11 @@ var nimWasi = (() => {
 
   // src/wasi.js
   async function command(module, args, out, err, root, input = []) {
-    const fds = [new OpenFile(new File(input, { readonly: true })), new ConsoleStdout(out), new ConsoleStdout(err)];
+    const fds = [
+      new OpenFile(new File(input, { readonly: true })),
+      new ConsoleStdout(out),
+      new ConsoleStdout(err)
+    ];
     if (root) fds.push(new PreopenDirectory("/", root));
     const wasi = new WASI(args, [], fds, { debug: false });
     const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi.wasiImport });
