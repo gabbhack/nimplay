@@ -39,6 +39,15 @@
     const conflicts = [...installed.values()]
       .filter((pkg) => locks.has(pkg.name) && pkg.sha !== locks.get(pkg.name))
       .map((pkg) => pkg.name);
+    if (
+      !conflict &&
+      !graph.overLimit &&
+      !absent.length &&
+      !conflicts.length &&
+      graph.active.length > graph.mounted.length
+    ) {
+      return { text: 'Unresolved', title: 'Open Packages to resolve package revisions.', unresolved: 1 };
+    }
     const text = conflict
       ? 'Conflict'
       : graph.overLimit
@@ -166,7 +175,13 @@
       index = await runtime.runPromise(loadRegistry, { signal });
       const original = locks;
       resolveSelection();
-      if (conflict || labels.size || [...original.keys()].some((name) => !locks.has(name))) changed();
+      if (
+        conflict ||
+        labels.size ||
+        original.size !== locks.size ||
+        [...original].some(([name, pin]) => locks.get(name) !== pin)
+      )
+        changed();
     } catch (e) {
       error = `Package registry unavailable: ${(e as Error).message}`;
     } finally {

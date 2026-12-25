@@ -31,6 +31,19 @@ module.exports = ({
     ]);
   });
 
+  test('Linux: switching compilers remembers display and audio in the same pane', async (t) => {
+    if (!nimony) return t.skip('requires Nimony');
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.getByLabel('SDL2 / SDL3 / X11').check();
+    await page.getByLabel('ALSA audio').check();
+    await page.selectOption('.compiler', nimony.id);
+    await page.selectOption('.compiler', nim.id);
+    await page.selectOption('.runtime', 'linux');
+    assert.ok(await page.getByLabel('SDL2 / SDL3 / X11').isChecked());
+    assert.ok(await page.getByLabel('ALSA audio').isChecked());
+  });
+
   test('Linux: Duplicate preserves an explicit mode even on an unsupported compiler', async (t) => {
     if (!packages.some((c) => c.id === '2.2.16')) return t.skip('requires Nim 2.2.16');
     const options = [{ linux: { mode: 'threads', display: true, audio: false } }];

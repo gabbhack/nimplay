@@ -85,6 +85,10 @@ void test('a stale shared graph cannot change project pins, including an unresol
     projectGraph(graph, aliased, new Map(), false).mounted.map((pkg) => pkg.name),
     ['kit'],
   );
+  const lock = new Map([['OldCommon', oldSha]]);
+  const pending = projectGraph(graph, new Map([['common', undefined]]), lock, false);
+  assert.deepEqual(pending.pins, lock);
+  assert.deepEqual(pending.mounted, []);
   const canonical = canonicalSelection(registry, aliased, new Map([['OldCommon', newSha]]));
   assert.equal(canonical.roots.get('common'), 'v2');
   assert.equal(canonical.locks.get('common'), newSha);
