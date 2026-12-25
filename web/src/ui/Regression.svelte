@@ -1,17 +1,14 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { createScan, estimate } from './regression.js';
+  import { createScan, estimate, type ScanCommands, type Row } from './regression.ts';
   import type { catalog } from '../infrastructure/compiler-cache.ts';
 
   type Compiler = Awaited<ReturnType<typeof catalog>>[number];
-  type Commands = {
+  type Commands = ScanCommands & {
     compilers: Compiler[];
-    snapshot: () => unknown;
-    issueLink: (ids: string[], format: string) => Promise<string>;
     copy: (text: string, message: string) => void;
     notice: (message: string) => void;
   };
-  type Row = { id: string; changed: boolean; label: string; text: string };
   let commands: Commands;
   let dialog: HTMLDialogElement;
   let first: HTMLSelectElement;
@@ -93,9 +90,9 @@
 
   function toggle() {
     if (running) return scan?.stop();
-    const label = comparison.selectedOptions[0]!.textContent;
+    const label = comparison.selectedOptions[0]?.textContent || compare;
     scan = createScan(commands, { range, binary, compare, comparison: label, format }, report);
-    scan.search();
+    void scan.search();
   }
 
   async function copyIssue() {

@@ -1,139 +1,10 @@
-<script module lang="ts">
-  import { SvelteMap } from 'svelte/reactivity';
-  import * as Effect from 'effect/Effect';
-  import { runtime } from '../application/runtime.ts';
-  import { changePackage, initialPackages, loadRegistry } from '../application/packages.ts';
-  import {
-    canonicalSelection,
-    projectGraph,
-    matchesRef,
-    mismatch,
-    type PackageEntry,
-    type InstalledGraph,
-    type Registry,
-    type Pins,
-    type Roots,
-  } from '../domain/packages.ts';
-  import { packageLimit, validateLocks } from '../domain/selection.ts';
-
-  const limitMessage = `More than ${packageLimit} packages including unresolved pins. Omit a package to use this selection.`;
-  const label = (name: string, ref?: string) => (ref ? `${name}@${ref}` : name);
-
-  let stored = $state.raw<InstalledGraph>(new Map());
-  let temporary = $state.raw<InstalledGraph>(new Map());
-  const installed = $derived(new Map([...temporary, ...stored]));
-  let index = $state.raw<Registry>();
-  let roots = $state.raw<Roots>(new Map());
-  let locks = $state.raw<Pins>(new Map());
-  let labels = $state.raw(new Map<string, string>());
-  let conflict = $state('');
-  let ready = $state(false);
-  let changed: () => void;
-  let resetDialog: () => void;
-  const graph = $derived(projectGraph(installed, roots, locks, !!index));
-  const badge = $derived.by(() => {
-    const absent = [...roots.keys()].filter(
-      (name) =>
-        !installed.has(name) || (!locks.has(name) && !matchesRef(installed.get(name), roots.get(name))),
-    );
-    const conflicts = [...installed.values()]
-      .filter((pkg) => locks.has(pkg.name) && pkg.sha !== locks.get(pkg.name))
-      .map((pkg) => pkg.name);
-    if (
-      !conflict &&
-      !graph.overLimit &&
-      !absent.length &&
-      !conflicts.length &&
-      graph.active.length > graph.mounted.length
-    ) {
-      return { text: 'Unresolved', title: 'Open Packages to resolve package revisions.', unresolved: 1 };
-    }
-    const text = conflict
-      ? 'Conflict'
-      : graph.overLimit
-        ? 'Over limit'
-        : conflicts.length
-          ? `${conflicts.length} mismatch${conflicts.length > 1 ? 'es' : ''}`
-          : absent.length
-            ? `${absent.length} missing`
-            : graph.active.length || '';
-    const title =
-      conflict ||
-      (graph.overLimit
-        ? limitMessage
-        : [
-            conflicts.length && `Revision mismatch: ${conflicts.join(', ')}`,
-            absent.length &&
-              `Not downloaded: ${absent.map((name) => label(name, roots.get(name))).join(', ')}`,
-          ]
-            .filter(Boolean)
-            .join('\n') || 'Manage Nim packages');
-    return { text, title, unresolved: conflict ? 1 : absent.length + conflicts.length };
-  });
-
-  export const packageButton = {
-    get disabled() {
-      return !ready;
-    },
-    get hidden() {
-      return roots.size === 0;
-    },
-    get text() {
-      return String(badge.text);
-    },
-    get title() {
-      return badge.title;
-    },
-  };
-
-  export async function initPackages(onChange: () => void) {
-    changed = onChange;
-    stored = await runtime.runPromise(initialPackages);
-    ready = true;
-  }
-
-  function resolveSelection() {
-    conflict = '';
-    if (index) {
-      try {
-        ({ roots, locks, labels } = canonicalSelection(index, roots, locks));
-      } catch (e) {
-        conflict = (e as Error).message;
-      }
-    }
-    if (!conflict) locks = graph.pins;
-    return badge.unresolved;
-  }
-
-  // Opening a link must never fetch, replace or delete package sources.
-  export function selectPackages(specs?: string[] | null, revisions = {}) {
-    locks = new SvelteMap(Object.entries(validateLocks(revisions)));
-    resetDialog();
-    labels = new SvelteMap();
-    roots = specs
-      ? new Map(
-          specs.map((spec) => {
-            const [name, ref] = spec.split('@');
-            return [name!, ref];
-          }),
-        )
-      : new Map([...installed.values()].filter((pkg) => pkg.direct).map((pkg) => [pkg.name, pkg.ref]));
-    return resolveSelection();
-  }
-
-  export function packageNames() {
-    return [...roots].map(([name, ref]) => label(name, ref));
-  }
-  export function packageLocks() {
-    return Object.fromEntries(locks);
-  }
-  export function packageSnapshot() {
-    return conflict ? [] : graph.mounted;
-  }
-</script>
-
 <script lang="ts">
   import { onMount } from 'svelte';
+  import * as Effect from 'effect/Effect';
+  import { runtime } from '../application/runtime.ts';
+  import { changePackage, loadRegistry } from '../application/packages.ts';
+  import { mismatch, type PackageEntry } from '../domain/packages.ts';
+  import { selection, label, limitMessage } from './package-selection.svelte.ts';
 
   let dialog: HTMLDialogElement;
   let input: HTMLInputElement;
@@ -148,13 +19,14 @@
   let retry = $state<() => void>();
 
   onMount(() => {
-    resetDialog = () => {
+    selection.resetDialog = () => {
       request?.abort();
       dialog.close();
       error = search = '';
       retry = retryRemoval = undefined;
     };
     return () => {
+      selection.resetDialog = undefined;
       request?.abort();
       registryRequest.abort();
     };
@@ -167,21 +39,22 @@
   }
 
   async function load() {
-    if (index || loading) return;
+    if (selection.index || loading) return;
     loading = true;
     error = '';
     try {
       const signal = AbortSignal.any([registryRequest.signal, AbortSignal.timeout(30000)]);
-      index = await runtime.runPromise(loadRegistry, { signal });
-      const original = locks;
-      resolveSelection();
+      selection.index = await runtime.runPromise(loadRegistry, { signal });
+      const original = selection.locks;
+      selection.resolve();
+      const { conflict, labels, locks } = selection;
       if (
         conflict ||
         labels.size ||
         original.size !== locks.size ||
         [...original].some(([name, pin]) => locks.get(name) !== pin)
       )
-        changed();
+        selection.changed?.();
     } catch (e) {
       error = `Package registry unavailable: ${(e as Error).message}`;
     } finally {
@@ -190,14 +63,14 @@
   }
 
   async function change(item: PackageEntry, replace: boolean) {
-    if (request || conflict) return;
+    if (request || selection.conflict) return;
     const { name } = item;
     request = new AbortController();
     const { signal } = request;
     error = '';
     retry = undefined;
     try {
-      const registryLoaded = !!index;
+      const { index, installed, temporary, stored, roots, locks } = selection;
       const operation = changePackage({
         item,
         replace,
@@ -220,19 +93,19 @@
       if (result._tag === 'Left') {
         const problem = result.left;
         if (problem.latest) {
-          stored = problem.latest;
-          changed();
+          selection.stored = problem.latest;
+          selection.changed?.();
         }
         error = problem.message;
         if (problem.action === 'RetryRemoval') retryRemoval = name;
-        if (problem.action === 'Retry' && !problem.latest) retry = () => change(item, replace);
+        if (problem.action === 'Retry' && !problem.latest) retry = () => void change(item, replace);
         return;
       }
-      ({ stored, temporary, roots, locks } = result.right);
-      if (!roots.has(name)) labels.delete(name);
-      if (!registryLoaded && index) resolveSelection();
+      Object.assign(selection, result.right);
+      if (!selection.roots.has(name)) selection.labels.delete(name);
+      if (!index && selection.index) selection.resolve();
       retryRemoval = undefined;
-      changed();
+      selection.changed?.();
     } catch (e) {
       if (!signal.aborted) error = (e as Error).message;
     } finally {
@@ -242,18 +115,9 @@
   }
 
   function omit(name: string) {
-    const next = new SvelteMap(roots);
-    next.delete(name);
-    roots = next;
-    labels.delete(name);
     error = '';
     retry = undefined;
-    if (conflict) {
-      locks.delete(name);
-      if (!roots.size) locks.clear();
-      resolveSelection();
-    } else locks = graph.pins;
-    changed();
+    selection.omit(name);
   }
 
   function revisionLabel(sha?: string) {
@@ -262,14 +126,15 @@
     return sha.startsWith('cdn-') ? 'jsDelivr ' + sha.slice(4, 11) : sha.slice(0, 7);
   }
 
-  const entries = $derived(new Map([...(index?.values() || [])].map((item) => [item.name, item])));
+  const entries = $derived(new Map([...(selection.index?.values() || [])].map((item) => [item.name, item])));
 
   function row(item: PackageEntry) {
+    const { installed, graph, roots, locks, stored, labels, conflict } = selection;
     const { name } = item;
     const pkg = installed.get(name);
     const used = !!pkg && graph.active.includes(pkg);
     const replace = !!pkg && mismatch(pkg, roots, locks);
-    const source = replace && !pkg?.external ? entries.get(name) : item;
+    const source = replace && !pkg.external ? entries.get(name) : item;
     const required = used && !roots.has(name);
     let info, action;
     if (pkg) {
@@ -305,11 +170,14 @@
       hidden: (graph.overLimit && roots.has(name)) || (pkg?.external && !used && !replace),
       disabled: !!conflict || graph.overLimit || !source?.repo || (required && !replace),
       omit: unresolved && roots.has(name),
-      activate: () => source && change(source, replace),
+      activate: () => {
+        if (source) void change(source, replace);
+      },
     };
   }
 
   const results = $derived.by(() => {
+    const { roots, installed } = selection;
     const query = search.trim().toLowerCase();
     const matches = (item: PackageEntry) =>
       !query || (entries.get(item.name)?.search || item.name.toLowerCase()).includes(query);
@@ -328,14 +196,14 @@
     return { rows: [...pinned, ...available.slice(0, 20)].map(row), count: available.length };
   });
 
-  const problem = $derived(conflict || (graph.overLimit ? limitMessage : error));
+  const problem = $derived(selection.conflict || (selection.graph.overLimit ? limitMessage : error));
   const status = $derived(
     problem ||
       (loading
         ? 'Loading nim-lang/packages…'
         : !results.rows.length
           ? 'No matching packages.'
-          : `${installed.size} installed · ${results.count > 20 ? 'Showing first 20 of ' : ''}${results.count} available`),
+          : `${selection.installed.size} installed · ${results.count > 20 ? 'Showing first 20 of ' : ''}${results.count} available`),
   );
 </script>
 
@@ -358,7 +226,7 @@
       autocomplete="off"
       spellcheck="false"
       oninput={() => {
-        if (index) {
+        if (selection.index) {
           error = '';
           retry = undefined;
         }
@@ -367,7 +235,9 @@
     />
     <div id="package-status" role="status" class={problem ? 'failed' : ''}>
       {status}
-      {#if (!index && !loading) || retry}<button onclick={retry || load}>Retry</button>{/if}
+      {#if (!selection.index && !loading) || retry}<button onclick={retry ?? (() => void load())}>
+          Retry
+        </button>{/if}
     </div>
     <div id="package-transfer" hidden={!transfer}>
       <span role="status">{transfer}</span><button onclick={() => request?.abort()}>Cancel</button>

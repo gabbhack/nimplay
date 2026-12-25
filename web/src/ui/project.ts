@@ -1,16 +1,18 @@
+import type { Editor } from 'codemirror';
+import { CodeMirror } from './codemirror.ts';
+import { element as $ } from './dom.ts';
 import { main, checkName } from '../domain/project.ts';
 
 // One CodeMirror document per module: switching files preserves cursors, undo
 // histories and clean marks, and never changes the compilation entry point.
-const $ = (selector) => document.querySelector(selector);
-export function createProject(editor) {
+export function createProject(editor: Editor) {
   const docs = new Map([[main, editor.getDoc()]]);
   const tabs = $('#file-tabs');
-  const dialog = $('#file-dialog');
-  const input = $('#file-name');
+  const dialog = $('#file-dialog', HTMLDialogElement);
+  const input = $('#file-name', HTMLInputElement);
   const error = $('#file-error');
-  let current = main,
-    renaming = null,
+  let current: string = main,
+    renaming: string | null = null,
     structureChanged = false;
 
   const tree = document.createElement('dialog');
@@ -19,15 +21,21 @@ export function createProject(editor) {
   tree.innerHTML = `<div class="toolbar"><h2>Project files</h2><div class="spacer"></div>
     <button aria-label="Close"><svg><use href="#close"/></svg></button></div><div class="tree"></div>`;
   document.body.append(tree);
-  tree.querySelector('button').onclick = () => tree.close();
+  $('button', HTMLElement, tree).onclick = () => tree.close();
   const browse = document.createElement('button');
   browse.setAttribute('aria-haspopup', 'dialog');
   browse.onclick = () => {
     show(current);
     tree.showModal();
-    buttons.get(current).focus();
+    buttons.get(current)?.focus();
   };
-  const buttons = new Map();
+  const buttons = new Map<string, HTMLButtonElement>();
+
+  function documentFor(name: string) {
+    const doc = docs.get(name);
+    if (!doc) throw Error(`Unknown module: ${name}`);
+    return doc;
+  }
 
   function revealTab() {
     buttons.get(current)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -35,15 +43,16 @@ export function createProject(editor) {
   const observer = new ResizeObserver(revealTab);
   observer.observe(tabs);
 
-  function show(name, focus = false) {
+  function show(name: string, focus = false) {
     current = name;
-    if (editor.getDoc() !== docs.get(name)) editor.swapDoc(docs.get(name));
-    for (const [path, tab] of buttons) tab.setAttribute('aria-pressed', path === name);
+    const doc = documentFor(name);
+    if (editor.getDoc() !== doc) editor.swapDoc(doc);
+    for (const [path, tab] of buttons) tab.setAttribute('aria-pressed', String(path === name));
     browse.textContent = `▾ ${docs.size} files · ${name}`;
     browse.title = `Browse project files · ${name}`;
     for (
-      let folder = buttons.get(name).parentElement;
-      folder.tagName === 'DETAILS';
+      let folder = buttons.get(name)?.parentElement;
+      folder instanceof HTMLDetailsElement;
       folder = folder.parentElement
     ) {
       folder.open = true;
@@ -53,13 +62,13 @@ export function createProject(editor) {
     if (focus) editor.focus();
   }
 
-  function refresh(name, changed = true) {
+  function refresh(name: string, changed = true) {
     tree.close();
     tabs.replaceChildren();
     buttons.clear();
-    const list = tree.querySelector('.tree');
+    const list = $('.tree', HTMLElement, tree);
     list.replaceChildren();
-    const folders = new Map(),
+    const folders = new Map<string, HTMLDetailsElement>(),
       grouped = docs.size > 5;
     if (grouped) tabs.append(browse);
     for (const path of docs.keys()) {
@@ -68,12 +77,13 @@ export function createProject(editor) {
       if (grouped) {
         parent = list;
         const parts = path.split('/');
-        filename = parts.pop();
+        filename = parts.pop() ?? path;
         let prefix = '';
         for (const part of parts) {
           prefix += part + '/';
-          if (!folders.has(prefix)) {
-            const dir = document.createElement('details');
+          let dir = folders.get(prefix);
+          if (!dir) {
+            dir = document.createElement('details');
             const label = document.createElement('summary');
             label.textContent = part;
             dir.append(label);
@@ -81,7 +91,7 @@ export function createProject(editor) {
             parent.append(dir);
             folders.set(prefix, dir);
           }
-          parent = folders.get(prefix);
+          parent = dir;
         }
       }
       const tab = document.createElement('button');
@@ -99,19 +109,19 @@ export function createProject(editor) {
     CodeMirror.signal(editor, 'filesChanged');
   }
 
-  function reset(files) {
+  function reset(files: ReadonlyMap<string, string>) {
     dialog.close();
     docs.clear();
     for (const [file, text] of files) docs.set(file, new CodeMirror.Doc(text, 'nim'));
     refresh(main, false);
   }
 
-  function wouldDiscard(files) {
+  function wouldDiscard(files: ReadonlyMap<string, string>) {
     if (!structureChanged && [...docs.values()].every((doc) => doc.isClean())) return false;
     return files.size !== docs.size || [...docs].some(([name, doc]) => files.get(name) !== doc.getValue());
   }
 
-  function ask(rename) {
+  function ask(rename: boolean) {
     // A worker can report an error and select another tab while this is open.
     if (rename && current === main) return;
     renaming = rename ? current : null;
@@ -125,21 +135,24 @@ export function createProject(editor) {
   $('#add-file').onclick = () => ask(false);
   $('#rename-file').onclick = () => ask(true);
   $('#cancel-file').onclick = () => dialog.close();
-  dialog.querySelector('form').onsubmit = (event) => {
+  $('form', HTMLFormElement, dialog).onsubmit = (event) => {
     event.preventDefault();
     let name = input.value.trim();
     if (!name.endsWith('.nim')) name += '.nim';
-    if (renaming === name) return dialog.close();
+    if (renaming === name) {
+      dialog.close();
+      return;
+    }
     const others = new Map(docs);
     if (renaming) others.delete(renaming);
     try {
       checkName(name, others);
     } catch (e) {
-      error.textContent = e.message;
+      error.textContent = e instanceof Error ? e.message : String(e);
       input.focus();
       return;
     }
-    const doc = renaming ? docs.get(renaming) : new CodeMirror.Doc('', 'nim');
+    const doc = renaming ? documentFor(renaming) : new CodeMirror.Doc('', 'nim');
     if (renaming) docs.delete(renaming);
     docs.set(name, doc);
     dialog.close();
@@ -152,9 +165,9 @@ export function createProject(editor) {
   };
 
   function snapshot() {
-    const modules = [];
+    const modules: [string, string][] = [];
     for (const [path, doc] of docs) if (path !== main) modules.push([path, doc.getValue()]);
-    return { source: docs.get(main).getValue(), modules };
+    return { source: documentFor(main).getValue(), modules };
   }
   refresh(main, false);
   function destroy() {
@@ -164,6 +177,7 @@ export function createProject(editor) {
   return {
     destroy,
     docs,
+    documentFor,
     get current() {
       return current;
     },

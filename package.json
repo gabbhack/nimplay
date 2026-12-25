@@ -19,6 +19,7 @@
     "@bjorn3/browser_wasi_shim": "0.4.2",
     "@eslint/js": "10.0.1",
     "@live-codes/clang-wasm": "0.3.0",
+    "@types/codemirror": "5.60.18",
     "@types/node": "24.19.5",
     "astro": "7.5.3",
     "effect": "3.22.6",

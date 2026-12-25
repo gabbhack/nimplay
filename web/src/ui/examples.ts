@@ -1,17 +1,20 @@
 import { jspi, smp } from '../application/run-job.ts';
-import { groups } from '../examples/index.js';
+import type { Installation } from '../infrastructure/compiler-cache.ts';
+import { groups } from '../examples/index.ts';
+import { element as $ } from './dom.ts';
 
 const items = groups.flatMap((group) => group.items);
-export const examples = Object.fromEntries(items.map((item) => [item.id, item.source]));
+export const examples: Record<string, string> & { squares: string } = { squares: '' };
+for (const { id, source } of items) examples[id] = source;
 
-function element(tag, text) {
+function element(tag: string, text: string) {
   const node = document.createElement(tag);
   node.textContent = text;
   return node;
 }
 
 // Lesson Markdown supports paragraphs, **bold** and `code`. HTML stays text.
-function markdown(text) {
+function markdown(text: string) {
   return text.split(/\n\n+/).map((paragraph) => {
     const p = document.createElement('p');
     paragraph.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/).forEach((token, i) => {
@@ -23,16 +26,17 @@ function markdown(text) {
   });
 }
 
-let button, notes;
+let lesson: { button: HTMLElement; notes: HTMLElement } | undefined;
 export function clearLesson() {
-  if (notes) button.hidden = notes.hidden = true;
+  if (lesson) lesson.button.hidden = lesson.notes.hidden = true;
 }
 
-export function initExamples(load, compilers) {
-  const select = document.querySelector('#examples');
+export function initExamples(load: (state: unknown) => boolean, compilers?: Installation[]) {
+  const select = $('#examples', HTMLSelectElement);
   for (const { label, engine, items } of groups) {
-    const group = label ? document.createElement('optgroup') : select;
+    let group: HTMLSelectElement | HTMLOptGroupElement = select;
     if (label) {
+      group = document.createElement('optgroup');
       group.label = label;
       if (engine) group.dataset.engine = engine;
       select.append(group);
@@ -56,28 +60,32 @@ export function initExamples(load, compilers) {
     }
   }
 
-  button = element('button', 'Lesson');
+  const button = element('button', 'Lesson');
   button.id = 'lesson-toggle';
   button.setAttribute('aria-controls', 'lesson');
-  select.closest('.picker').after(button);
-  notes = document.createElement('aside');
+  select.closest('.picker')?.after(button);
+  const notes = document.createElement('aside');
   notes.id = 'lesson';
   notes.tabIndex = 0;
   notes.setAttribute('aria-labelledby', 'lesson-title');
-  select.closest('.toolbar').after(notes);
+  select.closest('.toolbar')?.after(notes);
+  lesson = { button, notes };
   clearLesson();
 
-  function expand(open) {
+  function expand(open: boolean) {
     notes.hidden = !open;
-    button.setAttribute('aria-expanded', open);
+    button.setAttribute('aria-expanded', String(open));
   }
   button.onclick = () => expand(notes.hidden);
 
   select.addEventListener(
     'change',
-    async (event) => {
+    (event) => {
       const item = items.find((item) => item.id === select.value);
-      if (!item?.description) return clearLesson();
+      if (!item?.description) {
+        clearLesson();
+        return;
+      }
       const { source, modules = [], packages = [], flags = '', selected } = item;
       if (selected) {
         // Only quick examples should reach the main.nim change handler.
@@ -88,7 +96,7 @@ export function initExamples(load, compilers) {
         const panes = selected.map((pane) =>
           !smp && pane.linux?.mode === 'smp' ? { ...pane, linux: { ...pane.linux, mode: 'threads' } } : pane,
         );
-        if ((await load({ source, modules, packages, flags, selected: panes })) === false) return;
+        if (!load({ source, modules, packages, flags, selected: panes })) return;
       }
       const heading = element('h2', item.title);
       heading.id = 'lesson-title';

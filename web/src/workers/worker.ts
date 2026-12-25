@@ -1,16 +1,38 @@
 import { resourcePath, resourceKind } from '../domain/package-resources.ts';
-import { ansiColor, protocol } from './protocol.ts';
+import { ansiColor, protocol, type RunInput } from './protocol.ts';
+import { isJob, record, type Job } from './requests.ts';
+import type { WorkerReply, WorkerResult } from '../infrastructure/worker-replies.ts';
+import type { ToolFS, NimSources, Execute } from './toolchain.d.ts';
+
+type Files = Job['files'];
+type Options = Job['options'];
+type Bytes = Uint8Array<ArrayBuffer>;
+type Output = Pick<WorkerResult, 'output' | 'escaped' | 'nif'>;
+
+function reply(message: WorkerReply) {
+  postMessage(message);
+}
+
+function component(files: Files, name: string) {
+  const data = files[name];
+  if (!data) throw Error(`Missing compiler component: ${name}`);
+  return data;
+}
+
+function messageOf(error: unknown) {
+  return error instanceof Error && error.message ? error.message : String(error);
+}
 
 // A fresh worker owns exactly one program. No user source leaves this worker
 // for compilation; the main thread supplies the verified compiler files.
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 const encoder = new TextEncoder();
-const diagnostics = [];
+const diagnostics: WorkerResult['diagnostics'][number][] = [];
 const maxBytes = 256 * 1024;
 const limitMessage = 'Output limit reached (256 KiB)';
 let bytesWritten = 0;
 
-function account(bytes) {
+function account(bytes: number) {
   bytesWritten += bytes;
   if (bytesWritten > maxBytes) throw Error(limitMessage);
 }
@@ -21,11 +43,11 @@ function stream() {
   const data = new Uint8Array(maxBytes);
   let length = 0;
   return {
-    put(byte) {
+    put: (byte: number) => {
       account(1);
       data[length++] = byte;
     },
-    write(bytes) {
+    write: (bytes: Uint8Array) => {
       account(bytes.byteLength);
       data.set(bytes, length);
       length += bytes.byteLength;
@@ -37,12 +59,12 @@ function stream() {
 const stdout = stream(),
   stderr = stream();
 
-function logLine(line) {
+function logLine(line: string) {
   stderr.write(encoder.encode(line + '\n'));
 }
 
-function loadScript(files, name) {
-  const url = URL.createObjectURL(new Blob([files[name + '.js']], { type: 'text/javascript' }));
+function loadScript(files: Files, name: string) {
+  const url = URL.createObjectURL(new Blob([component(files, name + '.js')], { type: 'text/javascript' }));
   try {
     importScripts(url);
   } finally {
@@ -50,19 +72,19 @@ function loadScript(files, name) {
   }
 }
 
-function factory(files, name) {
+function factory(files: Files, name: string) {
   loadScript(files, name);
   return self.createTool;
 }
 
-async function unpack(data) {
+async function unpack(data: ArrayBuffer) {
   const zipped = new Blob([data]).stream();
   return new Response(zipped.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
 // NIF and stdout can contain arbitrary bytes. Replacement characters would
 // make different byte streams look identical to a comparison.
-function preview(bytes) {
+function preview(bytes: Uint8Array): Output {
   try {
     const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
     return { output: strict.decode(bytes) };
@@ -84,8 +106,8 @@ function preview(bytes) {
 
 // Generated files can include the entire JS runtime. Keep them separate
 // from the compiler log (including compile-time echo) and never execute them.
-let generated;
-function emit(fs, path) {
+let generated: Output | undefined;
+function emit(fs: ToolFS, path: string) {
   if (fs.stat(path).size > 2 * 1024 * 1024) throw Error('Generated code exceeds 2 MiB');
   const bytes = fs.readFile(path);
   generated = path.endsWith('.nif')
@@ -96,9 +118,9 @@ function emit(fs, path) {
 
 // Never derive a tool argument or a path into the SDK from a shared file
 // name. Project files are Nim modules; package resources stay in /packages.
-async function mountProject(fs, { modules = [], packages = [] }, linux) {
-  const includes = new Map();
-  function write(root, path, data) {
+async function mountProject(fs: ToolFS, { modules = [], packages = [] }: RunInput, linux: boolean) {
+  const includes = new Map<string, Uint8Array>();
+  function write(root: string, path: string, data: string | Uint8Array) {
     const file = `${root}/${path}`;
     fs.mkdirTree(file.slice(0, file.lastIndexOf('/')));
     fs.writeFile(file, data);
@@ -128,14 +150,20 @@ async function mountProject(fs, { modules = [], packages = [] }, linux) {
   return includes;
 }
 
-async function compileNim(files, source, format, { defines, opt, checks, bounds }, project) {
+async function compileNim(
+  files: Files,
+  source: string,
+  format: string,
+  { defines, opt, checks, bounds }: Options,
+  project: RunInput,
+): Promise<number | NimSources> {
   const nim = await factory(
     files,
     'nim',
   )({
-    wasmBinary: files['nim.wasm'],
+    wasmBinary: component(files, 'nim.wasm'),
     thisProgram: '/nim/bin/nim',
-    getPreloadedPackage: () => files['nim.data'],
+    getPreloadedPackage: () => component(files, 'nim.data'),
     diagnostic: (item) => diagnostics.push(item),
     // Emscripten's line-oriented print callbacks drop NUL before accounting.
     stdout: stderr.put,
@@ -146,7 +174,7 @@ async function compileNim(files, source, format, { defines, opt, checks, bounds 
   fs.mkdir('/out');
   fs.writeFile('/tmp/main.nim', source);
   const linux = format === 'run' && project.linux;
-  const includes = await mountProject(fs, project, linux);
+  const includes = await mountProject(fs, project, !!linux);
   if (linux) {
     // Old releases assume TinyCC always means x86. Patch only the temporary
     // Linux copy, never the original package, WASI, or generated-code views.
@@ -187,7 +215,7 @@ async function compileNim(files, source, format, { defines, opt, checks, bounds 
       if (names.includes('report')) {
         if (expand && !fs.stat('/out/report').size) {
           throw Error(
-            `No expansion found for ${project.target}. Check the name and call it in your program.`,
+            `No expansion found for ${project.target ?? ''}. Check the name and call it in your program.`,
           );
         }
         return emit(fs, '/out/report');
@@ -198,7 +226,7 @@ async function compileNim(files, source, format, { defines, opt, checks, bounds 
       // Nim 2.4 writes <module>.<project>.nim2.nif; only main has equal hashes.
       const name =
         format === 'nif' ? names.find((f) => /^([^.]+)\.\1\.nim2\.nif$/.test(f)) : '@mmain.nim.' + format;
-      if (names.includes(name)) return emit(fs, '/out/' + name);
+      if (name && names.includes(name)) return emit(fs, '/out/' + name);
     }
     throw Error('Compiler exited without generating a file.');
   }
@@ -220,10 +248,14 @@ async function compileNim(files, source, format, { defines, opt, checks, bounds 
 }
 
 // All three paths share linking and validation. Only Run starts the program.
-const linksWasm = (format) => ['run', 'wasm', 'wat'].includes(format);
-const runtime = {};
-let started;
-async function runWasm(bytes, format, execute) {
+const linksWasm = (format: string) => ['run', 'wasm', 'wat'].includes(format);
+const runtime: { -readonly [K in keyof WorkerResult]?: WorkerResult[K] } = {};
+let started: number;
+async function runWasm(
+  bytes: Bytes,
+  format: string,
+  execute: (module: WebAssembly.Module) => Promise<number>,
+) {
   const module = await WebAssembly.compile(bytes);
   runtime.compiled = true;
   runtime.compileMs = performance.now() - started;
@@ -248,23 +280,24 @@ async function runWasm(bytes, format, execute) {
       binary.destroy();
     }
   }
-  postMessage({ version: protocol, type: 'stage', stage: 'Running' });
+  reply({ version: protocol, type: 'stage', stage: 'Running' });
   const start = performance.now();
   try {
     return await execute(module);
   } catch (error) {
-    runtime.trap = error.message || String(error);
+    runtime.trap = messageOf(error);
     throw error;
   } finally {
     runtime.runMs = performance.now() - start;
   }
 }
 
-async function runCases(execute, cases = []) {
+async function runCases(execute: Execute, cases: RunInput['cases'] = []) {
   if (cases[0]?.expected === undefined) {
     return execute(encoder.encode(cases[0]?.input ?? ''), stdout.write);
   }
-  runtime.cases = [];
+  const results: NonNullable<WorkerResult['cases']>[number][] = [];
+  runtime.cases = results;
   let exit = 0;
   for (const { input, expected } of cases) {
     const out = stream();
@@ -275,30 +308,36 @@ async function runCases(execute, cases = []) {
     } catch (error) {
       // Propagate the Linux subprocess limit rather than reporting a case
       // trap and starting the next case with a fresh allowance.
-      if (error.code === 'ENOBUFS' || bytesWritten > maxBytes) throw error;
-      trap = error.message || String(error);
-      logLine(`Case ${runtime.cases.length + 1}: ${trap}`);
+      if ((record(error) && error.code === 'ENOBUFS') || bytesWritten > maxBytes) throw error;
+      trap = messageOf(error);
+      logLine(`Case ${results.length + 1}: ${trap}`);
     }
     exit ||= code;
     const { output: actual, escaped } = out.preview();
-    runtime.cases.push({ input, expected, actual, code, escaped, trap });
+    results.push({ input, expected: expected ?? '', actual, code, escaped, trap });
   }
   // Keep case boundaries and exit codes in Diff and Copy, even without newlines.
-  const lines = runtime.cases.map(
+  const lines = results.map(
     ({ actual, code, escaped, trap }, i) =>
-      `Case ${i + 1} · ${trap ? 'Trap' : 'Exit ' + code} · ${escaped ? 'Bytes ' : ''}${JSON.stringify(actual)}`,
+      `Case ${i + 1} · ${trap ? 'Trap' : `Exit ${code}`} · ${escaped ? 'Bytes ' : ''}${JSON.stringify(actual)}`,
   );
   generated = { output: lines.join('\n') };
   return exit;
 }
 
-async function runLinux(files, result, options, { linux, cases }) {
-  const assets = {};
+async function runLinux(
+  files: Files,
+  result: NimSources,
+  options: Options,
+  linux: NonNullable<RunInput['linux']>,
+  cases: RunInput['cases'],
+) {
+  const assets: Files = {};
   await Promise.all(
     Object.keys(files)
       .filter((name) => name.endsWith('.gz'))
       .map(async (name) => {
-        assets[name.slice(0, -3)] = await unpack(files[name]);
+        assets[name.slice(0, -3)] = await unpack(component(files, name));
       }),
   );
   loadScript(assets, 'linux');
@@ -318,7 +357,7 @@ async function runLinux(files, result, options, { linux, cases }) {
     runtime.compiled = true;
     runtime.compileMs = performance.now() - started;
     // The display reports Running once Xwayland is ready for the guest.
-    postMessage({ version: protocol, type: 'stage', stage: linux.display ? 'Starting display' : 'Running' });
+    reply({ version: protocol, type: 'stage', stage: linux.display ? 'Starting display' : 'Running' });
     const start = performance.now();
     try {
       return await runCases(program.run, cases);
@@ -326,53 +365,58 @@ async function runLinux(files, result, options, { linux, cases }) {
       runtime.runMs = performance.now() - start;
     }
   } catch (error) {
-    if (error.code === 'ENOBUFS') account(maxBytes + 1);
+    if (record(error) && error.code === 'ENOBUFS') account(maxBytes + 1);
     throw error;
   } finally {
     await program?.stop();
   }
 }
 
-async function runNim(files, source, format, options, project) {
+async function runNim(files: Files, source: string, format: string, options: Options, project: RunInput) {
   const link = linksWasm(format);
-  postMessage({
+  reply({
     version: protocol,
     type: 'stage',
     stage: link || format === 'check' ? 'Checking' : 'Compiling',
   });
   const result = await compileNim(files, source, link ? 'run' : format, options, project);
-  if (!link) return result;
+  if (typeof result === 'number') return result;
   const { sources, header } = result;
-  postMessage({ version: protocol, type: 'stage', stage: 'Compiling' });
-  if (format === 'run' && project.linux) return runLinux(files, result, options, project);
+  reply({ version: protocol, type: 'stage', stage: 'Compiling' });
+  if (format === 'run' && project.linux)
+    return runLinux(files, result, options, project.linux, project.cases);
   loadScript(files, 'wasi');
-  const sysroot = library(new Uint8Array(await unpack(files['sysroot.gz'])));
+  const sysroot = library(new Uint8Array(await unpack(component(files, 'sysroot.gz'))));
   sysroot.push(['nimbase.h', header], ...result.includes);
-  sources.push(new Uint8Array(files['wasi_main.c']));
-  const clang = await WebAssembly.compile(await unpack(files['clang.wasm.gz']));
-  const lld = await WebAssembly.compile(await unpack(files['lld.wasm.gz']));
+  sources.push(new Uint8Array(component(files, 'wasi_main.c')));
+  const clang = await WebAssembly.compile(await unpack(component(files, 'clang.wasm.gz')));
+  const lld = await WebAssembly.compile(await unpack(component(files, 'lld.wasm.gz')));
   const bytes = await self.nimWasi.build(clang, lld, sysroot, sources, stderr.write, options.opt);
   return runWasm(bytes, format, (module) =>
     runCases((input, write) => self.nimWasi.run(module, write, stderr.write, input), project.cases),
   );
 }
 
-function library(bytes) {
+function library(bytes: Bytes): [string, Uint8Array][] {
   const header = bytes.indexOf(10);
-  const sizes = JSON.parse(decoder.decode(bytes.subarray(0, header)));
+  const sizes: unknown = JSON.parse(decoder.decode(bytes.subarray(0, header)));
+  if (header < 0 || !record(sizes)) throw Error('Invalid library header.');
   let offset = header + 1;
   return Object.entries(sizes).map(([name, size]) => {
+    if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > bytes.length - offset) {
+      throw Error('Invalid library file size.');
+    }
     const data = bytes.subarray(offset, offset + size);
     offset += size;
     return [name, data];
   });
 }
 
-function compilerMessage(text) {
+function compilerMessage(text: string) {
   const line = text.replace(ansiColor, '');
   const match = line.match(/^(.+?\.nim)\((\d+),\s*(\d+)\)\s+(Error|Warning):\s*(.*)$/);
   if (match) {
-    const [, file, row, col, level, message] = match;
+    const [, file = '', row = '', col = '', level = '', message = ''] = match;
     const hint = message === "undeclared identifier: 'echo'" ? '\nTry adding: import std/syncio' : '';
     diagnostics.push({ file, line: +row, column: +col, level, message: message + hint });
   } else if (/^\[Error\] cannot open: .*\.s\.nif /.test(line)) {
@@ -384,20 +428,38 @@ function compilerMessage(text) {
   }
 }
 
-async function runNimony(files, source, format, { defines, opt, checks, bounds }, project) {
-  const raw = await unpack(files['stdlib.gz']);
+async function runNimony(
+  files: Files,
+  source: string,
+  format: string,
+  { defines, opt, checks, bounds }: Options,
+  project: RunInput,
+) {
+  const raw = await unpack(component(files, 'stdlib.gz'));
   const std = library(new Uint8Array(raw));
-  const modules = new Map();
-  const artifacts = { 'main.nim': source };
+  const modules = new Map<string, typeof self.createTool>();
+  const artifacts: Record<string, Bytes> = {};
   const id = 'mai3r4ykk'; // module suffix for main.nim, see src/webparse.nim
 
   // Each CLI gets its own Emscripten MEMFS. Copy only the needed inputs and
   // retain only the result(s) of this stage, never the compiler's heap.
-  async function stage(name, args, results, include) {
-    if (!modules.has(name)) modules.set(name, factory(files, name));
+  type Include = (path: string) => boolean;
+  function stage(name: string, args: string[], results: string, include?: Include): Promise<number>;
+  function stage(
+    name: string,
+    args: string[],
+    results: string[] | null,
+    include?: Include,
+  ): Promise<string[]>;
+  async function stage(name: string, args: string[], results: string | string[] | null, include?: Include) {
+    let create = modules.get(name);
+    if (!create) {
+      create = factory(files, name);
+      modules.set(name, create);
+    }
     const exe = '/nimony/bin/' + name;
-    const tool = await modules.get(name)({
-      wasmBinary: files[name + '.wasm'],
+    const tool = await create({
+      wasmBinary: component(files, name + '.wasm'),
       thisProgram: exe,
       print: compilerMessage,
       printErr: compilerMessage,
@@ -407,6 +469,7 @@ async function runNimony(files, source, format, { defines, opt, checks, bounds }
     fs.symlink(exe, '/proc/self/exe');
     fs.mkdirTree('/src/out');
     fs.chdir('/src');
+    fs.writeFile('main.nim', source);
     for (const [file, data] of Object.entries(artifacts)) fs.writeFile(file, data);
     if (include) {
       for (const [file, data] of std) {
@@ -431,12 +494,12 @@ async function runNimony(files, source, format, { defines, opt, checks, bounds }
     return results;
   }
 
-  const lowered = (file) => file.endsWith('.x.nif');
-  const checked = (file) => !lowered(file);
+  const lowered = (file: string) => file.endsWith('.x.nif');
+  const checked = (file: string) => !lowered(file);
   // Bare --flags disables both checks. A trailing colon would consume the next argument.
   const modes = (bounds === false ? '' : 'b') + (checks === false ? '' : 'r');
   const flags = modes ? '--flags:' + modes : '--flags';
-  postMessage({ version: protocol, type: 'stage', stage: 'Checking' });
+  reply({ version: protocol, type: 'stage', stage: 'Checking' });
   await stage('webparse', [], [id + '.p.nif']);
   const check = [
     '--base:.',
@@ -459,7 +522,7 @@ async function runNimony(files, source, format, { defines, opt, checks, bounds }
     return 0;
   }
 
-  postMessage({ version: protocol, type: 'stage', stage: 'Compiling' });
+  reply({ version: protocol, type: 'stage', stage: 'Compiling' });
   const target = ['--bits:32', '--cpu:le', '--outdir:out'];
   await stage(
     'shoggoth',
@@ -480,7 +543,7 @@ async function runNimony(files, source, format, { defines, opt, checks, bounds }
   const inputs = await stage('shoggoth', ['d', ...target, 'out/' + id + '.x.nif', ...libs], null, lowered);
   let input = 'out/' + id + '.c.nif';
   if (opt !== 'none') {
-    postMessage({ version: protocol, type: 'stage', stage: 'Optimizing' });
+    reply({ version: protocol, type: 'stage', stage: 'Optimizing' });
     // Optimize all reachable modules together. Keep the originals in out/
     // for cross-module inlining; emit the optimized siblings in ./.
     await stage(
@@ -504,48 +567,48 @@ async function runNimony(files, source, format, { defines, opt, checks, bounds }
   }
   await stage('jorogumo', ['w', ...platform, '-o:main.wasm', input], ['main.wasm']);
   if (format === 'run' && project.cases?.length) runtime.inputIgnored = true;
-  return runWasm(artifacts['main.wasm'], format, runStandalone);
+  const wasm = artifacts['main.wasm'];
+  if (!wasm) throw Error('Compiler exited without generating a file.');
+  return runWasm(wasm, format, runStandalone);
 }
 
-async function runStandalone(module) {
+function entryPoint(value: unknown): value is () => void {
+  return typeof value === 'function';
+}
+
+async function runStandalone(module: WebAssembly.Module) {
   const exit = new Error('exit');
   let code = 0;
   const instance = await WebAssembly.instantiate(module, {
     env: {
-      nim_write(fd, buf, len) {
+      nim_write(fd: number, buf: number, len: number) {
         if (fd !== 1 && fd !== 2) return -1;
         const target = fd === 1 ? stdout : stderr;
-        target.write(new Uint8Array(instance.exports.memory.buffer, buf, len));
+        const memory = instance.exports.memory;
+        if (!(memory instanceof WebAssembly.Memory)) throw Error('Missing WebAssembly memory.');
+        target.write(new Uint8Array(memory.buffer, buf, len));
         return len;
       },
-      nim_exit(status) {
+      nim_exit(status: number) {
         code = status;
         throw exit;
       },
     },
   });
   try {
-    instance.exports._start();
+    const start = instance.exports._start;
+    if (!entryPoint(start)) throw Error('Missing WebAssembly entry point.');
+    start();
   } catch (error) {
     if (error !== exit) throw error;
   }
   return code;
 }
 
-self.onmessage = async ({ data }) => {
-  const job = data?.payload;
+self.onmessage = async ({ data }: MessageEvent<unknown>) => {
   // Never let a malformed request fall back to Run mode.
-  if (
-    data?.version !== protocol ||
-    data.type !== 'compile' ||
-    typeof job?.format !== 'string' ||
-    !job.format ||
-    !job.options ||
-    !job.files ||
-    typeof job.source !== 'string' ||
-    !['Nim', 'Nimony'].includes(job.engine)
-  ) {
-    postMessage({
+  if (!record(data) || data.version !== protocol || data.type !== 'compile' || !isJob(data.payload)) {
+    reply({
       version: protocol,
       type: 'error',
       error: 'Incompatible compiler client. Reload the page.',
@@ -553,15 +616,15 @@ self.onmessage = async ({ data }) => {
     return;
   }
   self.onmessage = null;
-  const { engine, files, source, format, options, project = {} } = job;
+  const { engine, files, source, format, options, project } = data.payload;
   let code = 1,
     failure = '';
   started = performance.now();
   try {
     code = await (engine === 'Nimony' ? runNimony : runNim)(files, source, format, options, project);
   } catch (error) {
-    if (error.name === 'ExitStatus') code = error.status;
-    else if (error.message !== '') failure = (error.message || String(error)) + '\n';
+    if (record(error) && error.name === 'ExitStatus' && typeof error.status === 'number') code = error.status;
+    else if (!(error instanceof Error && error.message === '')) failure = messageOf(error) + '\n';
   }
   // A compile-time quit(0) throws ExitStatus before emit() runs.
   if (code === 0 && format !== 'run' && generated === undefined) {
@@ -571,7 +634,7 @@ self.onmessage = async ({ data }) => {
   // Emscripten may translate a thrown print callback into errno 29 (EIO).
   // Never compare a truncated stream or a host error as program stdout.
   if (bytesWritten > maxBytes) {
-    postMessage({
+    reply({
       version: protocol,
       type: 'result',
       format,
@@ -584,7 +647,7 @@ self.onmessage = async ({ data }) => {
     });
   } else {
     const result = generated ?? stdout.preview();
-    postMessage({
+    reply({
       version: protocol,
       type: 'result',
       format,

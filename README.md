@@ -607,7 +607,7 @@ a build leaves the previous deployment in place.
   update `tools/linux_notices.py` for changes to the hosted source set.
 - **Nimony** is a separate, experimental wasm32 target. The stable version
   is pinned in `tools/nimony.py`. At build time, the native driver prepares standard modules
-  for the standalone target. In the browser `web/src/workers/worker.js` passes user
+  for the standalone target. In the browser `web/src/workers/worker.ts` passes user
   input through real WASM tools: `webparse` (Nifler) → `nimsem` (type checking)
   → `shoggoth` (lowering and dead-code elimination) → `jorogumo` (WASM emission).
   The worker routes writes to stdout and stderr separately. This is not a
@@ -642,7 +642,10 @@ ruff format --check tools
 ```
 
 ESLint checks the application, workers and tests with zero warnings allowed.
-TypeScript uses the strict type-aware rules. Prettier handles Astro, Svelte,
+All application code in `web/src/` uses strict TypeScript, including Svelte
+scripts and both classic workers. The browser and workers have separate type
+environments. ESLint applies type-aware rules and rejects JavaScript source
+files and untyped Svelte scripts there. Prettier handles Astro, Svelte,
 JavaScript, TypeScript, CSS and JSON. Run `npm run format` and `ruff format tools`
 to apply formatting. Generated files and vendored CodeMirror are excluded.
 

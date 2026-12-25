@@ -1,12 +1,25 @@
-const $ = (selector) => document.querySelector(selector);
+import { element as $ } from './dom.ts';
+import type { initNavigation } from './navigation.ts';
+
+interface Commands {
+  navigation: ReturnType<typeof initNavigation>;
+  format: () => Promise<void>;
+  share: () => Promise<string>;
+  copy: (text: string, message: string) => Promise<void>;
+  notice: (message: string) => void;
+  view: (name: 'editor') => void;
+  signal: AbortSignal;
+}
+type Action = [string, string | (() => void | Promise<void>), string?];
+
 const params = new URLSearchParams(location.search);
 const root = document.documentElement;
 export const embedded = params.get('embed') === '1';
 
-function setTheme(theme) {
+function setTheme(theme: string | null) {
   const light = theme === 'light';
   root.dataset.theme = light ? 'light' : 'dark';
-  $('meta[name=theme-color]').content = light ? '#f5f7fa' : '#1a1c20';
+  $('meta[name=theme-color]', HTMLMetaElement).content = light ? '#f5f7fa' : '#1a1c20';
 }
 
 let theme = params.get('theme');
@@ -20,37 +33,41 @@ if (!theme && !embedded) {
 setTheme(theme);
 if (embedded) {
   root.dataset.embed = '';
-  const brand = $('.brand');
+  const brand = $('.brand', HTMLAnchorElement);
   brand.target = '_blank';
   brand.rel = 'noopener';
   brand.title = 'Open this example in NimPlay';
 }
 
-export function initCommands({ navigation, format, share, copy, notice, view, signal }) {
-  const dialog = $('#command-palette'),
-    search = $('#command-search'),
+export function initCommands({ navigation, format, share, copy, notice, view, signal }: Commands) {
+  const dialog = $('#command-palette', HTMLDialogElement),
+    search = $('#command-search', HTMLInputElement),
     list = $('#command-list');
-  const trigger = $('#commands');
-  let active;
+  const trigger = $('#commands', HTMLButtonElement);
+  let active: HTMLElement | null = null;
   if (embedded) {
     $('.brand').onclick = async (event) => {
       event.preventDefault();
       const tab = window.open();
-      if (!tab) return notice('Allow popups or use Share to copy a link.');
+      if (!tab) {
+        notice('Allow popups or use Share to copy a link.');
+        return;
+      }
       tab.opener = null;
       try {
         tab.location.replace(await share());
       } catch (error) {
         tab.close();
-        notice(error.message);
+        notice(error instanceof Error ? error.message : String(error));
       }
     };
   }
   function toggleTheme() {
-    setTheme(root.dataset.theme === 'light' ? 'dark' : 'light');
+    const next = root.dataset.theme === 'light' ? 'dark' : 'light';
+    setTheme(next);
     if (!embedded) {
       try {
-        localStorage.setItem('nimplay:theme', root.dataset.theme);
+        localStorage.setItem('nimplay:theme', next);
       } catch {
         /* For this page only. */
       }
@@ -59,22 +76,24 @@ export function initCommands({ navigation, format, share, copy, notice, view, si
   async function embed() {
     try {
       const url = new URL(await share());
-      url.search = new URLSearchParams({ embed: '1', theme: root.dataset.theme });
+      url.search = new URLSearchParams({ embed: '1', theme: root.dataset.theme ?? 'dark' }).toString();
       const src = url.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
       await copy(
         `<iframe title="Nim Playground" src="${src}" width="100%" height="600" loading="lazy"></iframe>`,
         'Embed code copied',
       );
     } catch (error) {
-      notice(error.message);
+      notice(error instanceof Error ? error.message : String(error));
     }
   }
 
-  function select(index) {
+  function select(index: number) {
     const count = list.children.length;
     if (!count) return;
     if (active) active.ariaSelected = 'false';
-    active = list.children[(index + count) % count];
+    const option = list.children[(index + count) % count];
+    if (!(option instanceof HTMLElement)) return;
+    active = option;
     active.ariaSelected = 'true';
     search.setAttribute('aria-activedescendant', active.id);
     active.scrollIntoView({ block: 'nearest' });
@@ -85,7 +104,7 @@ export function initCommands({ navigation, format, share, copy, notice, view, si
     list.replaceChildren();
     active = null;
     search.removeAttribute('aria-activedescendant');
-    const actions = [
+    const actions: Action[] = [
       ['Go to definition', navigation.definition, 'F12'],
       ['Module dependency graph', navigation.graph],
       ['Browse standard library', navigation.stdlib],
@@ -112,10 +131,10 @@ export function initCommands({ navigation, format, share, copy, notice, view, si
     ];
     for (const [label, action, shortcut] of actions) {
       if (!label.toLowerCase().includes(query)) continue;
-      const button = typeof action === 'string' && $(action);
+      const button = typeof action === 'string' && $(action, HTMLButtonElement);
       if (button && (button.disabled || (embedded && action === '#projects'))) continue;
       const option = document.createElement('div');
-      option.id = 'command-' + list.children.length;
+      option.id = `command-${list.children.length}`;
       option.setAttribute('role', 'option');
       option.textContent = label;
       if (shortcut) {
@@ -126,7 +145,7 @@ export function initCommands({ navigation, format, share, copy, notice, view, si
       option.onclick = () => {
         dialog.close();
         if (button) button.click();
-        else action();
+        else if (typeof action === 'function') void action();
       };
       list.append(option);
     }
@@ -139,11 +158,11 @@ export function initCommands({ navigation, format, share, copy, notice, view, si
     if (!active) return;
     if (event.key === 'Enter') active.click();
     else if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
-      select(Array.prototype.indexOf.call(list.children, active) + (event.key === 'ArrowDown' ? 1 : -1));
+      select([...list.children].indexOf(active) + (event.key === 'ArrowDown' ? 1 : -1));
     } else return;
     event.preventDefault();
   };
-  dialog.querySelector('button').onclick = () => dialog.close();
+  $('button', HTMLElement, dialog).onclick = () => dialog.close();
   trigger.disabled = false;
   trigger.onclick = () => {
     search.value = '';
@@ -154,7 +173,7 @@ export function initCommands({ navigation, format, share, copy, notice, view, si
   document.addEventListener(
     'keydown',
     (event) => {
-      if (event.repeat || event.altKey || $('dialog[open]')) return;
+      if (event.repeat || event.altKey || document.querySelector('dialog[open]')) return;
       if ((event.ctrlKey || event.metaKey) && event.code === 'KeyK') trigger.click();
       else if (event.key === 'F12') navigation.definition();
       else return;
