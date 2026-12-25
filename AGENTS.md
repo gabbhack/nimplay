@@ -54,7 +54,7 @@ Use local fixtures. Run `NIMPLAY_LIVE_PACKAGES=1` only when explicitly requested
 
 ## Generated files
 
-Edit generators, not `build/`, `public/compilers/`, `public/sw.js` or `dist/`. Leave vendored `public/codemirror/` alone unless explicitly required. Generate the offline manifest from final assets and deploy the exact tested `dist/`, including licenses and corresponding sources.
+Edit generators, not `build/`, `public/compilers/`, `public/sw.js` or `dist/`. Leave vendored `public/codemirror/` alone unless explicitly required. Use `tools/static_site.py` to minify only the distribution copies and generate the offline manifest from final assets and deploy the exact tested `dist/`, including licenses and corresponding sources.
 
 ## Before finishing
 
