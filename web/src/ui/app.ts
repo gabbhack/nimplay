@@ -10,7 +10,6 @@ import { initCommands, embedded } from './commands.ts';
 import { type Pane, captureProject, toPortableState, toRunInput } from '../domain/project.ts';
 import { shareURL } from '../infrastructure/share.ts';
 import { initPackages, packageNames, packageSnapshot, packageLocks } from './package-selection.svelte.ts';
-import { runtime } from '../application/runtime.ts';
 import { createEditor } from './editor.ts';
 import { element } from './dom.ts';
 import type { projectStorage, ProjectCommands } from '../infrastructure/projects.ts';
@@ -283,7 +282,7 @@ export function start({
 
   async function load() {
     const aborted = () => signal.aborted;
-    await initPackages(changed);
+    await initPackages(changed, signal);
     if (aborted()) return;
     const { loadState } = history;
     await history.restore(embedded ? undefined : projectsView.init({ getState, loadState, notice }));
@@ -340,7 +339,6 @@ export function start({
       for (const item of workspace.compilers[0]?.store.inventory ?? []) item.request?.abort();
       if (cacheChanges) cacheChanges.onmessage = null;
       destroy();
-      void runtime.dispose();
     },
     { once: true },
   );

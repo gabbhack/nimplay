@@ -23,7 +23,7 @@ Migrate one behavior at a time. Keep one implementation and one owner per state 
 - **Vite** (`web/vite.config.mjs`) builds one static page. Keep relative URLs and classic workers. Require no application server.
 - **Svelte 5** (`web/src/ui/`): own presentation, local runes and DOM lifetimes. Preserve CodeMirror documents, undo history, focus and selections. Never share DOM ownership with legacy handlers.
 - **Strict TypeScript** (`web/src/domain/`): keep resolution, snapshots, flags and resource rules pure. Domain imports must work without DOM, network, storage or an Effect runtime.
-- **Effect** (`web/src/application/`): orchestrate I/O, typed failures, retries, cancellation and scoped cleanup. Start with package installation. Keep browser services and Effect Schema validation in `web/src/infrastructure/`.
+- **Operations** (`web/src/application/`) take an explicit abort signal. Keep one owner for each request and release slots, workers and timers in `finally`. Handle typed failures at the caller. `initPackages` opens package storage and closes it on workspace teardown. Keep Effect Schema validation in `web/src/infrastructure/`.
 - **Workers** (`web/src/workers/`): version message contracts. Preserve classic `importScripts` compatibility until tested. Wire interruption to `AbortSignal` and explicit worker termination.
 
 ## Invariants
