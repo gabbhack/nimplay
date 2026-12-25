@@ -141,6 +141,40 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     assert.equal(await source(fresh), 'echo "edited"');
   });
 
+  test('Projects: Back and Forward restore drafts when a named project reuses the same URL', async (t) => {
+    const page = await open(t);
+    const base = page.url();
+    page.on('dialog', (dialog) => dialog.accept());
+    await setSource(page, 'echo 11');
+    await page.click('#projects');
+    await page.click('#close-projects');
+    const first = await page.evaluate(() => history.state.nimplayDraft);
+    await page.goto(base + '#b=ZWNobyAyMg');
+    const waitForSource = (text) =>
+      page.waitForFunction(
+        (value) => document.querySelector('.CodeMirror').CodeMirror.getValue() === value,
+        text,
+        { timeout: 3000 },
+      );
+    await waitForSource('echo 22');
+    await page.click('#projects');
+    await page.fill('#project-name', 'Second');
+    await page.click('#save-project');
+    await page.click('#close-projects');
+    await page.click('#projects');
+    await page.getByRole('button', { name: 'Open Second' }).click();
+    assert.equal(page.url(), base);
+    const second = await page.evaluate(() => history.state.nimplayDraft);
+    assert.notEqual(first, second);
+    await setSource(page, 'echo 23');
+    await page.goBack();
+    await waitForSource('echo 11');
+    assert.equal(await page.evaluate(() => history.state.nimplayDraft), first);
+    await page.goForward();
+    await waitForSource('echo 23');
+    assert.equal(await page.evaluate(() => history.state.nimplayDraft), second);
+  });
+
   test('Projects: Back and Forward restore entry drafts across reload and tolerate deletion and opt-out', async (t) => {
     const page = await open(t, '#b=ZWNobyAxMA');
     const first = page.url(),
