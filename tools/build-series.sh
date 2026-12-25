@@ -20,7 +20,8 @@ extract_source() {
 
 built=false
 part=0
-while read -r sha archive; do
+while read -r sha release; do
+  archive=${release##*/}
   version=${archive#nim-}
   version=${version%-linux_x64.tar.xz}
   if [[ $series == nimony || $series == devel || $series == formatter ]]; then
@@ -39,7 +40,8 @@ while read -r sha archive; do
   fi
   echo "Building $target with Nim $version"
   if [[ ! -f build/$archive ]] || ! echo "$sha  build/$archive" | sha256sum --check --status; then
-    curl -fsSL --retry 3 --retry-all-errors "https://nim-lang.org/download/$archive" -o "$work/$archive"
+    curl -fsSL --retry 2 "https://github.com/nim-lang/nightlies/releases/download/$release" -o "$work/$archive" ||
+      curl -fsSL --retry 3 --retry-all-errors "https://nim-lang.org/download/$archive" -o "$work/$archive"
     echo "$sha  $work/$archive" | sha256sum --check
     mkdir -p build
     mv "$work/$archive" "build/$archive"
