@@ -17,7 +17,7 @@ def offline(site):
         'compilers/fflate.js',
         'compilers/wabt/wabt.js',
     ]
-    for folder in ('assets', 'codemirror', '_astro'):
+    for folder in ('assets', 'codemirror'):
         paths.extend(
             path.relative_to(site).as_posix() for path in (site / folder).rglob('*') if path.is_file()
         )
