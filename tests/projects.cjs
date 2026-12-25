@@ -15,7 +15,7 @@ async function download(page, selector) {
   return readFile(await (await saved).path());
 }
 
-module.exports = ({ sharedProject, test, assert, open, source, setSource, addFile, packages }) => {
+module.exports = ({ sharedProject, test, assert, open, run, source, setSource, addFile, packages }) => {
   test('Projects: local data remains accessible when the compiler catalog fails', async (t) => {
     const page = await open(t);
     await page.route('**/compilers/index.json', (route) => route.fulfill({ status: 404 }));
@@ -751,6 +751,35 @@ module.exports = ({ sharedProject, test, assert, open, source, setSource, addFil
     });
   }
 
+  test('Share saves edits to the previous draft on codec failure and ordinary reload', async (t) => {
+    const page = await open(t);
+    const base = page.url();
+    await setSource(page, 'echo 10');
+    await page.click('#projects');
+    await page.click('#close-projects');
+    const key = await page.evaluate(() => history.state.nimplayDraft);
+    const saved = () => page.evaluate((id) => JSON.parse(localStorage.getItem(id)).source, key);
+    assert.equal(await saved(), 'echo 10');
+    const pending = Promise.withResolvers();
+    await page.route('**/compilers/fflate.js', pending.resolve);
+    await page.goto(base + compact);
+    const route = await pending.promise;
+    await setSource(page, 'echo 11');
+    await route.abort();
+    await page.getByRole('alert').waitFor();
+    assert.equal(await saved(), 'echo 11');
+    assert.equal(await page.evaluate(() => history.state.nimplayDraft), undefined);
+    await setSource(page, 'echo 12');
+    await page.unroute('**/compilers/fflate.js');
+    await reload(page);
+    assert.equal(await source(page), sample);
+    assert.equal(await saved(), 'echo 12');
+    await page.goBack();
+    await page.waitForSelector('#share:enabled');
+    assert.equal(await source(page), 'echo 12');
+    assert.equal(await page.evaluate(() => history.state.nimplayDraft), key);
+  });
+
   test('Share retry asks before discarding settings and reloads on confirmation', async (t) => {
     const page = await open(t);
     await page.click('#flags');
@@ -878,25 +907,21 @@ module.exports = ({ sharedProject, test, assert, open, source, setSource, addFil
     await route.continue();
   });
 
-  for (const action of ['Share', 'Copy embed code']) {
-    test('Share ignores an older ' + action + ' after a newer Shift-click', async (t) => {
-      const page = await open(t);
-      const pending = Promise.withResolvers();
-      await page.route('**/compilers/fflate.js', pending.resolve);
-      await page.evaluate(() => {
-        window.copies = [];
-        navigator.clipboard.writeText = async (value) => window.copies.push(value);
-      });
-      await setSource(page, sample);
-      if (action === 'Share') await page.click('#share');
-      else {
-        await page.keyboard.press('Control+k');
-        await page.keyboard.type('embed');
-        await page.keyboard.press('Enter');
-      }
-      const route = await pending.promise;
-      await setSource(page, 'echo "newer"');
-      await page.click('#share', { modifiers: ['Shift'] });
+  async function delayShare(page, action = 'Share') {
+    const pending = Promise.withResolvers();
+    await page.route('**/compilers/fflate.js', pending.resolve);
+    await page.evaluate(() => {
+      window.copies = [];
+      navigator.clipboard.writeText = async (value) => window.copies.push(value);
+    });
+    if (action === 'Share') await page.click('#share');
+    else {
+      await page.keyboard.press('Control+k');
+      await page.keyboard.type('embed');
+      await page.keyboard.press('Enter');
+    }
+    const route = await pending.promise;
+    return async () => {
       await page.waitForFunction(() => window.copies.length);
       await route.continue();
       const copies = await page.evaluate(async () => {
@@ -905,10 +930,48 @@ module.exports = ({ sharedProject, test, assert, open, source, setSource, addFil
         return window.copies;
       });
       assert.equal(copies.length, 1);
-      assert.match(new URL(copies[0]).hash, /^#[bz]=/);
-      assert.equal((await sharedProject(copies[0])).files.get('main.nim'), 'echo "newer"');
+      return copies[0];
+    };
+  }
+
+  for (const action of ['Share', 'Copy embed code']) {
+    test('Share ignores an older ' + action + ' after a newer Shift-click', async (t) => {
+      const page = await open(t);
+      await setSource(page, sample);
+      const release = await delayShare(page, action);
+      await setSource(page, 'echo "newer"');
+      await page.click('#share', { modifiers: ['Shift'] });
+      const link = await release();
+      assert.match(new URL(link).hash, /^#[bz]=/);
+      assert.equal((await sharedProject(link)).files.get('main.nim'), 'echo "newer"');
     });
   }
+
+  test('Share cannot overwrite copied output', { skip: !nim }, async (t) => {
+    const page = await open(t, '#v=' + nim.id);
+    await setSource(page, 'echo 42');
+    await run(page);
+    const release = await delayShare(page);
+    await page.click('.copy');
+    assert.equal(await release(), '42\n');
+  });
+
+  const checks = packages.filter((c) => c.engine === 'Nim' && !c.revision && c.formats.includes('check'));
+  test('Share cannot overwrite a copied regression report', { skip: checks.length < 2 }, async (t) => {
+    const page = await open(t);
+    await setSource(page, 'echo 42');
+    // Keep the codec deadline independent of the time taken by the two compilers.
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 1000);
+    const release = await delayShare(page);
+    await page.click('#regression');
+    await page.selectOption('#regression-from', checks[1].id);
+    await page.selectOption('#regression-to', checks[0].id);
+    await page.click('#regression-start');
+    await page.click('#regression-copy', { timeout: 60000 });
+    await page.clock.resume();
+    assert.match(await release(), /\[Open in NimPlay\]/);
+  });
 
   test('Share terminates a silent worker and copies the gzip fallback', async (t) => {
     const page = await open(t);

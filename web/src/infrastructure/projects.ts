@@ -158,12 +158,17 @@ export function projectStorage(
   let key: string | undefined,
     saved: string | null | undefined,
     timer: number | undefined,
-    deferred = false,
     url = location.href,
     position = historyEntry().nimplayPosition;
 
   const currentEntry = () => url === location.href && position === historyEntry().nimplayPosition;
   const autosave = () => localStorage.getItem(preference) !== 'off';
+
+  // The editor can still belong to the previous entry while a share link is loading.
+  function attachDraft() {
+    if (key && currentEntry() && historyEntry().nimplayDraft !== key)
+      history.replaceState({ ...historyEntry(), nimplayDraft: key }, '');
+  }
 
   function flush() {
     if (!timer) return;
@@ -178,26 +183,20 @@ export function projectStorage(
       if (!url.includes('#')) localStorage.setItem(latest, id);
       key = id;
       saved = text;
-      if (currentEntry() && historyEntry().nimplayDraft !== id) {
-        history.replaceState({ ...historyEntry(), nimplayDraft: id }, '');
-      }
+      attachDraft();
     } catch (error) {
       report(error);
     }
   }
   function changed() {
     if (!enabled()) return;
-    // Decoding an incoming share link can leave the old editor active.
-    deferred = !currentEntry();
-    if (deferred) return;
     clearTimeout(timer);
     try {
-      // Reserve a separate key while this entry is still current. Navigation
-      // can freeze its state before the next debounced write.
+      // Reserve the key before navigation can freeze the entry ahead of the debounced write.
       if (!key || (!timer && localStorage.getItem(key) !== saved)) {
         key = `${draftPrefix}${Date.now()}`;
         saved = null;
-        history.replaceState({ ...historyEntry(), nimplayDraft: key }, '');
+        attachDraft();
       }
     } catch (error) {
       report(error);
@@ -220,7 +219,6 @@ export function projectStorage(
   function cancelAutosave() {
     clearTimeout(timer);
     timer = undefined;
-    deferred = false;
   }
   function openedLink(draft?: { id: string; text: string } | null) {
     cancelAutosave();
@@ -228,8 +226,7 @@ export function projectStorage(
     saved = draft?.text;
     url = location.href;
     position = historyEntry().nimplayPosition;
-    if (key && historyEntry().nimplayDraft !== key)
-      history.replaceState({ ...historyEntry(), nimplayDraft: key }, '');
+    attachDraft();
     close();
   }
   function open(state: unknown, draft?: string) {
@@ -263,9 +260,7 @@ export function projectStorage(
     open,
     list,
     cancelAutosave,
-    resumeAutosave() {
-      if (deferred) changed();
-    },
+    attachDraft,
     autosave,
     autosaveKey: preference,
     setAutosave: (checked: boolean) => localStorage.setItem(preference, checked ? 'on' : 'off'),
