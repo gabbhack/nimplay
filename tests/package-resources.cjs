@@ -10,7 +10,7 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
   const headers = { 'access-control-allow-origin': '*' };
   const index = ['kit', 'helper'].map(name => ({ name, method: 'git', url: `https://github.com/example/${name}` }));
   const snapshot = page => page.evaluate(async () => {
-    const { packageLocks, packageSnapshot } = await import('./assets/package-manager.js?v=11');
+    const { packageLocks, packageSnapshot } = await import(window.workspace || './assets/package-manager.js?v=11');
     return { locks: packageLocks(), names: packageSnapshot().map(pkg => pkg.name) };
   });
 
@@ -274,7 +274,7 @@ proc show*() =
       await page.clock.install();
       for (const seconds of [30, 120]) {
         if (seconds === 120) await page.check('.linux-display');
-        await page.route('**/assets/worker.js?*', async route => {
+        await page.route(/\/worker(?:-[\w-]+)?\.js(?:\?|$)/, async route => {
           await page.clock.fastForward(31000);
           if (seconds === 120) {
             assert.doesNotMatch(await page.innerText('.state'), /Failed/);

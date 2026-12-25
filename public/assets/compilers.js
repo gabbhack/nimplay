@@ -3,7 +3,7 @@ import { parseFlags } from './flags.js';
 // A digest in each cache key keeps rebuilds separate. Inventory reports
 // completeness; only loading and checking the bytes verifies an installation.
 export const mb = bytes => (bytes / 1e6).toFixed(1) + ' MB';
-const base = new URL('../compilers/', import.meta.url);
+const base = new URL('compilers/', document.baseURI);
 const cacheName = 'nimplay-compilers-v1';
 const revisionKey = cacheName + ':catalog';
 

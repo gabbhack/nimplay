@@ -1,7 +1,7 @@
 export async function initOffline() {
   const button = document.querySelector('#offline');
   const status = document.querySelector('#offline-status');
-  const scope = new URL('../', import.meta.url).href;
+  const scope = new URL('./', document.baseURI).href;
   const script = scope + 'sw.js';
   let registration;
 

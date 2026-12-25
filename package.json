@@ -2,14 +2,24 @@
   "name": "nimplay-browser-tests",
   "private": true,
   "scripts": {
-    "test": "node --test tests/browser.cjs"
+    "test": "node --test tests/browser.cjs",
+    "build": "astro build --root web && python3 tools/build.py site",
+    "check": "tsc --noEmit -p web && tsc --noEmit -p web/tsconfig.worker.json && astro check --root web && svelte-check --workspace web --tsconfig ./tsconfig.json"
   },
   "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@astrojs/svelte": "9.1.7",
     "@bjorn3/browser_wasi_shim": "0.4.2",
     "@live-codes/clang-wasm": "0.3.0",
+    "@types/node": "24.19.5",
+    "astro": "7.5.3",
+    "effect": "3.22.6",
     "esbuild-wasm": "0.28.2",
     "fflate": "0.8.3",
     "playwright": "1.57.0",
+    "svelte": "5.63.0",
+    "svelte-check": "4.8.2",
+    "typescript": "5.9.3",
     "unkernel": "0.3.0-261211-8c60aa6",
     "wabt": "1.0.39",
     "wland": "0.1.0-261208-e72f4c9"
