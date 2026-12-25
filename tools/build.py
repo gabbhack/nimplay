@@ -161,6 +161,7 @@ def site():
     dest = ROOT / 'dist'
     for name in ('compilers', 'codemirror'):
         shutil.copytree(PACKAGES.parent / name, dest / name, dirs_exist_ok=True)
+    shutil.copy(ROOT / 'LICENSE', dest)
     (dest / 'assets').mkdir(exist_ok=True)
     for name in ('CNAME', 'manifest.webmanifest', 'assets/logo.svg', 'assets/logo_bw.png'):
         shutil.copy(PACKAGES.parent / name, dest / name)

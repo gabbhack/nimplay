@@ -1,5 +1,6 @@
 {
   "name": "nimplay-browser-tests",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {

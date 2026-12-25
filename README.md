@@ -1,7 +1,7 @@
 # NimPlay
 
-Run a Nim project in a browser and compare its output or generated code
-across compiler versions. Forked from [PMunch's playground](https://github.com/PMunch/nim-playground-frontend/).
+Run Nim and Nimony in your browser. Compare output and generated code across
+compiler versions. NimPlay was inspired by [PMunch's Nim Playground](https://github.com/PMunch/nim-playground-frontend/).
 
 [Open NimPlay](https://nimplay.eu.org/), choose **Examples → Linux · Paint**
 and press **Run** to draw next to the code that creates the canvas.
@@ -668,3 +668,9 @@ these network-dependent checks are not part of CI.
 ```sh
 NIMPLAY_LIVE_PACKAGES=1 node --test --test-name-pattern='Live packages:' tests/browser.cjs
 ```
+
+## License
+
+NimPlay is available under the [MIT License](LICENSE). Third-party components,
+including CodeMirror, the compilers and the Linux and WASI toolchains, retain
+their own licenses.
