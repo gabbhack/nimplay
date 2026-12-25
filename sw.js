@@ -1,19 +1,20 @@
-const revision = "a204c0ed235e097ff69f09fbef4d897cbca015d47119697b934bf7ccfc13d9ce";
+const revision = "5fc92c14d7ce59dd718e72813b5ede1212d9cb96e3e4865ec141bc3c7581f061";
 const files = {
   "assets/format-worker-B02zmzcc.js": "sha256-ktkZKS3VrjULYwdp088tbiFZ88+n/+WHbkhEcu/Vs/E=",
-  "assets/index-BCMD3LEO.css": "sha256-fddH8ZsnVKhv4PskLUQreMCP3nsxKz4z6qizlZbzVGc=",
-  "assets/index-DEzXXsyU.js": "sha256-PbAUfRLcmy+2PEg85gUFph41akyHbYZTqSqeiKAef78=",
+  "assets/index-C_Dn8Rd2.js": "sha256-xX3M/DZHBI/CpUhXMig7D9RqJH8A333xyR89OLzU25k=",
+  "assets/index-pFjxeV4Q.css": "sha256-pQpUJ5U2zeIQKXzQbGEdjDO2K/GSibnTckVhAUxNagU=",
   "assets/logo.svg": "sha256-VAdzz10Bvhx5pYZ/MU+Hx08/v/M7xHTj14+1K7fRUFQ=",
   "assets/logo_bw.png": "sha256-mPOJYd2o3n3YtpxKFEJiKXlIFShqqiqdMUweb9jCZ4U=",
+  "assets/share-v1-5LzPe2Y8.js": "sha256-4w5o+W/kpXmaVnG4SM+gjTEQzpU0Aq8KX4hjwY6uIYE=",
   "assets/worker-DGNv86qa.js": "sha256-xhgfxJouIT+ZEXZaKLNmHwD/Bg1rCAcJKLQQ7q6wFec=",
-  "assets/workspace-C8D5KOOy.js": "sha256-63UMqq9WQgOO4Q5Oy20cM6PFcWFqQLFVY7CkGxXSwtI=",
+  "assets/workspace-8tRz8EOX.js": "sha256-kjeAOHuaZvrZmRKCn3/f52FHERX6OGTsFtF0PM1oeg0=",
   "codemirror/lib/codemirror.css": "sha256-lgNzTerrLvE+CLNm4/unIBGiwxrvEQHY8qcolXWsIUA=",
   "codemirror/lib/codemirror.js": "sha256-Eamre4U8hFACuR364NorpTUlQS44UTft+4JU/y+a8m8=",
   "codemirror/mode/nim/nim.js": "sha256-O1Qx9ry2U76jN1VXKy34bOW0S9bonmjQCT5PmTDGLv0=",
   "compilers/fflate.js": "sha256-RzhppE0Lxm1BsIEva9gKeZeWDcW5eizVb+fgkGDX5Jo=",
-  "compilers/index.json": "sha256-V6Ne/xal/5De5OozC+JlNkFoW2e4N97+VOnW1x2Ep9Q=",
+  "compilers/index.json": "sha256-tTa18TUMghEQ6TXgVTV2R4lKAUtG9iGeUpAFna2EXW0=",
   "compilers/wabt/wabt.js": "sha256-zs8Gq1xlw7fAW6/mAbu6YaReSTmInFxRNR6IF6wG9I0=",
-  "index.html": "sha256-+TpIbb6SiP2Knlirtjnp/VS2SOrgMnOxgMPwGpW2kaQ=",
+  "index.html": "sha256-3eU0f1zDZlHt1C8GUCZg6si9KHBn309Jcd50UIWYMdk=",
   "manifest.webmanifest": "sha256-U0DBcDbZ1r+qy8LB3HdF6i9Azoe61236iMYD5//b2Pg="
 };
 // The build supplies the file digests and revision for one complete release.
