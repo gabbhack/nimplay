@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#1a1c20" />
+    <title>Nim Playground</title>
+    <meta
+      name="description"
+      content="Run Nim and Nimony in your browser and compare output and generated code across compiler versions. Inspired by PMunch's Nim Playground."
+    />
+    <link rel="license" href="LICENSE" />
+    <link rel="license" href="THIRD-PARTY-NOTICES.md" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="assets/logo_bw.png" />
+    <link vite-ignore rel="stylesheet" href="codemirror/lib/codemirror.css" />
+    <script vite-ignore src="codemirror/lib/codemirror.js"></script>
+    <script vite-ignore src="codemirror/mode/nim/nim.js"></script>
+  </head>
+  <body data-view="editor">
+    <p id="fallback">Loading NimPlay… If the editor does not appear, reload the page.</p>
+    <script type="module" src="./src/start.ts"></script>
+  </body>
+</html>

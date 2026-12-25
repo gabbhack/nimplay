@@ -1,9 +1,10 @@
 """Cross-build a single-file Nimony toolchain. No native tools ship to clients."""
+
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tarfile
+from pathlib import Path
 
 from common import BUILD, ROOT, fetch, pack
 
@@ -31,8 +32,11 @@ def prepare_sources(revision):
     subprocess.run(['tar', 'xzf', archive, '--strip-components=1', '-C', SOURCE], check=True)
     parser = SOURCE / 'src/nifler/nimparser'
     pin = (parser / 'upstream.commit').read_text().split()[0]
-    fetch(f'https://raw.githubusercontent.com/nim-lang/Nim/{pin}/compiler/parser.nim',
-          parser / 'parser.nim', 'aa8284f2cf16d806102f17c727038e5b194e98b03650eca12b5607b15f78bf53')
+    fetch(
+        f'https://raw.githubusercontent.com/nim-lang/Nim/{pin}/compiler/parser.nim',
+        parser / 'parser.nim',
+        'aa8284f2cf16d806102f17c727038e5b194e98b03650eca12b5607b15f78bf53',
+    )
     shutil.copy(ROOT / 'src/webparse.nim', SOURCE / 'src/nifler')
     # The upstream memory ceiling (2 GiB) is one past high(int) on wasm32.
     backend = SOURCE / 'src/jorogumo/jorogumo.nim'
@@ -48,14 +52,32 @@ def prepare_library(dest):
     # computes the dependency graph and prepares both checked and lowered NIF.
     for tool in ['nifmake/nifmake', 'nimony/nimony', 'nifler/nifler', *TOOLS[1:]]:
         name = Path(tool).name
-        subprocess.run(['nim', 'c', '--hints:off', '-d:release', '--opt:none',
-                        '--parallelBuild:4', f'--nimcache:{BUILD}/native/{name}',
-                        f'--out:{BIN / name}', f'src/{tool}.nim'], cwd=SOURCE, check=True)
+        subprocess.run(
+            [
+                'nim',
+                'c',
+                '--hints:off',
+                '-d:release',
+                '--opt:none',
+                '--parallelBuild:4',
+                f'--nimcache:{BUILD}/native/{name}',
+                f'--out:{BIN / name}',
+                f'src/{tool}.nim',
+            ],
+            cwd=SOURCE,
+            check=True,
+        )
     env = dict(os.environ, PATH=str(BIN) + os.pathsep + os.environ['PATH'])
     (SOURCE / 'main.nim').write_text(f'import std/[{IMPORTS}]\necho 0\n')
-    subprocess.run([BIN / 'nimony', 'w', '--stdcache:stdcache', '--nimcache:cache',
-                    '-o:unused.wasm', 'main.nim'], cwd=SOURCE, env=env, check=True)
-    version = subprocess.check_output([BIN / 'nimony', '--version'], stderr=subprocess.STDOUT, text=True).split()[0]
+    subprocess.run(
+        [BIN / 'nimony', 'w', '--stdcache:stdcache', '--nimcache:cache', '-o:unused.wasm', 'main.nim'],
+        cwd=SOURCE,
+        env=env,
+        check=True,
+    )
+    version = subprocess.check_output(
+        [BIN / 'nimony', '--version'], stderr=subprocess.STDOUT, text=True
+    ).split()[0]
     files = {}
     # .s.nif indexes contain byte offsets. Relocate the absolute toolchain
     # prefix without moving any subsequent bytes; MEMFS normalizes repeated /.

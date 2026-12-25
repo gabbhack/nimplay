@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 
 module.exports = ({ test, open, packages }) => {
-  const nim = packages.filter(pkg => pkg.engine === 'Nim');
-  test('explorer highlighting preserves source text and leaves check results plain', async t => {
+  const nim = packages.filter((pkg) => pkg.engine === 'Nim');
+  test('explorer highlighting preserves source text and leaves check results plain', async (t) => {
     const page = await open(t);
     const samples = {
       macro: ['inc counter, 1', '.cm-builtin'],
@@ -12,8 +12,8 @@ module.exports = ({ test, open, packages }) => {
       wat: ['(func $test (result i32) i32.const 0)', '.cm-type'],
       check: ['Check passed.\n', null],
     };
-    await page.evaluate(async samples => {
-      const { highlight } = await import('./assets/highlight.js');
+    await page.evaluate(async (samples) => {
+      const { highlight } = await import(window.workspace);
       const root = document.querySelector('.output');
       for (const [format, [text]] of Object.entries(samples)) {
         const code = document.createElement('code');
@@ -31,18 +31,21 @@ module.exports = ({ test, open, packages }) => {
     }
   });
 
-  test('Nim explorers use the selected frontend and separate diagnostics from reports',
-    { skip: !nim.length }, async t => {
+  test(
+    'Nim explorers use the selected frontend and separate diagnostics from reports',
+    { skip: !nim.length },
+    async (t) => {
       const page = await open(t);
       const seen = new Set();
       for (const { id, formats } of nim) {
-        for (const format of ['ast', 'typed', 'macro', 'arc', 'check']) assert.ok(formats.includes(format), id);
+        for (const format of ['ast', 'typed', 'macro', 'arc', 'check'])
+          assert.ok(formats.includes(format), id);
         const series = id.includes('.') ? id.slice(0, id.lastIndexOf('.')) : id;
         if (seen.has(series)) continue;
         seen.add(series);
-        const reports = await page.evaluate(async id => {
-          const { catalog } = await import('./assets/compilers.js');
-          const compiler = (await catalog(() => {})).find(item => item.id === id);
+        const reports = await page.evaluate(async (id) => {
+          const { catalog } = await import(window.workspace);
+          const compiler = (await catalog(() => {})).find((item) => item.id === id);
           const source = `import std/macros, example
 macro twice(x: untyped): untyped =
   result = quote do: (\`x\` + \`x\`)
@@ -80,14 +83,17 @@ quit(21)`;
         assert.match(reports.arc.output, /--expandArc: demo[\s\S]*=destroy/, id);
         assert.equal(reports.check.output, 'Check passed.\n', id);
       }
-    });
+    },
+  );
 
-  test('AST parses without resolving names and incomplete reports never signal success',
-    { skip: !nim.length }, async t => {
+  test(
+    'AST parses without resolving names and incomplete reports never signal success',
+    { skip: !nim.length },
+    async (t) => {
       const page = await open(t);
-      const [tree, failed, missing, invalid, stopped] = await page.evaluate(async id => {
-        const { catalog } = await import('./assets/compilers.js');
-        const compiler = (await catalog(() => {})).find(item => item.id === id);
+      const [tree, failed, missing, invalid, stopped] = await page.evaluate(async (id) => {
+        const { catalog } = await import(window.workspace);
+        const compiler = (await catalog(() => {})).find((item) => item.id === id);
         const bad = 'echo undefinedName';
         return [
           await compiler.start(bad, 'ast'),
@@ -105,5 +111,6 @@ quit(21)`;
         assert.equal(result.code, 1);
         assert.equal(result.output, '');
       }
-    });
+    },
+  );
 };

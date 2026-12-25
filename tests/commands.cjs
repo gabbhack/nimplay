@@ -5,7 +5,7 @@ module.exports = ({ test, assert, open, run, source, setSource, packages }) => {
     await page.keyboard.press('Enter');
   }
 
-  test('Commands: keyboard selection, Escape, theme persistence and compact layout', async t => {
+  test('Commands: keyboard selection, Escape, theme persistence and compact layout', async (t) => {
     const page = await open(t);
     const original = await source(page);
     await page.click('#editor');
@@ -23,7 +23,13 @@ module.exports = ({ test, assert, open, run, source, setSource, packages }) => {
     await page.reload();
     await page.waitForSelector('#run:enabled');
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'light');
-    for (const [width, height] of [[320, 568], [320, 460], [390, 844], [768, 840], [1032, 680]]) {
+    for (const [width, height] of [
+      [320, 568],
+      [320, 460],
+      [390, 844],
+      [768, 840],
+      [1032, 680],
+    ]) {
       await page.setViewportSize({ width, height });
       assert.ok(await page.isVisible('#commands svg'));
       if (width <= 520 && height <= 480) {
@@ -40,7 +46,27 @@ module.exports = ({ test, assert, open, run, source, setSource, packages }) => {
     assert.ok(await page.isVisible('#flag-settings'));
   });
 
-  test('Commands: embed preserves a runnable project without reading or overwriting local drafts', async t => {
+  test('Commands: the embed link opens the edited project when the catalog fails', async (t) => {
+    const page = await open(t);
+    const id = packages[0].id;
+    await setSource(page, 'echo 10');
+    await page.click('#projects');
+    await page.route('**/compilers/index.json', (route) => route.fulfill({ status: 404 }));
+    await page.goto(page.url() + '?embed=1&theme=light#b=ZWNobyAyMg&v=' + id + '&flags=-d:demo');
+    await page.getByText('Compiler catalog unavailable.', { exact: false }).first().waitFor();
+    await setSource(page, 'echo "embed"');
+    const opened = page.context().waitForEvent('page');
+    await page.click('.brand', { button: 'middle' });
+    const full = await opened;
+    await full.waitForSelector('#run:enabled');
+    assert.equal(new URL(full.url()).search, '');
+    assert.equal(await source(full), 'echo "embed"');
+    assert.equal(await full.evaluate(() => window.opener), null);
+    assert.equal(await full.inputValue('.compiler'), id);
+    assert.equal(await full.getAttribute('#flags', 'title'), '-d:demo');
+  });
+
+  test('Commands: embed preserves a runnable project without reading or overwriting local drafts', async (t) => {
     const page = await open(t);
     const code = 'when not declared(echo): import std/syncio\necho "<Nim & WASM>"';
     const id = packages[0].id;
@@ -51,7 +77,11 @@ module.exports = ({ test, assert, open, run, source, setSource, packages }) => {
     await lesson.goto(page.url() + '?theme=light#v=' + id);
     await lesson.waitForSelector('#run:enabled');
     await setSource(lesson, code);
-    await lesson.evaluate(() => { navigator.clipboard.writeText = async value => { window.snippet = value; }; });
+    await lesson.evaluate(() => {
+      navigator.clipboard.writeText = async (value) => {
+        window.snippet = value;
+      };
+    });
     await command(lesson, 'embed');
     await lesson.waitForFunction(() => window.snippet);
     const snippet = await lesson.evaluate(() => window.snippet);
@@ -62,14 +92,16 @@ module.exports = ({ test, assert, open, run, source, setSource, packages }) => {
     host.setDefaultTimeout(15000);
     await host.goto(page.url().replace('127.0.0.1', 'localhost') + 'examples/');
     const requests = [];
-    host.on('request', req => requests.push(req.url()));
+    host.on('request', (req) => requests.push(req.url()));
     await host.setContent(snippet);
     const frame = host.frames()[1];
     await frame.waitForSelector('#run:enabled');
     assert.equal(await frame.getAttribute('html', 'data-theme'), 'light');
     assert.ok(await frame.isHidden('#projects'));
     assert.equal(await source(frame), code);
-    assert.ok(!requests.some(url => url.includes('.wasm') || url.includes('https:') || url.includes('<Nim')));
+    assert.ok(
+      !requests.some((url) => url.includes('.wasm') || url.includes('https:') || url.includes('<Nim')),
+    );
     await run(frame);
     assert.equal(await frame.textContent('.output'), '<Nim & WASM>\n');
     await setSource(frame, 'echo 2');

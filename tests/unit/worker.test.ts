@@ -1,0 +1,107 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { isReply, type WorkerResult } from '../../web/src/infrastructure/worker-replies.ts';
+import { parseFlags } from '../../web/src/domain/flags.ts';
+import { isJob, type Job } from '../../web/src/workers/requests.ts';
+import { protocol } from '../../web/src/workers/protocol.ts';
+
+void test('worker replies require a known version, event type and payload', () => {
+  const valid = {
+    version: protocol,
+    type: 'result',
+    format: 'js',
+    code: 0,
+    output: '',
+    stderr: '',
+    diagnostics: [],
+  } satisfies WorkerResult;
+  assert.ok(isReply(valid));
+  const testCase = { input: '', expected: '', actual: '', code: 0, escaped: true };
+  const symbol = { name: 'write', kind: 'function' };
+  const full = {
+    ...valid,
+    cases: [testCase],
+    compiled: true,
+    truncated: false,
+    escaped: false,
+    trap: '',
+    linux: false,
+    bridgeWarning: '',
+    inputIgnored: true,
+    compileMs: 1.5,
+    runMs: 2,
+    wasm: new Blob(),
+    nif: new Blob(),
+    imports: [{ ...symbol, module: 'wasi' }],
+    exports: [symbol],
+  } satisfies Required<WorkerResult>;
+  assert.ok(isReply(full));
+  for (const [field, value] of Object.entries(full)) {
+    const invalid = typeof value === 'string' ? false : typeof value === 'boolean' ? 1 : 'wrong type';
+    assert.ok(!isReply({ ...full, [field]: invalid }), field);
+  }
+  for (const invalid of [
+    { code: Number.MAX_SAFE_INTEGER + 1 },
+    { diagnostics: Array<unknown>(1) },
+    { wasm: { size: 0 } },
+    { nif: new Uint8Array() },
+    { imports: [symbol] },
+    { exports: [{ ...symbol, name: null }] },
+    { cases: [{ ...testCase, code: 0.5 }] },
+    { cases: [{ ...testCase, escaped: 'yes' }] },
+  ])
+    assert.ok(!isReply({ ...valid, ...invalid }));
+  assert.ok(!isReply({ ...valid, version: 0 }));
+  assert.ok(!isReply({ ...valid, diagnostics: [{}] }));
+  assert.ok(!isReply({ version: protocol, type: 'stage', stage: 'Done' }));
+  assert.ok(
+    !isReply({
+      version: protocol,
+      type: 'frame',
+      frame: { width: 800, height: 450, data: new Uint8Array(1) },
+    }),
+  );
+  assert.ok(isReply({ version: protocol, type: 'formatted', output: 'discard' }));
+  assert.ok(!isReply({ output: 'discard' }));
+});
+
+void test('display and PCM events require matching dimensions and binary views', () => {
+  const frame = { width: 800, height: 450, data: new Uint8ClampedArray(800 * 450 * 4) };
+  assert.ok(isReply({ version: protocol, type: 'frame', frame }));
+  assert.ok(!isReply({ version: protocol, type: 'frame', frame: { ...frame, width: 801 } }));
+  const format = { rate: 48000, channels: 2, frameBytes: 4 };
+  const pcm = { format, frames: 2, data: new Uint8Array(8) };
+  assert.ok(isReply({ version: protocol, type: 'pcm', pcm }));
+  for (const change of [{ frames: 1 }, { data: pcm.data.buffer }, { format: { ...format, channels: 3 } }])
+    assert.ok(!isReply({ version: protocol, type: 'pcm', pcm: { ...pcm, ...change } }));
+});
+
+void test('worker checks incoming job structure and binary handles before starting a tool', () => {
+  const valid: Job = {
+    engine: 'Nim',
+    source: 'echo 42',
+    format: 'run',
+    options: parseFlags(''),
+    files: { 'nim.data': new ArrayBuffer(4) },
+    project: {
+      linux: { mode: 'single' },
+      packages: [{ name: 'kit', files: [{ path: 'kit.nim', data: new Blob() }] }],
+    },
+  };
+  assert.ok(isJob(valid));
+  assert.ok(isJob({ ...valid, packageC: false }));
+  assert.ok(isJob({ ...valid, bridgeVersion: 1, packageC: true }));
+  assert.ok(!isJob({ ...valid, bridgeVersion: 0 }));
+  assert.ok(!isJob({ ...valid, bridgeVersion: 1.5 }));
+  assert.ok(!isJob({ ...valid, packageC: 'false' }));
+  assert.ok(!isJob({ ...valid, format: '' }));
+  assert.ok(!isJob({ ...valid, files: { 'nim.data': { byteLength: 4 } } }));
+  assert.ok(
+    !isJob({
+      ...valid,
+      project: { packages: [{ name: 'kit', files: [{ path: 'kit.nim', data: { size: 4 } }] }] },
+    }),
+  );
+  assert.ok(!isJob({ ...valid, project: { cases: [{ input: 42 }] } }));
+  assert.ok(!isJob({ ...valid, project: { linux: { mode: 'other' } } }));
+});

@@ -1,0 +1,61 @@
+# NimPlay agent guide
+
+Read [MIGRATION_PLAN.md](MIGRATION_PLAN.md) for the task order and acceptance criteria. Check [README.md](README.md) for user-visible behavior and toolchain prerequisites. Fix reproducible bugs in the active implementation.
+
+## Project map
+
+Vite builds `web/index.html` in `dist/`. `web/src/start.ts` mounts `ui/Playground.svelte`, which loads the workspace on demand.
+
+- `web/src/ui/{workspace,panes,inputs}.svelte.ts` own reactive workspace, pane and input state. `Playground.svelte`, `Pane.svelte`, `Output.svelte` and `Inputs.svelte` render it. `ExamplePicker.svelte` and `Lesson.svelte` handle examples and tutorial notes.
+- `web/src/ui/app.ts` wires commands and startup. `history.ts` tracks project restoration, the saved settings and navigation. `execution.ts` coordinates runs. Keep direct DOM work for CodeMirror in `editor.ts` and `project.ts`, large output in `output.ts` and `diff.ts`, and Linux devices in `linux.ts`.
+- `web/src/ui/{Packages,Compilers,Projects,Regression,Flags}.svelte` own their dialogs. `web/src/ui/package-selection.svelte.ts` tracks project pins and mounted packages. `web/src/examples/` contains the bundled examples.
+- `web/src/domain/` owns project snapshots, flags, package resolution and Nimble literals. `web/src/infrastructure/` owns share links, payload validation, HTTP and storage. `web/src/application/packages.ts` coordinates installation for `Packages.svelte`.
+- `web/src/application/{run-job,scheduler}.ts` own FIFO jobs. `web/src/infrastructure/{compiler-cache,worker-client}.ts` own shared downloads and worker lifetimes. Protocol and classic workers live in `web/src/workers/`.
+- `src/webnim.nim`, `src/webparse.nim`: compiler bridges. `src/{wasi,linux,display}.js`: runtime adapters. `tools/`: Python builds and SDK inputs.
+- `tests/browser.cjs` registers the Playwright suites. `tests/fixtures.cjs` starts the server and browser.
+
+## Architecture rules
+
+Use strict TypeScript throughout `web/src/`, including `<script lang="ts">` in Svelte. Keep browser and worker type environments separate.
+
+Migrate one behavior at a time. Keep one implementation and one owner per state value. Use temporary adapters, then remove the replaced path. Keep unrelated refactors out of bug fixes.
+
+- **Vite** (`web/vite.config.mjs`) builds one static page. Keep relative URLs and classic workers. Require no application server.
+- **Svelte 5** (`web/src/ui/`): own presentation, local runes and DOM lifetimes. Preserve CodeMirror documents, undo history, focus and selections. Never share DOM ownership with legacy handlers.
+- **Strict TypeScript** (`web/src/domain/`): keep resolution, snapshots, flags and resource rules pure. Domain imports must work without DOM, network or storage.
+- **Operations** (`web/src/application/`) take an explicit abort signal. Keep one owner for each request and release slots, workers and timers in `finally`. Handle typed failures at the caller. `initPackages` opens package storage and closes it on workspace teardown. Validate unknown data before updating state. Reuse domain checks and the worker guards in `web/src/workers/requests.ts` where the formats match.
+- **Workers** (`web/src/workers/`): version message contracts. Preserve classic `importScripts` compatibility until tested. Wire interruption to `AbortSignal` and explicit worker termination.
+
+## Invariants
+
+- Keep user code and output in the browser. Never run code or download dependencies on link open. Never execute Nimble scripts. Require approval for unregistered repositories.
+- Keep project pins independent of the shared cache. Never substitute HEAD for a requested ref. Commit graph changes atomically; keep network waits outside IndexedDB transactions.
+- Build portable project state in `ui/app.ts`. Filter mounted package files once in `domain/project.ts` when preparing a run. Capture one snapshot before queuing and use it for the regression issue link too. Preserve FIFO, SMP slot costs and independent Stop. Cancelling one pane must not abort another pane's shared download. Run must work without the library browser index.
+- Enable sharing only after project restoration, even if the catalog is unavailable. Preserve the requested development revision when duplicating or saving a pane.
+- Isolate runs and test cases. Keep build inputs out of runtime files. Never silently change generation to execution.
+- Preserve `#b=`, `#z=`, Nim Directory links, ZIP/JSON, drafts and offline use. Disable draft restoration and autosave in `?embed=1`.
+
+## Build and test
+
+Run from the repository root with Node 24.20.0 with npm 11.19.0 and Python 3.10+. Run `node tools/npm-policy.mjs origin/master` against the PR base before `npm ci`. Verify with `npm audit signatures` and `npm audit --include=dev --audit-level=high`. Install Chromium with `node_modules/.bin/playwright install chromium` or set `CHROMIUM` to its executable.
+
+Browser tests require `public/compilers/index.json` and matching artifacts. Reuse compatible builds. Build missing or changed bridges with `python3 tools/build.py nim` or `python3 tools/build.py nimony`. Refresh the catalog with `python3 tools/build.py index` after changing compiler packages, SDK inputs or the display worker protocol. This does not rebuild compiler bridges.
+
+```sh
+# Focused example; adjust the pattern to the changed behavior.
+node --test --test-name-pattern='^(Packages:|Locks:)' tests/browser.cjs
+# Full suite for the installed catalog; CI assembles the full matrix.
+npm test
+```
+
+Run `npm run lint`, `npm run format:check`, `npm run check`, `npm run test:unit`, `ruff check tools` and `ruff format --check tools` without browser or catalog. Install Ruff from `requirements-dev.txt`. Run `npm run build` after generating the catalog and after every frontend change. Use `nimble frontend` for both steps. Check upgrades with `NIMPLAY_PREVIOUS_SITE=build/previous npm run test:upgrade` using a complete saved release. Browser checks serve `dist/` unless `NIMPLAY_SITE` points to a different build. On an idle host use `node tests/startup.cjs path/to/baseline path/to/control dist` for cold navigation and `node --test tests/measure.cjs` for the first Linux SDL2 frame with Nim 2.4.4.
+
+Use local fixtures. Run `NIMPLAY_LIVE_PACKAGES=1` only when explicitly requested.
+
+## Generated files
+
+Edit generators, not `build/`, `public/compilers/`, `public/sw.js` or `dist/`. Leave vendored `public/codemirror/` alone unless explicitly required. Use `tools/static_site.py` to minify only the distribution copies and generate the offline manifest from final assets and deploy the exact tested `dist/`, including licenses and corresponding sources.
+
+## Before finishing
+
+Add a failing regression test for each behavior fix, then verify it passes. Run affected suites and `git diff --check`. Report checks, skips and missing prerequisites. Update this guide when ownership, paths or commands change.

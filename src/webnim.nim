@@ -223,6 +223,6 @@ proc generate(format: string) =
       for unit in conf.toCompile:
         if CfileFlag.External in unit.flags:
           paths.add normalizedPath(unit.cname.string)
-      if paths.len > 0: writeFile("/out/package-c", paths.join("\n"))
+      writeFile("/out/package-c", paths.join("\n"))
 
 generate(paramStr(1))

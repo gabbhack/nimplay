@@ -12,5 +12,6 @@ task wasm, "Build the current Nim compiler and shared WASI toolchain for the bro
 task nimony, "Cross-compile the pinned Nimony toolchain for the browser":
   exec "python3 tools/build.py nimony"
 
-task frontend, "Regenerate the catalog of locally built compilers":
+task frontend, "Build the local catalog and static playground in dist":
   exec "python3 tools/build.py index"
+  exec "npm run build"
