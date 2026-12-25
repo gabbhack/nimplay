@@ -11,6 +11,7 @@ import subprocess
 from common import BUILD, ROOT
 
 PACKAGES = ROOT / 'public/compilers'
+BRIDGE_VERSION = 1  # Linux always writes package-c, even with no external units.
 
 
 def run(*args, cwd=ROOT, **opts):
@@ -63,7 +64,7 @@ def describe(folder, engine, version, files, formats, revision=None):
     entry = {'id': folder.name, 'engine': engine, 'version': version,
              'formats': formats, 'files': metadata(folder, files)}
     if engine == 'Nim':
-        entry['linux'] = True
+        entry.update(linux=True, bridgeVersion=BRIDGE_VERSION, packageC=True)
     if revision:
         entry['revision'] = revision
     (folder / 'package.json').write_text(json.dumps(entry, indent=2) + '\n')
@@ -111,6 +112,10 @@ def catalog():
     # merges the version-specific artifacts. Nimony remains independent.
     nim = [e for e in entries if e['engine'] == 'Nim']
     if nim:
+        for entry in nim:
+            if entry.get('bridgeVersion') != BRIDGE_VERSION or entry.get('packageC') is not True:
+                entry['packageC'] = False
+                print(f"Warning: rebuild {entry['id']} for Linux package C support (bridge v{BRIDGE_VERSION}).")
         from wasi import build
         folder = PACKAGES / 'wasi'
         shared = metadata(folder, build(folder))

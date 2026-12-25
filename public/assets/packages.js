@@ -1,4 +1,5 @@
 import { raw, get, repositoryFiles, listingPin, readFile } from './package-files.js?v=1';
+import { resourcePath, resourceKind } from './package-resources.js';
 
 const key = name => name.toLowerCase().replace(/_/g, '');
 const validPath = path => /^\w[\w.+-]*(?:\/\w[\w.+-]*)*$/.test(path);
@@ -151,7 +152,13 @@ const nimFile = path => /\.nim(?:ble)?$/.test(path);
 async function sources({ repo, prefix = '', name }, signal, revision, ref) {
   if (!repo) throw Error('Only GitHub git repositories are supported.');
   const listing = await repositoryFiles(repo, signal, revision, ref);
-  let paths = listing.entries.filter(f => f.path.startsWith(prefix) && validPath(f.path));
+  const skipped = [];
+  function skip(path, reason) {
+    if (skipped.length < 3) skipped.push(`Skipped ${path.slice(0, 100)}: ${reason}`);
+    return false;
+  }
+  const entries = listing.entries.filter(({ path }) => typeof path === 'string' && path.startsWith(prefix));
+  let paths = entries.filter(({ path }) => resourcePath(path));
   const read = file => readFile(listing, file, signal);
   let { sha } = listing;
   if (!sha) {
@@ -160,6 +167,11 @@ async function sources({ repo, prefix = '', name }, signal, revision, ref) {
     // never add files to those projects that their authors didn't pin.
     paths.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
     sha = await listingPin(paths, listing.tag);
+    if (revision && sha !== revision) {
+      // Older pins excluded paths containing spaces or non-ASCII characters.
+      paths = paths.filter(f => validPath(f.path));
+      sha = await listingPin(paths, listing.tag);
+    }
     if (revision && sha !== revision && revision.startsWith('cdn-')) {
       paths = paths.filter(f => nimFile(f.path));
       sha = await listingPin(paths);
@@ -175,17 +187,27 @@ async function sources({ repo, prefix = '', name }, signal, revision, ref) {
   const useSrc = !hasRoot && modules.some(f => f.path.startsWith(prefix + 'src/'));
   if (dir?.startsWith('/')) throw Error('Unsupported srcDir.');
   const src = dir == null ? (useSrc ? 'src' : '') : dir.replace(/^\.(?:\/|$)/, '').replace(/\/$/, '');
-  if (src && !validPath(src)) throw Error('Unsupported srcDir.');
+  if (src && !resourcePath(src)) throw Error('Unsupported srcDir.');
   const root = prefix + (src ? src + '/' : '');
   const allowed = new Set(extensions ?? defaults);
+  const inSource = path => path.startsWith(root) &&
+    (src || !/^(?:tests?|examples?|docs?|benchmarks?|tools)\//i.test(path.slice(root.length)));
+  const extension = path => path.match(/\.([\w+-]+)$/)?.[1]?.toLowerCase();
   const files = paths.filter(({ path }) => {
-    if (!path.startsWith(root) || (!src && /^(?:tests?|examples?|docs?|benchmarks?|tools)\//i.test(path.slice(root.length)))) return false;
-    if (path.endsWith('.nim')) return true;
-    const ext = path.match(/\.([\w+-]+)$/)?.[1]?.toLowerCase();
-    return ext && !['nim', 'nims', 'nimble'].includes(ext) && allowed.has(ext);
+    if (!inSource(path)) return false;
+    const kind = resourceKind(path);
+    if (kind === 'module') return true;
+    const ext = extension(path);
+    if (!allowed.has(ext)) return false;
+    return kind !== 'unsupported' || skip(path, ext === 'c' ? 'only lowercase .c is C' : 'unsupported extension');
   });
+  if (paths.length !== entries.length) {
+    for (const { path } of entries) {
+      if (inSource(path) && allowed.has(extension(path)) && !resourcePath(path)) skip(path, 'unsupported path');
+    }
+  }
   if (!files.some(f => f.path.endsWith('.nim'))) throw Error('No Nim sources found.');
-  return { sha, requires, files, root, read };
+  return { sha, requires, files, root, read, skipped };
 }
 
 export const packageLimit = 128;

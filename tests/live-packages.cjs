@@ -15,7 +15,7 @@ module.exports = ({ test, assert, open }) => {
     await row.getByText('Remove', { exact: true }).or(page.locator('#package-status.failed')).waitFor();
     assert.ok(!await page.isVisible('#package-status.failed'), await page.textContent('#package-status'));
     await page.click('#close-packages');
-    return page.evaluate(async () => (await import('./assets/package-manager.js?v=10')).packageLocks());
+    return page.evaluate(async () => (await import('./assets/package-manager.js?v=11')).packageLocks());
   }
 
   async function gui(t, name, pins, source, mode = 'single', flags = '') {

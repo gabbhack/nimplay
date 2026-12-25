@@ -1441,7 +1441,7 @@ async function cachedFiles(page) {
 // with stale tab-local state, not just BroadcastChannel's fast path.
 async function ignoreCacheUpdates(...pages) {
   await Promise.all(pages.map(page => page.evaluate(async () => {
-    const { cacheChanges } = await import('./assets/compilers.js?v=12');
+    const { cacheChanges } = await import('./assets/compilers.js?v=13');
     if (cacheChanges) cacheChanges.onmessage = null;
   })));
 }

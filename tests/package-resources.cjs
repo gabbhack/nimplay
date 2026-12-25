@@ -10,7 +10,7 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
   const headers = { 'access-control-allow-origin': '*' };
   const index = ['kit', 'helper'].map(name => ({ name, method: 'git', url: `https://github.com/example/${name}` }));
   const snapshot = page => page.evaluate(async () => {
-    const { packageLocks, packageSnapshot } = await import('./assets/package-manager.js?v=10');
+    const { packageLocks, packageSnapshot } = await import('./assets/package-manager.js?v=11');
     return { locks: packageLocks(), names: packageSnapshot().map(pkg => pkg.name) };
   });
 
@@ -33,15 +33,111 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
 
   function github(responses, name, files, ref = 'HEAD') {
     const tree = Object.entries(files).map(([path, body]) => {
-      responses.set(`https://raw.githubusercontent.com/${name}/${sha}/${path}`, { body });
+      responses.set(new URL(`https://raw.githubusercontent.com/${name}/${sha}/${path}`).href, { body });
       return { type: 'blob', path, size: Buffer.byteLength(body) };
     });
     responses.set(api(name, ref), { json: { tree, sha } });
     return tree;
   }
 
+  function linuxRun(page, source, resources, id = '2.4.4', cases) {
+    return page.evaluate(async ({ id, source, resources, cases }) => {
+      const { catalog } = await import(window.workspace || './assets/compilers.js');
+      const compiler = (await catalog(() => {})).find(p => p.id === id);
+      const files = Object.entries(resources).map(([path, text]) => ({ path, data: new Blob([text]) }));
+      return compiler.start(source, 'run', '', { linux: { mode: 'single' }, packages: [{ name: 'kit', files }], cases });
+    }, { id, source, resources, cases });
+  }
+
+  const series = new Set();
+  for (const pkg of packages.filter(p => p.linux && p.packageC !== false)) {
+    const release = pkg.revision ? pkg.id : pkg.version.split('.').slice(0, 2).join('.');
+    if (series.has(release)) continue;
+    series.add(release);
+    test(`Packages: Linux .compile on Nim ${pkg.id}`, async t => {
+      const page = await open(t);
+      const result = await linuxRun(page, 'import kit\necho answer()', {
+        'kit.nim': '{.compile: "answer.c".}\nproc answer*(): cint {.importc.}',
+        'answer.c': 'int answer(void) { return 42; }',
+      }, pkg.id);
+      assert.equal(result.output, '42\n', result.stderr);
+      assert.equal(pkg.bridgeVersion, 1);
+      assert.equal(pkg.packageC, true);
+    });
+  }
+
+  const linux = { skip: !packages.some(p => p.linux && p.id === '2.4.4') };
+  test('Packages: Linux Run and test cases keep build inputs private', linux, async t => {
+    const page = await open(t);
+    const files = { 'kit.h': 'static int answer(void) { return 42; }' };
+    const source = `import std/os
+const header = "/packages/kit/kit.h"
+static: doAssert staticRead(header).len > 0
+proc answer(): cint {.importc, header: header.}
+echo answer(), " ", fileExists("/tmp/1.c"), " ", fileExists("/tmp/nimbase.h"), " ", fileExists(header)
+doAssert not fileExists("/tmp/marker")
+writeFile("/tmp/marker", "x")`;
+    const expected = '42 false false false\n';
+    const single = await linuxRun(page, source, files);
+    assert.equal(single.output, expected, single.stderr);
+    const tests = await linuxRun(page, source, files, '2.4.4', Array(2).fill({ input: '', expected }));
+    assert.deepEqual(tests.cases.map(item => [item.code, item.actual]), [[0, expected], [0, expected]], tests.stderr);
+  });
+
+  test('Packages: long Linux paths support textual C includes without compiling unused units', linux, async t => {
+    const page = await open(t);
+    const file = 'f'.repeat(121) + '.c';
+    const unused = { ['other' + file]: '#error not selected' };
+    const echo = await linuxRun(page, 'echo 42', unused);
+    assert.equal(echo.output, '42\n', echo.stderr);
+    const path = 'folder/'.repeat(40) + file;
+    const result = await linuxRun(page, 'import kit\necho answer()', {
+      ...unused, 'kit.nim': '{.compile: "answer.c".}\nproc answer*(): cint {.importc.}',
+      'answer.c': `#include "${path}"`, [path]: 'int answer(void) { return 42; }',
+    });
+    assert.equal(result.output, '42\n', result.stderr);
+  });
+
+  test('Packages: the worker also rejects invalid cached package paths', linux, async t => {
+    const page = await open(t);
+    const bad = await linuxRun(page, 'echo 42', { '../tmp/1.c': 'malformed' });
+    assert.equal(bad.code, 1);
+    assert.match(bad.stderr, /Invalid package/);
+  });
+
+  test('Packages: preserve mixed-case includes, spaces and Unicode in both toolchains', linux, async t => {
+    const responses = new Map();
+    github(responses, repo, {
+      'kit.nimble': 'installExt = @["h", "inc", "icon", "c"]',
+      'kit.nim': `import std/os
+const icon = staticRead("данные/1 2.icon")
+const header = currentSourcePath.parentDir / "kit.H"
+proc answer*(): cint {.importc, header: header.}
+const first* = ord(icon[0])`,
+      'kit.H': '#include "вложено/answer 2.inc"',
+      'вложено/answer 2.inc': 'static int answer(void) { return 42; }',
+      'данные/1 2.icon': Buffer.from([255, 0]),
+      'bad/../x.h': 'traversal',
+      'win.C': '#error not C',
+    });
+    const { page, requests, download, remove } = await setup(t, '#v=2.4.4', responses);
+    await download();
+    await remove.waitFor();
+    await page.click('#close-packages');
+    page.setDefaultTimeout(35000);
+    await setSource(page, 'import kit\necho first, " ", answer()');
+    for (const target of ['wasi', 'linux']) {
+      await page.selectOption('.runtime', target);
+      await run(page);
+      assert.equal(await page.textContent('.output'), '255 42\n');
+    }
+    assert.ok(!requests.some(url => /x\.h|win\.C/.test(url)));
+    await page.click('#packages');
+    assert.match(await page.textContent('#package-list'), /Skipped .*win\.C/);
+  });
+
   test('Packages: binary staticRead, C headers on both targets and only selected Linux .compile units',
-    { skip: !packages.some(p => p.linux && p.id === '2.4.4') }, async t => {
+    linux, async t => {
       const responses = new Map();
       const folder = 'native/' + 'nested/'.repeat(13);
       const tree = github(responses, repo, {
@@ -202,6 +298,23 @@ proc show*() =
     await download();
     await error(/rate limit reached \(60\/60\).*Retry in 25 min.*jsDelivr.*50 MB/);
     assert.deepEqual(requests, [registry, api(repo, sha), listing(sha)]);
+  });
+
+  test('Packages: old CDN listings cannot acquire newly supported paths', async t => {
+    const responses = new Map();
+    const entries = [['kit.nim', 'discard'], ['kit.h', '/* header */']];
+    const files = [...entries, ['new data.bin', 'new'], ['данные.txt', 'x']].map(([path, body]) =>
+      ({ name: '/' + path, hash: hash(body), size: Buffer.byteLength(body) }));
+    const pinned = entries.map(([path, body]) => [path, hash(body)]).sort();
+    const kit = 'cdn-' + crypto.createHash('sha256').update(JSON.stringify(pinned)).digest('hex');
+    const pins = Buffer.from(JSON.stringify({ kit })).toString('base64url');
+    const base = `https://cdn.jsdelivr.net/gh/${repo}@HEAD/`;
+    responses.set(listing('HEAD'), { json: { files } });
+    for (const [path, body] of entries) responses.set(base + path, { body });
+    const { requests, download, remove } = await setup(t, '#b=&p=kit&r=' + pins, responses);
+    await download();
+    await remove.waitFor();
+    assert.deepEqual(requests.sort(), [registry, listing('HEAD'), base + 'kit.nim', base + 'kit.h'].sort());
   });
 
   for (const ref of [sha, 'v1.2.3']) {
