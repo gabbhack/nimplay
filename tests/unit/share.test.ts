@@ -108,6 +108,7 @@ void test('valid checksums cannot bypass binary bounds or project validation', a
     link([8, 1, 8, ...Buffer.from('main.nim'), 0]), // duplicate main file
     link([16, 17]), // too many test cases
     link([64, 1, 1, 47]), // invalid package name
+    link([128, 1, 1, 97, 0, ...Buffer.alloc(20, 1)]), // revision without a package selection
   ])
     await assert.rejects(readLink(hash, 'local draft'), hash);
 });

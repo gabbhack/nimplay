@@ -191,13 +191,15 @@ function deserialize(bytes: Uint8Array): ProjectState {
   const packages: string[] = [];
   if (fields & 64) for (let n = count(packageLimit); n; n--) packages.push(text());
   const pins = new Map<string, string>();
-  if (fields & 128)
+  if (fields & 128) {
+    requireValid(packages.length);
     for (let n = count(packageLimit); n; n--) {
       const name = text(),
         size = count();
       requireValid(!pins.has(name));
       pins.set(name, size ? text(size) : sha());
     }
+  }
   return {
     source: decoder.decode(take()),
     selected,
