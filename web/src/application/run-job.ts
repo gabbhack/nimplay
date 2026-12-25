@@ -1,10 +1,7 @@
-import * as Effect from 'effect/Effect';
-import type { Scope } from 'effect/Scope';
 import { parseFlags } from '../domain/flags.ts';
 import type { Component, Installation } from '../infrastructure/compiler-cache.ts';
 import { WorkerClient, type Devices } from '../infrastructure/worker-client.ts';
 import type { RunInput } from '../workers/protocol.ts';
-import { runtime } from './runtime.ts';
 import { Scheduler } from './scheduler.ts';
 
 const device = navigator as Navigator & { deviceMemory?: number; userAgentData?: { mobile: boolean } };
@@ -19,8 +16,16 @@ export const jspi =
 export const smp = globalThis.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined';
 export const mb = (bytes: number) => (bytes / 1e6).toFixed(1) + ' MB';
 
+export class DownloadFailure extends Error {
+  readonly component: Component;
+
+  constructor(component: Component, message: string, cause: unknown) {
+    super(message, { cause });
+    this.component = component;
+  }
+}
+
 interface Failure extends Error {
-  component?: Component;
   retries?: { file: Component }[];
   files?: Component[];
 }
@@ -64,7 +69,7 @@ export abstract class CompilerTask {
   protected async perform<A>(
     required: Component[],
     stage: 'Queued' | 'Loading',
-    operation: Effect.Effect<A, Failure, Scope>,
+    operation: (signal: AbortSignal) => Promise<A | Error>,
   ): Promise<A | undefined> {
     if (this.request) return;
     const request = (this.request = new AbortController());
@@ -72,18 +77,18 @@ export abstract class CompilerTask {
     this.stage = stage;
     this.update();
     try {
-      const result = await runtime.runPromise(Effect.either(Effect.scoped(operation)), {
-        signal: request.signal,
-      });
+      const result = await operation(request.signal);
+      if (result instanceof Error) throw result;
+      if (!request.signal.aborted) return result;
+    } catch (cause) {
       if (request.signal.aborted) return;
-      if (result._tag === 'Right') return result.right;
-      const error = result.left;
+      const error: Failure = asError(cause);
       // Only the reported failure needs a retry, not every cancelled sibling.
-      if (error.component) {
+      if (cause instanceof DownloadFailure) {
         const owner =
-          (error.component.layer && this.installation.store.layers[error.component.layer]) ||
+          (cause.component.layer && this.installation.store.layers[cause.component.layer]) ||
           this.installation;
-        error.retries = [error.component.retryFor(owner)];
+        error.retries = [cause.component.retryFor(owner)];
         error.files = owner.files.filter((file) => required.includes(file));
       } else if (stage === 'Loading') {
         // A manager operation can fail before any download (e.g. Web Locks).
@@ -91,8 +96,6 @@ export abstract class CompilerTask {
         error.files = required;
       }
       this.failure = error;
-    } catch (error) {
-      if (!request.signal.aborted) this.failure = asError(error);
     } finally {
       this.request = null;
       this.stage = '';
@@ -105,36 +108,29 @@ export abstract class CompilerTask {
     const installation = this.installation;
     const linux = format === 'run' ? project.linux : undefined;
     const required = installation.filesFor(format, linux);
-    return this.perform(
-      required,
-      'Queued',
-      Effect.gen(this, function* () {
-        const options = yield* Effect.try({
-          try: () => {
-            if (typeof source !== 'string') throw Error('Missing program source.');
-            if (format !== 'run' && !installation.formats.includes(format)) {
-              throw Error(`Unsupported output format for ${installation.name}`);
-            }
-            if (linux) {
-              if (!installation.supportsLinux) throw Error('This compiler does not support Linux ARM64.');
-              if (!jspi) throw Error('Linux requires WebAssembly JSPI. Select WASI or update your browser.');
-              if (linux.mode !== 'single' && !installation.threads)
-                throw Error('Linux threads require Nim 2.4 or newer.');
-              if (linux.mode === 'smp' && !smp)
-                throw Error('Two CPUs require a cross-origin isolated page (COOP/COEP).');
-            }
-            return parseFlags(flags);
-          },
-          catch: asError,
-        });
-        const { engine, bridgeVersion, packageC } = installation;
-        if (engine === 'Linux') return yield* Effect.fail(Error('Select a compiler before running.'));
-        yield* scheduler.acquire(linux?.mode === 'smp');
-        const { files, transfer } = yield* installation.ensureFiles(this, required);
+    return this.perform(required, 'Queued', (signal) => {
+      if (typeof source !== 'string') throw Error('Missing program source.');
+      if (format !== 'run' && !installation.formats.includes(format)) {
+        throw Error(`Unsupported output format for ${installation.name}`);
+      }
+      if (linux) {
+        if (!installation.supportsLinux) throw Error('This compiler does not support Linux ARM64.');
+        if (!jspi) throw Error('Linux requires WebAssembly JSPI. Select WASI or update your browser.');
+        if (linux.mode !== 'single' && !installation.threads)
+          throw Error('Linux threads require Nim 2.4 or newer.');
+        if (linux.mode === 'smp' && !smp)
+          throw Error('Two CPUs require a cross-origin isolated page (COOP/COEP).');
+      }
+      const options = parseFlags(flags);
+      const { engine, bridgeVersion, packageC } = installation;
+      if (engine === 'Linux') throw Error('Select a compiler before running.');
+      return scheduler.run(linux?.mode === 'smp', signal, async () => {
+        const { files, transfer } = await installation.ensureFiles(this, required, signal);
+        signal.throwIfAborted();
         for (const layer of installation.layersFor(linux)) layer.verified = true;
         this.stage = 'Starting';
         this.update();
-        return yield* WorkerClient.compile(
+        return WorkerClient.compile(
           {
             engine,
             bridgeVersion,
@@ -146,14 +142,15 @@ export abstract class CompilerTask {
             project: engine === 'Nim' ? { ...project, linux } : { cases: project.cases },
           },
           transfer,
+          signal,
           (stage) => {
             this.stage = stage;
             this.update();
           },
           devices,
         );
-      }),
-    );
+      });
+    });
   }
 }
 

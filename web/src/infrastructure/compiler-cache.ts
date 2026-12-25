@@ -1,7 +1,5 @@
-import * as Effect from 'effect/Effect';
-import { runtime } from '../application/runtime.ts';
 import type { CompilerSpec, CompilerFile } from '../domain/compiler.ts';
-import { CompilerTask, asError, mb } from '../application/run-job.ts';
+import { CompilerTask, DownloadFailure, asError, mb } from '../application/run-job.ts';
 import type { RunInput } from '../workers/protocol.ts';
 import { readCatalog } from './catalog.ts';
 
@@ -66,9 +64,6 @@ export async function catalog(update: Update) {
     store.cache = null;
     for (const file of store.files.values()) file.cached = false;
   }
-  // A cold ManagedRuntime may start a later fiber before the first caller.
-  // Initialize it before exposing any jobs to keep admission in click order.
-  await runtime.runtime();
   return store.items;
 }
 
@@ -492,7 +487,7 @@ export class Installation extends CompilerTask {
               cause instanceof TypeError && !navigator.onLine
                 ? `Reconnect and retry. This release needs ${files.map((f) => f.name).join(', ')} (${mb(job.transferSize)}).`
                 : asError(cause).message || 'Download failed.';
-            throw Object.assign(Error(message, { cause }), { component: file });
+            throw new DownloadFailure(file, message, cause);
           }
         }),
       );
@@ -597,25 +592,16 @@ export class Installation extends CompilerTask {
     }
   }
 
-  ensureFiles(job: CompilerTask, required: Component[]) {
-    return Effect.async<{ files: Record<string, ArrayBuffer>; transfer: ArrayBuffer[] }, Error>(
-      (resume, signal) => {
-        const transfer: ArrayBuffer[] = [];
-        const done = this.load(job, signal, transfer, required)
-          .finally(() => {
-            for (const file of required) file.release(job);
-          })
-          .then(
-            (data) => {
-              const files = Object.fromEntries([...data].map(([file, bytes]) => [file.name, bytes]));
-              resume(Effect.succeed({ files, transfer }));
-            },
-            (cause: unknown) => resume(Effect.fail(asError(cause))),
-          );
-        // Wait for a cancelled cache write to finish its rollback before freeing the slot.
-        return Effect.promise(() => done);
-      },
-    );
+  async ensureFiles(job: CompilerTask, required: Component[], signal: AbortSignal) {
+    const transfer: ArrayBuffer[] = [];
+    try {
+      // A cancelled cache write must finish its rollback before freeing the slot.
+      const data = await this.load(job, signal, transfer, required);
+      const files = Object.fromEntries([...data].map(([file, bytes]) => [file.name, bytes]));
+      return { files, transfer };
+    } finally {
+      for (const file of required) file.release(job);
+    }
   }
 
   async install(jobs: CompilerTask[] = []) {
@@ -628,7 +614,7 @@ export class Installation extends CompilerTask {
       .map((job) => ({ job, failure: job.failure }));
     const files = new Set(retries.flatMap(({ failure }) => failure?.files ?? []));
     const required = files.size && files.size < this.files.length ? [...files] : this.files;
-    if (await this.perform(required, 'Loading', this.ensureFiles(this, required))) {
+    if (await this.perform(required, 'Loading', (signal) => this.ensureFiles(this, required, signal))) {
       // The pane can start a different run while the dialog is closed.
       for (const { job, failure } of retries) if (job.failure === failure) job.failure = null;
       this.update();

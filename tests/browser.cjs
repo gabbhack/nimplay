@@ -1875,6 +1875,22 @@ test('a failed fallback download does not override a verified installation', asy
   assert.match(await error.textContent(), /HTTP 503/);
 });
 
+test('manager Retry recognizes a returned download failure', async (t) => {
+  const page = await open(t);
+  await page.route(/\.wasm\?/, (route) => route.fulfill({ status: 503 }));
+  const result = await page.evaluate(async () => {
+    const { catalog } = await import(window.workspace);
+    const [compiler] = await catalog(() => {});
+    // Report the domain error as a typed result.
+    const load = compiler.ensureFiles.bind(compiler);
+    compiler.ensureFiles = (...args) => load(...args).catch((error) => error);
+    await compiler.install();
+    return { error: compiler.error, retry: compiler.canRetry(compiler) };
+  });
+  assert.match(result.error, /HTTP 503/);
+  assert.ok(result.retry);
+});
+
 test('a successful manager Retry clears a run download error without running again', async (t) => {
   const pkg = nim || nimony;
   const page = await open(t, '#v=' + pkg.id);
@@ -1910,6 +1926,99 @@ async function trackWorkers(page) {
     };
   });
 }
+
+test('Workers: cancellation, timeout and workspace teardown release workers and timers', async (t) => {
+  const page = await open(t, '#v=' + (nimony || nim).id, { memory: 4 });
+  // Supply the same abort signal as Playground's onMount cleanup.
+  const workspace = await page.evaluate(() => new URL(window.workspace, location).href);
+  await page.route(workspace, (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: `import { start as launch } from '${workspace}?original';
+        export function start(options) {
+          const controller = new AbortController();
+          window.unmount = () => controller.abort();
+          return launch({ ...options, signal: controller.signal });
+        }`,
+    }),
+  );
+  await page.reload();
+  await page.waitForSelector('#run:enabled');
+  await page.clock.install();
+  await page.evaluate(() => {
+    const timers = new Set();
+    const schedule = window.setTimeout,
+      cancel = window.clearTimeout;
+    window.setTimeout = (fn, delay, ...args) => {
+      const id = schedule(fn, delay, ...args);
+      if (delay === 30000) timers.add(id);
+      return id;
+    };
+    window.clearTimeout = (id) => {
+      timers.delete(id);
+      cancel(id);
+    };
+    const workers = (window.workers = []);
+    window.Worker = class extends Worker {
+      postMessage() {
+        // Keep the worker alive without letting it finish the job.
+        workers.push(this);
+      }
+      terminate() {
+        if (this.closed || this.onmessage || this.onerror || this.onmessageerror)
+          throw Error('Worker cleanup');
+        this.closed = true;
+        super.terminate();
+      }
+    };
+    window.active = () => [workers.filter((worker) => !worker.closed).length, timers.size];
+  });
+  const start = async (count) => {
+    await page.click('#run');
+    await page.keyboard.press('Shift+Alt+f');
+    await page.waitForFunction((n) => window.workers.length === n, count);
+    assert.deepEqual(await page.evaluate(() => window.active()), [2, 2]);
+  };
+  await start(2);
+  await page.keyboard.press('Shift+Alt+f');
+  await page.waitForFunction(() => window.workers.length === 3);
+  assert.deepEqual(await page.evaluate(() => window.active()), [2, 2]);
+  await page.clock.fastForward(30000);
+  await page.locator('.output').filter({ hasText: 'Execution timed out' }).waitFor();
+  assert.match(await page.textContent('#notice'), /Formatting timed out/);
+  assert.deepEqual(await page.evaluate(() => window.active()), [0, 0]);
+  await start(5);
+  await page.click('#manage');
+  // Keep the manager waiting on its own lock while both workers are active.
+  const pending = async () =>
+    (await navigator.locks.query()).pending.filter((lock) => lock.name === 'nimplay-compilers-v1').length;
+  await page.evaluate(
+    () =>
+      new Promise((ready) => {
+        navigator.locks.request(
+          'nimplay-compilers-v1',
+          () =>
+            new Promise((release) => {
+              window.release = release;
+              ready();
+            }),
+        );
+      }),
+  );
+  try {
+    if (packages.length > 1) {
+      await page.locator('.entry').getByText('Download', { exact: true }).first().click();
+      await page.waitForFunction(pending);
+    }
+    await page.evaluate(() => window.unmount());
+    assert.deepEqual(
+      [...(await page.evaluate(() => window.active())), await page.evaluate(pending)],
+      [0, 0, 0],
+    );
+  } finally {
+    await page.evaluate(() => window.release());
+  }
+});
 
 const versions = packages
   .filter((p) => p.engine === 'Nim')

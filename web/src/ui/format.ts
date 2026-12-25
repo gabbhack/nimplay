@@ -1,11 +1,13 @@
 import type { Editor } from 'codemirror';
-import * as Effect from 'effect/Effect';
-import { runtime } from '../application/runtime.ts';
 import { WorkerClient } from '../infrastructure/worker-client.ts';
 
 let request: AbortController | undefined;
 
-export async function formatDocument(editor: Editor, notice: (message: string) => void) {
+export async function formatDocument(
+  editor: Editor,
+  notice: (message: string) => void,
+  workspace: AbortSignal,
+) {
   request?.abort();
   const doc = editor.getDoc(),
     source = doc.getValue();
@@ -20,21 +22,19 @@ export async function formatDocument(editor: Editor, notice: (message: string) =
   }
   const generation = doc.changeGeneration();
   const current = (request = new AbortController());
+  const signal = AbortSignal.any([current.signal, workspace]);
   notice('Formatting…');
   try {
-    const result = await runtime.runPromise(Effect.either(Effect.scoped(WorkerClient.format(source))), {
-      signal: current.signal,
-    });
-    if (current.signal.aborted) return;
+    const output = await WorkerClient.format(source, signal);
+    if (signal.aborted) return;
     if (editor.getDoc() !== doc || !doc.isClean(generation)) {
       notice('Module changed. Formatting skipped.');
       return;
     }
-    if (result._tag === 'Left') {
-      notice(result.left.message);
+    if (output instanceof Error) {
+      notice(output.message);
       return;
     }
-    const output = result.right;
     if (!output.trim()) {
       notice('No output from nimpretty.');
       return;
@@ -51,7 +51,7 @@ export async function formatDocument(editor: Editor, notice: (message: string) =
     });
     notice('Formatted with nimpretty.');
   } catch {
-    if (!current.signal.aborted) notice('Formatter unavailable.');
+    if (!signal.aborted) notice('Formatter unavailable.');
   } finally {
     if (request === current) request = undefined;
   }
