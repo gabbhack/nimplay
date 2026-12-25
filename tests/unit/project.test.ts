@@ -106,6 +106,62 @@ void test('invalid project, input, settings, pins and compiler metadata never re
   assert.throws(() => readCatalog([{ ...entry, files: { 'nim.js': { size: -1, sha256: 'a'.repeat(64) } } }]));
 });
 
+void test('settings strip unrelated fields and bound project and pane options', async () => {
+  const linux = { mode: 'threads', audio: false, display: true };
+  const pane = { id: 'devel', revision: sha, linux, inherit: false, target: 'x'.repeat(128) };
+  const settings = { selected: [pane], packages: ['kit'], flags: '' };
+  assert.deepEqual(readSettings({ ...settings, source: 'ignored', modules: [] }), settings);
+  for (const option of [
+    { id: 'a'.repeat(129) },
+    { format: '1' },
+    { target: 'x'.repeat(129) },
+    { revision: sha.slice(1) },
+    { inherit: 0 },
+    { linux: { ...linux, mode: 'other' } },
+    { linux: { ...linux, display: 1 } },
+  ])
+    assert.throws(() => readSettings({ ...settings, selected: [{ ...pane, ...option }] }));
+  assert.throws(() => readSettings({ ...settings, packages: Array(129).fill('kit') }));
+  assert.throws(() => readSettings({ ...settings, selected: Array(7).fill(pane) }));
+  assert.throws(() => validateState({ ...state, modules: [['lib.nim', '', 'extra']] }));
+  await assert.rejects(readLink('#' + 'x'.repeat(1900000), ''));
+});
+
+void test('catalog checks every shared file, digest, layer and compiler capability', () => {
+  const file = { size: 512 * 1024 * 1024, sha256: 'a'.repeat(64), folder: 'wasi', layer: 'core' };
+  const compiler = {
+    id: 'devel',
+    version: '2.5.0',
+    engine: 'Nim',
+    formats: ['js'],
+    files: { 'nim.js': file },
+  };
+  assert.deepEqual(readCatalog([{ ...compiler, ignored: true }]), [compiler]);
+  for (const change of [
+    { size: file.size + 1 },
+    { size: 0 },
+    { size: 0.1 },
+    { sha256: 'z'.repeat(64) },
+    { folder: '../other' },
+    { layer: 'other' },
+  ])
+    assert.throws(() => readCatalog([{ ...compiler, linux: { 'guest.js': { ...file, ...change } } }]));
+  for (const change of [
+    { engine: 'Nimble' },
+    { bridgeVersion: 0 },
+    { packageC: 1 },
+    { revision: 'dev' },
+    { formats: ['../run'] },
+    { files: {} },
+    { linux: null },
+  ])
+    assert.throws(() => readCatalog([{ ...compiler, ...change }]));
+  assert.throws(() => readCatalog([]));
+  assert.throws(() => readCatalog([{ ...compiler, files: { ['__proto__']: file } }]));
+  const files = { ...compiler.files, ['__proto__']: file };
+  assert.deepEqual(Object.keys(readCatalog([{ ...compiler, files }])[0]?.files ?? {}), ['nim.js']);
+});
+
 void test('flag order and diff whitespace options remain explicit', () => {
   assert.equal(normalizeFlags(' -d:danger  --checks:on  '), '-d:danger --checks:on');
   assert.deepEqual(parseFlags('-d:danger --checks:on --boundChecks:off'), {

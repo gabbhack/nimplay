@@ -21,7 +21,6 @@
     "@sveltejs/vite-plugin-svelte": "7.4.0",
     "@types/codemirror": "5.60.18",
     "@types/node": "24.19.5",
-    "effect": "3.22.6",
     "esbuild-wasm": "0.28.2",
     "eslint": "10.17.0",
     "eslint-plugin-svelte": "3.24.1",

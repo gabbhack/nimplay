@@ -12,7 +12,7 @@ export interface PackageFile {
   path: string;
   data: Blob;
 }
-export interface PackageNode<File = PackageFile> extends PackageEntry {
+export interface PackageNode<File = PackageFile> extends Pick<PackageEntry, 'name' | 'repo' | 'external'> {
   dependencies: string[];
   files: File[];
   size: number;
