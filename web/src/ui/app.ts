@@ -6,7 +6,7 @@ import { normalizeFlags } from '../domain/flags.ts';
 import { formatDocument } from './format.ts';
 import type { DiffControls } from './diff.ts';
 import { initNavigation } from './navigation.ts';
-import { initCommands, embedded } from './commands.ts';
+import { initCommands, embedded, embedCode } from './commands.ts';
 import { type Pane, type ProjectState, toRunInput } from '../domain/project.ts';
 import { shareURL } from '../infrastructure/share.ts';
 import { initPackages, packageNames, packageSnapshot, packageLocks } from './package-selection.svelte.ts';
@@ -29,7 +29,7 @@ export interface Controls {
   input: ProgramInputs;
   projectsView: { init(commands: ProjectCommands & Notify): ReturnType<typeof projectStorage> };
   regressionView: {
-    init(commands: ScanCommands & Notify & Pick<Editor, 'copy'> & { compilers: Installation[] }): () => void;
+    init(commands: ScanCommands & Pick<Editor, 'copy'> & { compilers: Installation[] }): () => void;
   };
   flagDialog: { open(pane: PlaygroundPane | undefined, flags: string): void; close(): void };
   editorHost: HTMLElement;
@@ -126,9 +126,9 @@ export function start({
     };
   }
 
-  function projectLink() {
+  function projectLink(legacy = false, request = signal) {
     if (!workspace.restored) throw Error('Wait for the project to load.');
-    return shareURL(getState());
+    return shareURL(getState(), location.href, { legacy, signal: request });
   }
   async function openExample() {
     let tab: Window | null = null;
@@ -143,13 +143,6 @@ export function start({
     }
   }
 
-  async function share() {
-    try {
-      await copy(await projectLink(), 'Link copied');
-    } catch (error) {
-      notice(asError(error).message);
-    }
-  }
   function refreshDownloads(event?: MessageEvent<Parameters<typeof refreshCache>[1]>) {
     // Keep the last known inventory if storage becomes unavailable.
     refreshCache(workspace.compilers, event?.data)
@@ -290,12 +283,11 @@ export function start({
         current: () => panes[0]?.compiler ?? { id: '' },
       });
       initCommands({
-        share: projectLink,
-        notice,
+        embed: () =>
+          copy(async (request) => embedCode(await projectLink(false, request)), 'Embed code copied'),
         signal,
         navigation,
         view,
-        copy,
         format: () => formatDocument(editor, notice, signal),
       });
       const compilers = await catalog(workspace.downloadsChanged);
@@ -305,11 +297,14 @@ export function start({
       closeRegression = regressionView.init({
         compilers,
         copy,
-        notice,
         snapshot(selected) {
           const state = getState(selected);
           state.flags = regressionFlags();
-          return { input: toRunInput(state, packageSnapshot()), link: shareURL(state) };
+          // The report rewrites v and o after the scan identifies the changed pair.
+          return {
+            input: toRunInput(state, packageSnapshot()),
+            link: shareURL(state, location.href, { legacy: true }),
+          };
         },
       });
     } catch (error) {
@@ -333,7 +328,7 @@ export function start({
   return {
     load,
     openExample,
-    share,
+    share: (event: MouseEvent) => copy((request) => projectLink(event.shiftKey, request), 'Link copied'),
     refreshDownloads,
     run,
     shortcut,

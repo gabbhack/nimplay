@@ -152,7 +152,12 @@
   >
     <svg><use href="#download" /></svg>Compilers
   </button>
-  <button id="share" disabled={!workspace.restored} onclick={actions?.share} title="Copy a link to this code">
+  <button
+    id="share"
+    disabled={!workspace.restored}
+    onclick={actions?.share}
+    title="Copy a link to this code. Shift-click for older NimPlay versions."
+  >
     <svg><use href="#link" /></svg>Share
   </button>
   <a class="github" href="https://github.com/gabbhack/nimplay" target="_blank" rel="noopener">GitHub ↗</a>
@@ -360,7 +365,12 @@
     </div>
   </form>
 </dialog>
-<div id="notice" role="status" hidden></div>
+{#if workspace.retryShare}
+  <div class="notice" role="alert">
+    Could not load the shared project. <button onclick={workspace.retryShare}>Reload to retry</button>
+  </div>
+{/if}
+<div id="notice" class="notice" role="status" hidden></div>
 
 <Packages bind:this={packagesView} />
 <Flags bind:this={flagDialog} save={actions?.applyFlags} />

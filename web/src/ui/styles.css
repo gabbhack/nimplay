@@ -567,7 +567,7 @@ footer,
   border-top: 1px solid var(--line);
   font-size: 13px;
 }
-#notice {
+.notice {
   position: fixed;
   z-index: 6;
   background: #363b43;

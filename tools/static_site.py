@@ -36,6 +36,9 @@ def build():
     for name in ('compilers', 'codemirror'):
         shutil.copytree(public / name, dest / name, dirs_exist_ok=True)
     shutil.copy(ROOT / 'LICENSE', dest)
+    with (dest / 'THIRD-PARTY-NOTICES.md').open('a', encoding='utf-8') as notices:
+        notices.write('\n\n## Nim 2.4.4 standard library (share dictionary)\n\n')
+        notices.write((ROOT / 'web/share-v1.LICENSE.txt').read_text(encoding='utf-8'))
     (dest / 'assets').mkdir(exist_ok=True)
     for name in ('CNAME', 'manifest.webmanifest', 'assets/logo.svg', 'assets/logo_bw.png'):
         shutil.copy(public / name, dest / name)

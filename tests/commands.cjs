@@ -85,7 +85,7 @@ module.exports = ({ test, assert, open, run, source, setSource, packages }) => {
     await command(lesson, 'embed');
     await lesson.waitForFunction(() => window.snippet);
     const snippet = await lesson.evaluate(() => window.snippet);
-    assert.ok(snippet.includes('embed=1&amp;theme=light#b=') && !snippet.includes('Local draft'));
+    assert.ok(snippet.includes('embed=1&amp;theme=light#c=1.') && !snippet.includes('Local draft'));
     await lesson.close();
     const before = await page.evaluate(() => JSON.stringify(localStorage));
     const host = await page.context().newPage();

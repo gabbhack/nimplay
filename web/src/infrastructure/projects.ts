@@ -1,3 +1,4 @@
+import { archiveTools } from './fflate.ts';
 import { readSettings } from './share.ts';
 import type { ProjectState } from '../domain/project.ts';
 
@@ -10,18 +11,15 @@ const settingsLimit = 4 * 1024 * 1024;
 const config = 'nimplay.json';
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
+// Distinguish reservations made in the same millisecond. Older clients parse the suffix as a timestamp.
+const draftKey = () => `${draftPrefix}${Date.now()}.${Math.floor(Math.random() * 1e9)}`;
+
 export function download(blob: Blob, name: string) {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
   link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-}
-
-function archiveTools() {
-  return import(/* @vite-ignore */ new URL('compilers/fflate.js', document.baseURI).href) as Promise<
-    typeof import('fflate')
-  >;
 }
 
 async function exportZip({ source, modules, ...settings }: ProjectState) {
@@ -147,10 +145,12 @@ export interface ProjectCommands {
   loadState: (state: unknown) => boolean;
 }
 
+type Draft = { id: string; text: string };
+
 export function historyEntry() {
   const entry: unknown = history.state;
   return entry && typeof entry === 'object'
-    ? (entry as { nimplayDraft?: unknown; nimplayPosition?: unknown })
+    ? (entry as { nimplayDraft?: unknown; nimplayReserved?: unknown; nimplayPosition?: unknown })
     : {};
 }
 
@@ -163,12 +163,27 @@ export function projectStorage(
   let key: string | undefined,
     saved: string | null | undefined,
     timer: number | undefined,
-    deferred = false,
     url = location.href,
     position = historyEntry().nimplayPosition;
 
   const currentEntry = () => url === location.href && position === historyEntry().nimplayPosition;
   const autosave = () => localStorage.getItem(preference) !== 'off';
+
+  // The editor can still belong to the previous entry while a share link is loading.
+  function attachDraft() {
+    if (!key || !currentEntry()) return;
+    const { nimplayDraft, nimplayReserved, ...entry } = historyEntry();
+    if (saved === null) {
+      if (nimplayReserved !== key) history.replaceState({ ...entry, nimplayReserved: key }, '');
+    } else if (nimplayDraft !== key) history.replaceState({ ...entry, nimplayDraft: key }, '');
+  }
+
+  function bindDraft(draft?: Draft) {
+    // The first edit may arrive after navigation has already frozen this history entry.
+    key = draft?.id ?? (enabled() ? draftKey() : undefined);
+    saved = draft?.text ?? null;
+    attachDraft();
+  }
 
   function flush() {
     if (!timer) return;
@@ -177,47 +192,43 @@ export function projectStorage(
     try {
       if (!enabled() || !autosave()) return;
       // Do not overwrite another tab's changes or a draft behind a shared link.
-      const id = key && localStorage.getItem(key) === saved ? key : `${draftPrefix}${Date.now()}`;
+      const id = key && localStorage.getItem(key) === saved ? key : draftKey();
       const text = JSON.stringify(getState());
       localStorage.setItem(id, text);
       if (!url.includes('#')) localStorage.setItem(latest, id);
       key = id;
       saved = text;
-      if (currentEntry() && historyEntry().nimplayDraft !== id) {
-        history.replaceState({ ...historyEntry(), nimplayDraft: id }, '');
-      }
+      attachDraft();
     } catch (error) {
       report(error);
     }
   }
   function changed() {
     if (!enabled()) return;
-    // Decoding an incoming share link can leave the old editor active.
-    deferred = !currentEntry();
-    if (deferred) return;
     clearTimeout(timer);
     try {
-      // Reserve a separate key while this entry is still current. Navigation
-      // can freeze its state before the next debounced write.
-      if (!key || (!timer && localStorage.getItem(key) !== saved)) {
-        key = `${draftPrefix}${Date.now()}`;
-        saved = null;
-        history.replaceState({ ...historyEntry(), nimplayDraft: key }, '');
-      }
+      if (!key || (!timer && localStorage.getItem(key) !== saved)) bindDraft();
     } catch (error) {
       report(error);
       return;
     }
     timer = window.setTimeout(flush, 350);
   }
+  function storedDraft(id: unknown) {
+    if (typeof id !== 'string' || !id.startsWith(draftPrefix)) return;
+    const text = localStorage.getItem(id);
+    if (text) return { id, text };
+  }
   function readDraft(initial: boolean) {
     if (!enabled()) return;
     try {
       if (!autosave()) return;
-      const id = historyEntry().nimplayDraft || (initial && !location.hash && localStorage.getItem(latest));
-      if (typeof id !== 'string' || !id.startsWith(draftPrefix)) return;
-      const text = localStorage.getItem(id);
-      if (text) return { id, text };
+      const { nimplayDraft, nimplayReserved } = historyEntry();
+      if (nimplayDraft) return storedDraft(nimplayDraft);
+      // An unused reservation must not hide a draft saved in another tab.
+      const draft = storedDraft(nimplayReserved);
+      if (draft || !initial || location.hash) return draft;
+      return storedDraft(localStorage.getItem(latest));
     } catch (error) {
       report(error);
     }
@@ -225,22 +236,20 @@ export function projectStorage(
   function cancelAutosave() {
     clearTimeout(timer);
     timer = undefined;
-    deferred = false;
   }
-  function openedLink(draft?: { id: string; text: string } | null) {
+  function openedLink(draft?: Draft) {
     cancelAutosave();
-    key = draft?.id;
-    saved = draft?.text;
     url = location.href;
     position = historyEntry().nimplayPosition;
-    if (key && historyEntry().nimplayDraft !== key)
-      history.replaceState({ ...historyEntry(), nimplayDraft: key }, '');
+    bindDraft(draft);
     close();
   }
   function open(state: unknown, draft?: string) {
     if (!loadState(state)) return;
-    key = draft;
-    if (key) saved = localStorage.getItem(key);
+    if (draft) {
+      key = draft;
+      saved = localStorage.getItem(key);
+    }
     changed();
     flush();
   }
@@ -268,9 +277,7 @@ export function projectStorage(
     open,
     list,
     cancelAutosave,
-    resumeAutosave() {
-      if (deferred) changed();
-    },
+    attachDraft,
     autosave,
     autosaveKey: preference,
     setAutosave: (checked: boolean) => localStorage.setItem(preference, checked ? 'on' : 'off'),
@@ -282,7 +289,10 @@ export function projectStorage(
     remove(id: string) {
       localStorage.removeItem(id);
       if (localStorage.getItem(latest) === id) localStorage.removeItem(latest);
-      if (id === key) key = undefined;
+      if (id === key) {
+        cancelAutosave();
+        bindDraft();
+      }
     },
     save(name: string, replace = false) {
       const id = projectPrefix + name;

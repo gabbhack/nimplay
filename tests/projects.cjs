@@ -15,7 +15,7 @@ async function download(page, selector) {
   return readFile(await (await saved).path());
 }
 
-module.exports = ({ test, assert, open, source, setSource, addFile, packages }) => {
+module.exports = ({ sharedProject, test, assert, open, run, source, setSource, addFile, packages }) => {
   test('Projects: local data remains accessible when the compiler catalog fails', async (t) => {
     const page = await open(t);
     await page.route('**/compilers/index.json', (route) => route.fulfill({ status: 404 }));
@@ -82,6 +82,17 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     await setSource(page, 'echo 42');
     await reload(page);
     assert.equal(await source(page), 'echo 42');
+  });
+
+  test('Projects: reloading an untouched start tab can restore a draft saved in another tab', async (t) => {
+    const page = await open(t);
+    const other = await page.context().newPage();
+    await other.goto(page.url());
+    await other.waitForSelector('#share:enabled');
+    await setSource(other, 'echo 77');
+    await other.click('#projects');
+    await reload(page);
+    assert.equal(await source(page), 'echo 77');
   });
 
   test('Projects: autosave on reload, named snapshots, cancelled replacements and opt-out', async (t) => {
@@ -224,19 +235,18 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     assert.ok(await page.isDisabled('#share'));
     await page.evaluate(() => {
       navigator.clipboard.writeText = async (value) => {
-        window.link = value;
+        window.copiedURL = value;
       };
       window.resumeStorage();
     });
     await page.getByText('Compiler catalog unavailable.', { exact: false }).first().waitFor();
     await page.click('#share');
-    await page.waitForFunction(() => window.link);
-    const { hash } = new URL(await page.evaluate(() => window.link));
-    const params = new URLSearchParams(hash.slice(1));
-    assert.equal(Buffer.from(params.get('b'), 'base64url').toString(), 'echo 22');
-    assert.equal(params.get('v'), '2.4.4');
-    assert.equal(params.get('f'), 'check');
-    assert.equal(params.get('p'), 'kit');
+    await page.waitForFunction(() => window.copiedURL);
+    const project = await sharedProject(await page.evaluate(() => window.copiedURL));
+    assert.equal(project.files.get('main.nim'), 'echo 22');
+    assert.equal(project.selected[0].id, '2.4.4');
+    assert.equal(project.selected[0].format, 'check');
+    assert.deepEqual(project.packages, ['kit']);
   });
 
   test('Projects: cancelling the initial link keeps edits made while package storage opens', async (t) => {
@@ -308,6 +318,33 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     await page.waitForSelector('#run:enabled');
     assert.ok(await page.isEnabled('#commands'));
     assert.equal(await source(page), 'echo 22');
+  });
+
+  test('Projects: Back and Forward invalidate an earlier decode of the same entry', async (t) => {
+    const page = await open(t);
+    const data = gzipSync(JSON.stringify({ source: 'echo 22', modules: [] })).toString('base64url');
+    await page.evaluate(pauseUnzip);
+    await page.goto(page.url() + '#z=' + data);
+    await page.waitForFunction(() => !!window.resumeUnzip);
+    await page.evaluate(() => {
+      window.resumeFirst = window.resumeUnzip;
+    });
+    await page.goBack();
+    await page.waitForSelector('#share:enabled');
+    await page.goForward();
+    await page.waitForFunction(() => window.resumeUnzip !== window.resumeFirst);
+    await page.evaluate(() => window.resumeUnzip());
+    await page.waitForSelector('#share:enabled');
+    assert.equal(await source(page), 'echo 22');
+    const preserved = await page.evaluate(async () => {
+      const editor = document.querySelector('.CodeMirror').CodeMirror;
+      const doc = editor.getDoc();
+      window.resumeFirst();
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      return doc === editor.getDoc();
+    });
+    assert.ok(preserved, 'the older decode replaced the active document');
   });
 
   test('Projects: Copy embed code waits for navigation to finish', async (t) => {
@@ -716,6 +753,432 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     assert.equal(await page.locator('#file-tree details').count(), 1);
     assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
   });
+  // No pinned panes, so the installed catalog supplies the default compilers.
+  const compact = '#c=1.S2-c1C1jQD3fE7ypjwsyfw5MJErArmEo8OR-yEpGLgA';
+  const sample = 'import std/strutils\necho "abc".toUpperAscii\n';
+  for (const timing of ['with autosave off', 'during codec loading']) {
+    test('Share retry protects changes made ' + timing, async (t) => {
+      const page = await open(t);
+      const original = page.url();
+      const pending = Promise.withResolvers();
+      await page.route('**/compilers/fflate.js', pending.resolve);
+      if (timing === 'with autosave off') {
+        await page.click('#projects');
+        await page.uncheck('#autosave');
+        await page.click('#close-projects');
+        await setSource(page, 'echo "unsaved"');
+      }
+      await page.goto(original + compact);
+      const route = await pending.promise;
+      if (timing === 'during codec loading') await setSource(page, 'echo "unsaved"');
+      await route.abort();
+      let question = '';
+      page.once('dialog', async (dialog) => {
+        question = dialog.message();
+        await dialog.dismiss();
+      });
+      await page.getByRole('button', { name: 'Reload to retry' }).click();
+      assert.match(question, /discard unsaved changes/i);
+      await page.waitForURL(original);
+      await page.waitForSelector('#share:enabled');
+      assert.equal(await source(page), 'echo "unsaved"');
+      assert.ok(await page.getByRole('alert').isHidden());
+      if (timing === 'during codec loading') {
+        await reload(page);
+        assert.equal(await source(page), 'echo "unsaved"');
+      }
+    });
+  }
+
+  test('Share saves edits to the previous draft on codec failure and ordinary reload', async (t) => {
+    const page = await open(t);
+    const base = page.url();
+    await setSource(page, 'echo 10');
+    await page.click('#projects');
+    await page.click('#close-projects');
+    const key = await page.evaluate(() => history.state.nimplayDraft);
+    const saved = () => page.evaluate((id) => JSON.parse(localStorage.getItem(id)).source, key);
+    assert.equal(await saved(), 'echo 10');
+    const pending = Promise.withResolvers();
+    await page.route('**/compilers/fflate.js', pending.resolve);
+    await page.goto(base + compact);
+    const route = await pending.promise;
+    await setSource(page, 'echo 11');
+    await route.abort();
+    await page.getByRole('alert').waitFor();
+    assert.equal(await saved(), 'echo 11');
+    assert.equal(await page.evaluate(() => history.state.nimplayDraft), undefined);
+    await setSource(page, 'echo 12');
+    await page.unroute('**/compilers/fflate.js');
+    await reload(page);
+    assert.equal(await source(page), sample);
+    assert.equal(await saved(), 'echo 12');
+    await page.goBack();
+    await page.waitForSelector('#share:enabled');
+    assert.equal(await source(page), 'echo 12');
+    assert.equal(await page.evaluate(() => history.state.nimplayDraft), key);
+  });
+
+  for (const removed of [false, true]) {
+    const previous = removed ? 'after draft deletion' : 'without a prior draft';
+    test(`Share restores the first edit ${previous} on Back after a failed link and reload`, async (t) => {
+      const page = await open(t, '#b=ZWNobyAxMA');
+      const original = page.url();
+      assert.equal(await source(page), 'echo 10');
+      if (removed) {
+        await setSource(page, 'echo 33');
+        await page.click('#projects');
+        page.once('dialog', (dialog) => dialog.accept());
+        await page.getByRole('button', { name: /Delete Draft/ }).click();
+        await page.click('#close-projects');
+      }
+      assert.deepEqual(
+        await page.evaluate(() =>
+          Object.keys(localStorage).filter((key) => key.startsWith('nimplay:draft:')),
+        ),
+        [],
+      );
+      const pending = Promise.withResolvers();
+      await page.route('**/compilers/fflate.js', pending.resolve);
+      await page.goto(original.split('#')[0] + compact);
+      const route = await pending.promise;
+      await setSource(page, 'echo 11');
+      await route.abort();
+      await page.getByRole('alert').waitFor();
+      await page.unroute('**/compilers/fflate.js');
+      await reload(page);
+      assert.equal(await source(page), sample);
+      await page.goBack();
+      await page.waitForURL(original);
+      await page.waitForSelector('#share:enabled');
+      assert.equal(await source(page), 'echo 11');
+      await page.goForward();
+      await page.waitForSelector('#share:enabled');
+      assert.equal(await source(page), sample);
+    });
+  }
+
+  test('Share retry asks before discarding settings and reloads on confirmation', async (t) => {
+    const page = await open(t);
+    await page.click('#flags');
+    await page.fill('#compiler-flags', '-d:local');
+    await page.click('#apply-flags');
+    await page.route('**/compilers/fflate.js', (route) => route.abort());
+    await page.goto(page.url() + compact);
+    await page.getByRole('alert').waitFor();
+    await page.unroute('**/compilers/fflate.js');
+    let confirmed = false;
+    page.once('dialog', async (dialog) => {
+      confirmed = dialog.type() === 'confirm';
+      await dialog.accept();
+    });
+    await page.getByRole('button', { name: 'Reload to retry' }).click();
+    await page.waitForSelector('#share:enabled');
+    assert.ok(confirmed);
+    assert.equal(await source(page), sample);
+    assert.equal(new URL(page.url()).hash, compact);
+  });
+
+  test('Share restores the current entry draft when the codec is offline', async (t) => {
+    const page = await open(t, compact);
+    await setSource(page, 'echo "edited"');
+    await page.click('#projects');
+    const key = await page.evaluate(() => history.state.nimplayDraft);
+    await page.route('**/compilers/fflate.js', (route) => route.abort());
+    await page.reload();
+    await page.waitForSelector('#run:enabled, .notice[role=alert]');
+    assert.equal(await source(page), 'echo "edited"');
+    assert.equal(await page.evaluate(() => history.state.nimplayDraft), key);
+    assert.equal(new URL(page.url()).hash, compact);
+    assert.ok(await page.isEnabled('#share'));
+    assert.ok(await page.getByRole('alert').isHidden());
+  });
+
+  async function dropProject(page) {
+    await page.evaluate(() => {
+      const project = { source: 'echo 71', modules: [], flags: '', selected: [], packages: [] };
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File([JSON.stringify(project)], 'project.json'));
+      window.dispatchEvent(new DragEvent('drop', { dataTransfer, cancelable: true }));
+    });
+    await page.waitForSelector('#share:enabled');
+    assert.equal(await source(page), 'echo 71');
+    assert.ok(await page.getByRole('alert').isHidden());
+  }
+
+  test('Share completes startup after a dropped project replaces a missing codec', async (t) => {
+    const first = await open(t);
+    const page = await first.context().newPage();
+    await page.route('**/compilers/fflate.js', (route) => route.abort());
+    await page.goto(first.url() + compact);
+    await page.getByRole('alert').waitFor();
+    await dropProject(page);
+    await page.waitForSelector('#run:enabled');
+    assert.ok(await page.isEnabled('#commands'));
+    assert.equal(new URL(page.url()).hash, '');
+  });
+
+  test('Share keeps drafts separate when an import replaces a failed link', async (t) => {
+    const page = await open(t);
+    page.on('dialog', (dialog) => dialog.accept());
+    const base = page.url();
+    const entry = () => page.evaluate(() => history.state);
+    await setSource(page, 'echo 11');
+    await page.click('#projects');
+    await page.click('#close-projects');
+    const first = await entry();
+    await page.route('**/compilers/fflate.js', (route) => route.abort());
+    await page.goto(base + compact);
+    await page.getByRole('alert').waitFor();
+    await dropProject(page);
+    const second = await entry();
+    assert.equal(page.url(), base);
+    assert.notEqual(first.nimplayDraft, second.nimplayDraft);
+    await page.goBack();
+    await page.waitForSelector('#share:enabled');
+    assert.equal(await source(page), 'echo 11');
+    assert.deepEqual(await entry(), first);
+    await setSource(page, 'echo 12');
+    await page.goForward();
+    await page.waitForSelector('#share:enabled');
+    assert.equal(await source(page), 'echo 71');
+    assert.deepEqual(await entry(), second);
+    await page.goBack();
+    await page.waitForSelector('#share:enabled');
+    assert.equal(await source(page), 'echo 12');
+  });
+
+  test('Share restores the local draft if the codec request stalls', async (t) => {
+    const page = await open(t, compact);
+    await setSource(page, 'echo "draft"');
+    await page.click('#projects');
+    await page.clock.install();
+    const pending = Promise.withResolvers();
+    await page.route('**/compilers/fflate.js', pending.resolve);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    const route = await pending.promise;
+    await page.clock.fastForward(11000);
+    await page.waitForSelector('#share:enabled', { timeout: 2000 });
+    assert.equal(await source(page), 'echo "draft"');
+    assert.equal(new URL(page.url()).hash, compact);
+    await route.abort();
+  });
+
+  test('Share uses a compatible link when the dictionary request stalls', async (t) => {
+    const page = await open(t);
+    await page.clock.install();
+    const pending = Promise.withResolvers();
+    await page.route('**/assets/share-v1-*.js', pending.resolve);
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async (value) => {
+        window.copiedURL = value;
+      };
+    });
+    await setSource(page, sample);
+    await page.click('#share');
+    const route = await pending.promise;
+    await page.clock.fastForward(11000);
+    await page.waitForFunction(() => window.copiedURL, undefined, { timeout: 2000 });
+    const url = new URL(await page.evaluate(() => window.copiedURL));
+    assert.match(url.hash, /^#[bz]=/);
+    assert.equal((await sharedProject(url)).files.get('main.nim'), sample);
+    await route.continue();
+  });
+
+  async function delayShare(page, action = 'Share') {
+    const pending = Promise.withResolvers();
+    await page.route('**/compilers/fflate.js', pending.resolve);
+    await page.evaluate(() => {
+      window.copies = [];
+      navigator.clipboard.writeText = async (value) => window.copies.push(value);
+    });
+    if (action === 'Share') await page.click('#share');
+    else {
+      await page.keyboard.press('Control+k');
+      await page.keyboard.type('embed');
+      await page.keyboard.press('Enter');
+    }
+    const route = await pending.promise;
+    return async (expectedWrites = 1) => {
+      if (expectedWrites) await page.waitForFunction(() => window.copies.length);
+      await route.continue();
+      const copies = await page.evaluate(async () => {
+        await import(new URL('compilers/fflate.js', document.baseURI).href);
+        await new Promise(requestAnimationFrame);
+        return window.copies;
+      });
+      assert.equal(copies.length, expectedWrites);
+      return copies[0];
+    };
+  }
+
+  for (const action of ['Share', 'Copy embed code']) {
+    test('Share ignores an older ' + action + ' after a newer Shift-click', async (t) => {
+      const page = await open(t);
+      await setSource(page, sample);
+      const release = await delayShare(page, action);
+      await setSource(page, 'echo "newer"');
+      await page.click('#share', { modifiers: ['Shift'] });
+      const link = await release();
+      assert.match(new URL(link).hash, /^#[bz]=/);
+      assert.equal((await sharedProject(link)).files.get('main.nim'), 'echo "newer"');
+    });
+  }
+
+  for (const [action, key] of [
+    ['copy', 'c'],
+    ['cut', 'x'],
+  ]) {
+    test('Share cannot overwrite a native editor ' + action, async (t) => {
+      const page = await open(t);
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      await setSource(page, 'echo 42');
+      const release = await delayShare(page);
+      await page.click('#editor');
+      await page.keyboard.press('Control+a');
+      await page.keyboard.press('Control+' + key);
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'echo 42');
+      await release(0);
+      assert.equal(await source(page), action === 'cut' ? '' : 'echo 42');
+    });
+  }
+
+  test('Share cannot overwrite copied output', { skip: !nim }, async (t) => {
+    const page = await open(t, '#v=' + nim.id);
+    await setSource(page, 'echo 42');
+    await run(page);
+    const release = await delayShare(page);
+    await page.click('.copy');
+    assert.equal(await release(), '42\n');
+  });
+
+  const checks = packages.filter((c) => c.engine === 'Nim' && !c.revision && c.formats.includes('check'));
+  test('Share cannot overwrite a copied regression report', { skip: checks.length < 2 }, async (t) => {
+    const page = await open(t);
+    await setSource(page, 'echo 42');
+    // Keep the codec deadline independent of the time taken by the two compilers.
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 1000);
+    const release = await delayShare(page);
+    await page.click('#regression');
+    await page.selectOption('#regression-from', checks[1].id);
+    await page.selectOption('#regression-to', checks[0].id);
+    await page.click('#regression-start');
+    await page.click('#regression-copy', { timeout: 60000 });
+    await page.clock.resume();
+    assert.match(await release(), /\[Open in NimPlay\]/);
+  });
+
+  test('Share terminates a silent worker and copies the gzip fallback', async (t) => {
+    const page = await open(t);
+    await page.clock.install();
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async (value) => {
+        window.copiedURL = value;
+      };
+      window.Worker = class extends EventTarget {
+        postMessage() {
+          window.started = true;
+          queueMicrotask(() => this.dispatchEvent(new Event('error')));
+        }
+        terminate() {
+          window.terminated = true;
+        }
+      };
+    });
+    const text = 'echo "slow"\n'.repeat(14000);
+    await setSource(page, text);
+    await page.click('#share');
+    await page.waitForFunction(() => window.started);
+    await page.clock.fastForward(11000);
+    assert.ok(await page.evaluate(() => window.terminated));
+    const link = new URL(await page.evaluate(() => window.copiedURL));
+    assert.ok(link.hash.startsWith('#z='));
+    assert.ok((await sharedProject(link)).files.get('main.nim') === text);
+  });
+
+  for (const asset of ['**/compilers/fflate.js', '**/assets/share-v1-*.js']) {
+    test('Share preserves the URL for reload when the browser cannot load ' + asset, async (t) => {
+      const first = await open(t);
+      await setSource(first, 'echo "draft"');
+      await first.click('#projects');
+      const page = await first.context().newPage();
+      await page.route(asset, (route) => route.abort());
+      await page.goto(first.url() + compact);
+      await page.getByRole('alert').waitFor();
+      assert.equal(new URL(page.url()).hash, compact);
+      assert.ok(await page.isDisabled('#share'));
+      assert.match(await page.getByRole('alert').textContent(), /reload/i);
+      await page.unroute(asset);
+      await page.getByRole('button', { name: 'Reload to retry' }).click();
+      await page.waitForSelector('#run:enabled');
+      assert.equal(await source(page), sample);
+      await reload(first);
+      assert.equal(await source(first), 'echo "draft"');
+    });
+  }
+
+  test('Share keeps the previous draft when going Back after a missing codec', async (t) => {
+    const page = await open(t);
+    await page.route('**/compilers/fflate.js', (route) => route.abort());
+    await setSource(page, 'echo "pending"');
+    await page.goto(page.url() + compact);
+    await page.getByRole('alert').waitFor();
+    await page.goBack();
+    await page.waitForSelector('#share:enabled');
+    assert.ok(await page.getByRole('alert').isHidden());
+    assert.equal(await source(page), 'echo "pending"');
+    await reload(page);
+    assert.equal(await source(page), 'echo "pending"');
+  });
+
+  test('Share works without URLSearchParams.size', async (t) => {
+    const first = await open(t);
+    const page = await first.context().newPage();
+    await page.addInitScript(() => {
+      delete URLSearchParams.prototype.size;
+    });
+    await page.goto(first.url() + compact);
+    await page.waitForSelector('#run:enabled');
+    assert.equal(new URL(page.url()).hash, compact);
+    assert.equal(await source(page), sample);
+  });
+
+  test('Share compresses large projects in a worker and restores the original text', async (t) => {
+    const page = await open(t);
+    const text = 'echo "hello!"\n'.repeat(22000);
+    await setSource(page, text);
+    await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+    const worker = page.waitForEvent('worker');
+    await page.click('#share');
+    await worker;
+    await page.getByText('Link copied', { exact: true }).waitFor();
+    const link = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+    assert.ok(link.hash.startsWith('#c=1.'));
+    const project = await sharedProject(link);
+    assert.ok(project.files.get('main.nim') === text);
+  });
+
+  for (const blocked of ['codec', 'worker']) {
+    test('Share falls back to gzip when the browser blocks the ' + blocked, async (t) => {
+      const page = await open(t);
+      if (blocked === 'codec') await page.route('**/compilers/fflate.js', (route) => route.abort());
+      else
+        await page.evaluate(() => {
+          delete window.Worker;
+        });
+      await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+      const text = 'echo "offline"\n'.repeat(blocked === 'worker' ? 10000 : 100);
+      await setSource(page, text);
+      await page.click('#share');
+      await page.waitForSelector('#notice:not([hidden])');
+      assert.equal(await page.textContent('#notice'), 'Link copied');
+      const link = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+      assert.ok(link.hash.startsWith('#z='));
+      assert.ok((await source(await open(t, link.hash))) === text);
+    });
+  }
+
   test('Share compresses project data and restores it without fetching external code', async (t) => {
     const page = await open(t);
     const text = '# Nim 🌍\n'.repeat(1000);
@@ -727,15 +1190,17 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     await page.click('#share');
     await page.getByText('Link copied', { exact: true }).waitFor();
     const url = new URL(await page.evaluate(() => navigator.clipboard.readText()));
-    assert.ok(url.hash.startsWith('#z=') && url.hash.length < 1000);
+    assert.ok(url.hash.startsWith('#c=1.') && url.hash.length < 1000);
     const recipient = await open(t, url.hash);
     assert.equal(await source(recipient), text);
     await recipient.getByText('lib/message.nim', { exact: true }).click();
     assert.equal(await source(recipient), 'echo 42');
     assert.equal(await recipient.locator('#inputs textarea').first().inputValue(), 'input');
     await setSource(recipient, 'echo 43');
-    await recipient.goto(url.origin + '/#z=invalid');
-    await recipient.waitForURL(url.href);
-    assert.equal(await source(recipient), 'echo 43');
+    for (const bad of ['#z=invalid', '#c=1.invalid', '#c=2.invalid', url.hash + '&v=2.4.4']) {
+      await recipient.goto(url.origin + '/' + bad);
+      await recipient.waitForURL(url.href);
+      assert.equal(await source(recipient), 'echo 43');
+    }
   });
 };
