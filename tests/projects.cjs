@@ -15,7 +15,7 @@ async function download(page, selector) {
   return readFile(await (await saved).path());
 }
 
-module.exports = ({ test, assert, open, source, setSource, addFile, packages }) => {
+module.exports = ({ sharedProject, test, assert, open, source, setSource, addFile, packages }) => {
   test('Projects: local data remains accessible when the compiler catalog fails', async (t) => {
     const page = await open(t);
     await page.route('**/compilers/index.json', (route) => route.fulfill({ status: 404 }));
@@ -224,19 +224,18 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     assert.ok(await page.isDisabled('#share'));
     await page.evaluate(() => {
       navigator.clipboard.writeText = async (value) => {
-        window.link = value;
+        window.copiedURL = value;
       };
       window.resumeStorage();
     });
     await page.getByText('Compiler catalog unavailable.', { exact: false }).first().waitFor();
     await page.click('#share');
-    await page.waitForFunction(() => window.link);
-    const { hash } = new URL(await page.evaluate(() => window.link));
-    const params = new URLSearchParams(hash.slice(1));
-    assert.equal(Buffer.from(params.get('b'), 'base64url').toString(), 'echo 22');
-    assert.equal(params.get('v'), '2.4.4');
-    assert.equal(params.get('f'), 'check');
-    assert.equal(params.get('p'), 'kit');
+    await page.waitForFunction(() => window.copiedURL);
+    const project = await sharedProject(await page.evaluate(() => window.copiedURL));
+    assert.equal(project.files.get('main.nim'), 'echo 22');
+    assert.equal(project.selected[0].id, '2.4.4');
+    assert.equal(project.selected[0].format, 'check');
+    assert.deepEqual(project.packages, ['kit']);
   });
 
   test('Projects: cancelling the initial link keeps edits made while package storage opens', async (t) => {
@@ -716,6 +715,19 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     assert.equal(await page.locator('#file-tree details').count(), 1);
     assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
   });
+  test('Share falls back to a readable link when a stale tab cannot load the codec', async (t) => {
+    const page = await open(t);
+    await page.route('**/compilers/fflate.js', (route) => route.abort());
+    await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+    const text = 'echo "offline"\n'.repeat(100);
+    await setSource(page, text);
+    await page.click('#share');
+    await page.getByText('Link copied', { exact: true }).waitFor();
+    const link = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+    assert.ok(link.hash.startsWith('#z='));
+    assert.equal(await source(await open(t, link.hash)), text);
+  });
+
   test('Share compresses project data and restores it without fetching external code', async (t) => {
     const page = await open(t);
     const text = '# Nim 🌍\n'.repeat(1000);
@@ -727,15 +739,17 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     await page.click('#share');
     await page.getByText('Link copied', { exact: true }).waitFor();
     const url = new URL(await page.evaluate(() => navigator.clipboard.readText()));
-    assert.ok(url.hash.startsWith('#z=') && url.hash.length < 1000);
+    assert.ok(url.hash.startsWith('#c=1.') && url.hash.length < 1000);
     const recipient = await open(t, url.hash);
     assert.equal(await source(recipient), text);
     await recipient.getByText('lib/message.nim', { exact: true }).click();
     assert.equal(await source(recipient), 'echo 42');
     assert.equal(await recipient.locator('#inputs textarea').first().inputValue(), 'input');
     await setSource(recipient, 'echo 43');
-    await recipient.goto(url.origin + '/#z=invalid');
-    await recipient.waitForURL(url.href);
-    assert.equal(await source(recipient), 'echo 43');
+    for (const bad of ['#z=invalid', '#c=1.invalid', '#c=2.invalid', url.hash + '&v=2.4.4']) {
+      await recipient.goto(url.origin + '/' + bad);
+      await recipient.waitForURL(url.href);
+      assert.equal(await source(recipient), 'echo 43');
+    }
   });
 };

@@ -58,7 +58,7 @@ export function validateInputs(cases: unknown = []): Input[] {
 }
 
 export const main = 'main.nim';
-const maxFiles = 64;
+export const maxFiles = 64;
 const modulePath = /^(?:[A-Za-z]\w*\/)*[A-Za-z]\w*\.nim$/;
 
 export function checkName(name: unknown, docs: ReadonlyMap<string, unknown>): asserts name is string {

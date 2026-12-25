@@ -5,6 +5,7 @@ const { createHash } = require('node:crypto');
 const helpers = require('./fixtures.cjs');
 const {
   root,
+  sharedProject,
   test,
   assert,
   open,
@@ -24,6 +25,8 @@ test('Release: distribute the project and bundled frontend licenses', async () =
   const notices = await readFile(resolve(root, 'THIRD-PARTY-NOTICES.md'), 'utf8');
   const license = await readFile('node_modules/svelte/LICENSE.md', 'utf8');
   assert.ok(notices.includes(license.trim()), 'Svelte license');
+  const nim = await readFile('web/share-v1.LICENSE.txt', 'utf8');
+  assert.ok(notices.includes(nim.trim()), 'Nim share dictionary license');
 });
 
 test('Release: hash the final editor and archive assets and preserve their notices', async () => {
@@ -474,7 +477,9 @@ test('changing compiler cannot turn generation into execution', { skip: !nim || 
   const page = await open(t, `#b=ZWNobyA0Mg&v=${nimony.id}&f=llvm`);
   const requests = [];
   page.on('request', (req) => {
-    if (req.url().includes('/compilers/') && !req.url().endsWith('/index.json')) requests.push(req.url());
+    const path = new URL(req.url()).pathname;
+    if (path.includes('/compilers/') && !['/compilers/index.json', '/compilers/fflate.js'].includes(path))
+      requests.push(path);
   });
   const formats = page.locator('.format');
   const compilers = page.locator('.compiler');
@@ -494,9 +499,15 @@ test('changing compiler cannot turn generation into execution', { skip: !nim || 
   await page.click('#share');
   await page.getByText('Link copied', { exact: true }).waitFor();
   const url = new URL(await page.evaluate(() => navigator.clipboard.readText()));
-  const shared = new URLSearchParams(url.hash.slice(1));
-  assert.equal(shared.get('v'), `${nim.id},${nimony.id}`);
-  assert.equal(shared.get('f'), 'llvm,llvm');
+  const shared = await sharedProject(url);
+  assert.deepEqual(
+    shared.selected.map((p) => p.id),
+    [nim.id, nimony.id],
+  );
+  assert.deepEqual(
+    shared.selected.map((p) => p.format),
+    ['llvm', 'llvm'],
+  );
   await page.click('#projects');
   await page.reload();
   await page.waitForSelector('.single:disabled');
@@ -768,9 +779,9 @@ test('flags: validate edits, run a configurable example and share flags alongsid
   await page.click('#share');
   await page.getByText('Link copied', { exact: true }).waitFor();
   const link = await page.evaluate(() => navigator.clipboard.readText());
-  const params = new URLSearchParams(new URL(link).hash.slice(1));
-  assert.equal(params.get('flags'), flags);
-  assert.equal(params.get('f').split(',')[0], 'c');
+  const shared = await sharedProject(link);
+  assert.equal(shared.flags, flags);
+  assert.equal(shared.selected[0].format, 'c');
   await page.goto(link);
   await page.waitForFunction(() => !document.querySelector('.output').textContent);
   await page.click('#flags');
@@ -2717,7 +2728,7 @@ test(
     await page.click('#share');
     await page.getByText('Link copied', { exact: true }).waitFor();
     const link = new URL(await page.evaluate(() => navigator.clipboard.readText()));
-    assert.equal(new URLSearchParams(link.hash.slice(1)).get('p'), specs);
+    assert.equal((await sharedProject(link)).packages.join(','), specs);
     requests.length = 0;
     await page.reload();
     await page.waitForSelector('#run:enabled');
@@ -3070,14 +3081,14 @@ test(
     await first.click('#share');
     await first.getByText('Link copied', { exact: true }).waitFor();
     const link = new URL(await first.evaluate(() => navigator.clipboard.readText()));
-    const params = new URLSearchParams(link.hash.slice(1));
-    assert.equal(params.get('p'), 'greeting');
-    assert.deepEqual(JSON.parse(Buffer.from(params.get('r'), 'base64url')), {
+    const shared = await sharedProject(link);
+    assert.deepEqual(shared.packages, ['greeting']);
+    assert.deepEqual(shared.locks, {
       greeting: treeId,
       common: treeId,
     });
-    assert.equal(params.get('flags'), '-d:sharedProject');
-    assert.equal(Buffer.from(params.get('b'), 'base64url').toString(), main);
+    assert.equal(shared.flags, '-d:sharedProject');
+    assert.equal(shared.files.get('main.nim'), main);
     const page = await open(t, link.hash);
     assert.equal(await source(page), main);
     assert.equal(await page.inputValue('.format'), 'js');
@@ -3268,7 +3279,7 @@ test(
     await first.click('#share');
     await first.getByText('Link copied', { exact: true }).waitFor();
     const link = new URL(await first.evaluate(() => navigator.clipboard.readText()));
-    assert.equal(new URLSearchParams(link.hash.slice(1)).get('p'), 'common,other');
+    assert.deepEqual((await sharedProject(link)).packages, ['common', 'other']);
 
     const page = await open(t, link.hash);
     const requests = await mockPackages(page);
@@ -3293,7 +3304,7 @@ test(
     await page.click('#share');
     await page.getByText('Link copied', { exact: true }).waitFor();
     const retained = new URL(await page.evaluate(() => navigator.clipboard.readText()));
-    assert.equal(new URLSearchParams(retained.hash.slice(1)).get('p'), 'common');
+    assert.deepEqual((await sharedProject(retained)).packages, ['common']);
     const reopened = await page.context().newPage();
     await reopened.goto(retained.href);
     await reopened.waitForSelector('#run:enabled');

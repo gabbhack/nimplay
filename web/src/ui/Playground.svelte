@@ -152,7 +152,12 @@
   >
     <svg><use href="#download" /></svg>Compilers
   </button>
-  <button id="share" disabled={!workspace.restored} onclick={actions?.share} title="Copy a link to this code">
+  <button
+    id="share"
+    disabled={!workspace.restored}
+    onclick={actions?.share}
+    title="Copy a link to this code. Shift-click for older NimPlay versions."
+  >
     <svg><use href="#link" /></svg>Share
   </button>
   <a class="github" href="https://github.com/gabbhack/nimplay" target="_blank" rel="noopener">GitHub ↗</a>
