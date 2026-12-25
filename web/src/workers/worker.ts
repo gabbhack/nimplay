@@ -6,6 +6,7 @@ import type { ToolFS, NimSources, Execute } from './toolchain.d.ts';
 
 type Files = Job['files'];
 type Options = Job['options'];
+type NimBuild = NimSources & { hasPackageCList: boolean };
 type Bytes = Uint8Array<ArrayBuffer>;
 type Output = Pick<WorkerResult, 'output' | 'escaped' | 'nif'>;
 
@@ -27,6 +28,8 @@ function messageOf(error: unknown) {
 // for compilation; the main thread supplies the verified compiler files.
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 const encoder = new TextEncoder();
+const tccPathLimit = 1023;
+const tccPathError = `Linux TinyCC paths must fit in ${tccPathLimit} bytes including /packages/<name>/.`;
 const diagnostics: WorkerResult['diagnostics'][number][] = [];
 const maxBytes = 256 * 1024;
 const limitMessage = 'Output limit reached (256 KiB)';
@@ -147,6 +150,15 @@ async function mountProject(fs: ToolFS, { modules = [], packages = [] }: RunInpu
       }
     }
   }
+  if (linux) {
+    // TinyCC truncates long includes and can silently open a different file.
+    for (const path of includes.keys()) {
+      const bytes = encoder.encode('/' + path);
+      if (bytes.length > tccPathLimit && includes.has(decoder.decode(bytes.subarray(1, tccPathLimit)))) {
+        throw Error(tccPathError);
+      }
+    }
+  }
   return includes;
 }
 
@@ -156,7 +168,7 @@ async function compileNim(
   format: string,
   { defines, opt, checks, bounds }: Options,
   project: RunInput,
-): Promise<number | NimSources> {
+): Promise<number | NimBuild> {
   const nim = await factory(
     files,
     'nim',
@@ -232,19 +244,21 @@ async function compileNim(
   }
   const sources = names.filter((name) => name.endsWith('.c')).map((name) => fs.readFile('/out/' + name));
   if (!sources.length) throw Error('Compiler exited without generating a file.');
-  if (linux && names.includes('package-c')) {
+  const hasPackageCList = names.includes('package-c');
+  if (linux && hasPackageCList) {
     const list = fs.readFile('/out/package-c', { encoding: 'utf8' });
     const units = list ? list.split('\n') : [];
     for (const path of new Set(units)) {
       if (!path.startsWith('/packages/') || !path.endsWith('.c') || !includes.has(path.slice(1))) {
         throw Error('Linux .compile requires a C source in an installed package.');
       }
+      if (encoder.encode(path).length > tccPathLimit) throw Error(tccPathError);
       // A numbered translation unit keeps tool arguments fixed while nested
       // quoted includes resolve relative to the original C source.
       sources.push(encoder.encode(`#include "${path}"\n`));
     }
   }
-  return { sources, includes, header: fs.readFile('/nim/lib/nimbase.h') };
+  return { sources, includes, hasPackageCList, header: fs.readFile('/nim/lib/nimbase.h') };
 }
 
 // All three paths share linking and validation. Only Run starts the program.
@@ -325,13 +339,14 @@ async function runCases(execute: Execute, cases: RunInput['cases'] = []) {
   return exit;
 }
 
-async function runLinux(
-  files: Files,
-  result: NimSources,
-  options: Options,
-  linux: NonNullable<RunInput['linux']>,
-  cases: RunInput['cases'],
-) {
+async function runLinux(job: Job, result: NimBuild, linux: NonNullable<RunInput['linux']>) {
+  const { files, options } = job;
+  // An unversioned bridge may only emit a nonempty list. Never guess which .c files Nim selected.
+  const missingList =
+    !result.hasPackageCList && [...result.includes.keys()].some((path) => path.endsWith('.c'));
+  if (missingList && job.packageC && job.bridgeVersion === 1) {
+    throw Error('The Nim bridge is missing its package C list. Rebuild this compiler.');
+  }
   const assets: Files = {};
   await Promise.all(
     Object.keys(files)
@@ -353,6 +368,12 @@ async function runLinux(
       stderr.write,
       linux.display ? self.nimDisplay.start : null,
     );
+    if (missingList) {
+      const hint =
+        'The Nim bridge listed no C sources. If your package uses {.compile.}, rebuild this compiler or select a newer build.';
+      if (program) runtime.bridgeWarning = hint;
+      else logLine(hint);
+    }
     if (!program) return 1;
     runtime.compiled = true;
     runtime.compileMs = performance.now() - started;
@@ -360,7 +381,7 @@ async function runLinux(
     reply({ version: protocol, type: 'stage', stage: linux.display ? 'Starting display' : 'Running' });
     const start = performance.now();
     try {
-      return await runCases(program.run, cases);
+      return await runCases(program.run, job.project.cases);
     } finally {
       runtime.runMs = performance.now() - start;
     }
@@ -372,7 +393,8 @@ async function runLinux(
   }
 }
 
-async function runNim(files: Files, source: string, format: string, options: Options, project: RunInput) {
+async function runNim(job: Job) {
+  const { files, source, format, options, project } = job;
   const link = linksWasm(format);
   reply({
     version: protocol,
@@ -383,8 +405,7 @@ async function runNim(files: Files, source: string, format: string, options: Opt
   if (typeof result === 'number') return result;
   const { sources, header } = result;
   reply({ version: protocol, type: 'stage', stage: 'Compiling' });
-  if (format === 'run' && project.linux)
-    return runLinux(files, result, options, project.linux, project.cases);
+  if (format === 'run' && project.linux) return runLinux(job, result, project.linux);
   loadScript(files, 'wasi');
   const sysroot = library(new Uint8Array(await unpack(component(files, 'sysroot.gz'))));
   sysroot.push(['nimbase.h', header], ...result.includes);
@@ -428,13 +449,7 @@ function compilerMessage(text: string) {
   }
 }
 
-async function runNimony(
-  files: Files,
-  source: string,
-  format: string,
-  { defines, opt, checks, bounds }: Options,
-  project: RunInput,
-) {
+async function runNimony({ files, source, format, options: { defines, opt, checks, bounds }, project }: Job) {
   const raw = await unpack(component(files, 'stdlib.gz'));
   const std = library(new Uint8Array(raw));
   const modules = new Map<string, typeof self.createTool>();
@@ -616,12 +631,12 @@ self.onmessage = async ({ data }: MessageEvent<unknown>) => {
     return;
   }
   self.onmessage = null;
-  const { engine, files, source, format, options, project } = data.payload;
+  const { engine, format } = data.payload;
   let code = 1,
     failure = '';
   started = performance.now();
   try {
-    code = await (engine === 'Nimony' ? runNimony : runNim)(files, source, format, options, project);
+    code = await (engine === 'Nimony' ? runNimony : runNim)(data.payload);
   } catch (error) {
     if (record(error) && error.name === 'ExitStatus' && typeof error.status === 'number') code = error.status;
     else if (!(error instanceof Error && error.message === '')) failure = messageOf(error) + '\n';

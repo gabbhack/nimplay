@@ -1,7 +1,7 @@
 import { mb, type RunJob } from '../application/run-job.ts';
 import { downloadSize, type Installation } from '../infrastructure/compiler-cache.ts';
 import type { toRunInput } from '../domain/project.ts';
-import type { RunResult } from './runtime.ts';
+import type { WorkerResult } from '../infrastructure/worker-replies.ts';
 
 export interface ScanCommands {
   snapshot: () => ReturnType<typeof toRunInput>;
@@ -55,7 +55,7 @@ export function estimate(range: Installation[], format: string, binary: boolean)
   return `${range.length} versions · Up to ${count} checks · Up to ${mb(bytes)} to download`;
 }
 
-function outcome(result: RunResult, compare: string) {
+function outcome(result: WorkerResult, compare: string) {
   const { compiled, code, output, cases, stderr, diagnostics } = result;
   if (result.truncated) throw Error(stderr.trim());
   if (compare === 'check' ? code !== 0 : !compiled) {
@@ -171,7 +171,7 @@ export function createScan(
     return markdown(options, input, rows, summary, url);
   }
 
-  function record(i: number, id: string, result: RunResult) {
+  function record(i: number, id: string, result: WorkerResult) {
     const { value, detail } = outcome(result, compare);
     const changed = i > 0 && value !== rows[0]?.value;
     const label = i === 0 ? 'Baseline' : changed ? 'Changed' : 'Same';

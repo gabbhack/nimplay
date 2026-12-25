@@ -40,6 +40,7 @@ const result = Schema.Struct({
   escaped: Schema.optional(Schema.Boolean),
   trap: Schema.optional(Schema.String),
   linux: Schema.optional(Schema.Boolean),
+  bridgeWarning: Schema.optional(Schema.String),
   inputIgnored: Schema.optional(Schema.Boolean),
   compileMs: Schema.optional(Schema.Number),
   runMs: Schema.optional(Schema.Number),

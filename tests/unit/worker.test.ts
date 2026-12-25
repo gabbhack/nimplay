@@ -43,6 +43,11 @@ void test('worker checks incoming job structure and binary handles before starti
     },
   };
   assert.ok(isJob(valid));
+  assert.ok(isJob({ ...valid, packageC: false }));
+  assert.ok(isJob({ ...valid, bridgeVersion: 1, packageC: true }));
+  assert.ok(!isJob({ ...valid, bridgeVersion: 0 }));
+  assert.ok(!isJob({ ...valid, bridgeVersion: 1.5 }));
+  assert.ok(!isJob({ ...valid, packageC: 'false' }));
   assert.ok(!isJob({ ...valid, format: '' }));
   assert.ok(!isJob({ ...valid, files: { 'nim.data': { byteLength: 4 } } }));
   assert.ok(

@@ -127,9 +127,7 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     assert.equal(await source(page), 'echo "new edits"');
   });
 
-  test('Projects: cancelling the initial link keeps edits made while package storage opens', async (t) => {
-    const first = await open(t);
-    const page = await first.context().newPage();
+  async function pausePackageStorage(page) {
     await page.addInitScript(() => {
       const open = indexedDB.open.bind(indexedDB);
       indexedDB.open = (...args) => {
@@ -147,6 +145,37 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
         return request;
       };
     });
+  }
+
+  test('Projects: Share waits for the restored project and works without a catalog', async (t) => {
+    const first = await open(t);
+    const page = await first.context().newPage();
+    await pausePackageStorage(page);
+    await page.route('**/compilers/index.json', (route) => route.fulfill({ status: 404 }));
+    await page.goto(first.url() + '#b=ZWNobyAyMg&v=2.4.4&f=check&p=kit');
+    await page.waitForFunction(() => !!window.resumeStorage);
+    assert.ok(await page.isDisabled('#share'));
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async (value) => {
+        window.link = value;
+      };
+      window.resumeStorage();
+    });
+    await page.getByText('Compiler catalog unavailable.', { exact: false }).first().waitFor();
+    await page.click('#share');
+    await page.waitForFunction(() => window.link);
+    const { hash } = new URL(await page.evaluate(() => window.link));
+    const params = new URLSearchParams(hash.slice(1));
+    assert.equal(Buffer.from(params.get('b'), 'base64url').toString(), 'echo 22');
+    assert.equal(params.get('v'), '2.4.4');
+    assert.equal(params.get('f'), 'check');
+    assert.equal(params.get('p'), 'kit');
+  });
+
+  test('Projects: cancelling the initial link keeps edits made while package storage opens', async (t) => {
+    const first = await open(t);
+    const page = await first.context().newPage();
+    await pausePackageStorage(page);
     page.once('dialog', (dialog) => dialog.dismiss());
     await page.goto(first.url() + '#b=ZWNobyAyMg');
     await page.waitForSelector('.CodeMirror');
@@ -167,6 +196,67 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
       await page.evaluate(() => JSON.parse(localStorage.getItem(history.state.nimplayDraft))?.source),
       'echo 44',
     );
+  });
+
+  function pauseUnzip() {
+    const Unzip = DecompressionStream;
+    window.DecompressionStream = class {
+      constructor(format) {
+        const stream = new Unzip(format);
+        const gate = new Promise((resolve) => {
+          window.resumeUnzip = resolve;
+        });
+        this.writable = stream.writable;
+        this.readable = stream.readable.pipeThrough(
+          new TransformStream({
+            async transform(chunk, controller) {
+              await gate;
+              controller.enqueue(chunk);
+            },
+          }),
+        );
+      }
+    };
+  }
+
+  test('Projects: Copy embed code waits for navigation to finish', async (t) => {
+    const page = await open(t, '#b=ZWNobyAyMg');
+    await page.evaluate(pauseUnzip);
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async (value) => {
+        window.snippet = value;
+      };
+    });
+    const data = gzipSync(JSON.stringify({ source: 'echo 1', modules: [] })).toString('base64url');
+    await page.goto(page.url().split('#')[0] + '#z=' + data);
+    await page.waitForFunction(() => !!window.resumeUnzip);
+    assert.ok(await page.isDisabled('#share'));
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type('embed');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#notice:not([hidden])');
+    assert.equal(await page.evaluate(() => window.snippet), undefined);
+    await page.evaluate(() => window.resumeUnzip());
+    await page.waitForSelector('#share:enabled');
+    assert.equal(await source(page), 'echo 1');
+  });
+
+  test('Projects: edits during initial decompression cannot replace the draft being restored', async (t) => {
+    const data = gzipSync(JSON.stringify({ source: 'echo 1', modules: [] })).toString('base64url');
+    const page = await open(t, '#z=' + data);
+    await setSource(page, 'echo 2');
+    await page.click('#projects');
+    const key = await page.evaluate(() => history.state.nimplayDraft);
+    await page.addInitScript(pauseUnzip);
+    await page.reload();
+    await page.waitForFunction(() => !!window.resumeUnzip);
+    await setSource(page, 'echo 3');
+    assert.equal(await page.evaluate(() => history.state.nimplayDraft), key);
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.evaluate(() => window.resumeUnzip());
+    await page.waitForSelector('#run:enabled');
+    assert.equal(await source(page), 'echo 2');
+    assert.equal(await page.evaluate(() => history.state.nimplayDraft), key);
   });
 
   test('Projects: cancelling a compressed link preserves edits made during decoding', async (t) => {
@@ -339,6 +429,73 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     await page.goForward();
     assert.equal(await source(page), 'echo 20');
     assert.equal(await page.evaluate((id) => JSON.parse(localStorage.getItem(id)).source, b), 'echo 22');
+  });
+
+  const nim = packages.find((c) => c.engine === 'Nim');
+  test(
+    'Projects: protect pane changes and allow navigation after reverting them',
+    { skip: !nim },
+    async (t) => {
+      const page = await open(t, `#b=ZWNobyAyMg&v=${nim.id}&f=check`);
+      const original = page.url();
+      const next = original.split('#')[0] + '#b=ZWNobyAx';
+      await page.click('#projects');
+      await page.uncheck('#autosave');
+      await page.click('#close-projects');
+      let prompts = 0;
+      page.on('dialog', (dialog) => {
+        prompts++;
+        return dialog.dismiss();
+      });
+      async function cancel() {
+        const before = prompts;
+        await page.goto(next);
+        await page.waitForURL(original);
+        assert.equal(prompts, before + 1);
+        assert.equal(await source(page), 'echo 22');
+      }
+      await page.selectOption('.format', 'c');
+      await page.click('.duplicate');
+      await cancel();
+      assert.deepEqual(await page.locator('.format').evaluateAll((list) => list.map((el) => el.value)), [
+        'c',
+        'c',
+      ]);
+      await page.locator('.close').last().click();
+      await cancel();
+      await page.selectOption('.format', 'check');
+      await page.click('.duplicate');
+      await cancel();
+      await page.locator('.close').first().click();
+      const other = packages.find((c) => c !== nim && c.formats.includes('check'));
+      if (other) {
+        await page.selectOption('.compiler', other.id);
+        await cancel();
+        await page.selectOption('.compiler', nim.id);
+      }
+      const before = prompts;
+      await page.goto(next);
+      await page.waitForFunction(
+        () => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo 1',
+      );
+      assert.equal(prompts, before);
+    },
+  );
+
+  test('Projects: removing a saved pane needs confirmation', async (t) => {
+    const id = packages[0].id;
+    const page = await open(t, `#b=ZWNobyAyMg&v=${id},${id}`);
+    await page.locator('.close').first().click();
+    let prompt;
+    page.once('dialog', (dialog) => {
+      prompt = dialog.message();
+      return dialog.accept();
+    });
+    await page.goto(page.url().split('#')[0] + '#b=ZWNobyAx');
+    await page.waitForFunction(
+      () => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo 1',
+    );
+    assert.match(prompt, /Discard unsaved changes/);
   });
 
   const llvm = packages.filter((p) => p.formats.includes('llvm'));

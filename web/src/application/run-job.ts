@@ -127,7 +127,7 @@ export abstract class CompilerTask {
           },
           catch: asError,
         });
-        const { engine } = installation;
+        const { engine, bridgeVersion, packageC } = installation;
         if (engine === 'Linux') return yield* Effect.fail(Error('Select a compiler before running.'));
         yield* scheduler.acquire(linux?.mode === 'smp');
         const { files, transfer } = yield* installation.ensureFiles(this, required);
@@ -137,6 +137,8 @@ export abstract class CompilerTask {
         return yield* WorkerClient.compile(
           {
             engine,
+            bridgeVersion,
+            packageC,
             files,
             source,
             format,

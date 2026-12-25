@@ -12,19 +12,19 @@ import { studio } from './linux/studio.ts';
 import { paint, balls, life, calculator, mandelbrot } from './linux/graphics.ts';
 import { wordSize, sdlWindow } from './linux/index.ts';
 
-interface Example extends Partial<Pick<ProjectState, 'modules' | 'selected' | 'packages' | 'flags'>> {
+export interface Example extends Partial<Pick<ProjectState, 'modules' | 'selected' | 'packages' | 'flags'>> {
   id: string;
   title: string;
   source: string;
   runtime?: string;
   formats?: string;
 }
-interface Lesson extends Example {
+export interface Lesson extends Example {
   description: string;
   expected: string;
   task: string;
 }
-interface Group {
+export interface Group {
   label?: string;
   engine?: 'Nim' | 'Nimony';
   items: (Lesson | (Example & { description?: never }))[];
@@ -81,3 +81,8 @@ export const groups: Group[] = [
   { label: 'Nim only', engine: 'Nim', items: [bigints, json, wasm] },
   { items: [{ id: 'blank', title: 'Empty file', source: '' }] },
 ];
+
+export const examples: Record<string, string> & { squares: string } = { squares: '' };
+for (const { items } of groups) {
+  for (const { id, source } of items) examples[id] = source;
+}

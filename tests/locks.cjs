@@ -144,6 +144,7 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
       await page.click('#close-packages');
       assert.deepEqual(await sharedPins(page), locks);
       await page.waitForFunction(() => localStorage.getItem(history.state.nimplayDraft));
+      other.once('dialog', (dialog) => dialog.accept());
       await other.goto(base + '#b=&p=common@v2');
       await other.click('#packages');
       await row(other, 'common@v2').getByText('Replace').click();
@@ -194,6 +195,47 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
       mounted: ['greeting'],
     });
     assert.ok(await row(page, 'common').getByText('Replace').isVisible());
+  });
+
+  test('Locks: an unrelated alias conflict cannot release a transitive pin during Omit', async (t) => {
+    const page = await open(t);
+    await repositories(page);
+    await page.click('#packages');
+    await row(page, 'greeting').getByText('Download').click();
+    await row(page, 'greeting').getByText('Remove').waitFor();
+    const locks = { greeting: previous, common: pins.common };
+    await page.evaluate(
+      async (locks) =>
+        (await import(window.workspace)).selectPackages(
+          ['greeting', 'common', 'extra@v1', 'EXTRA@v2'],
+          locks,
+        ),
+      locks,
+    );
+    await page.click('#packages');
+    await row(page, 'common').getByText('Omit').click();
+    await row(page, 'EXTRA@v2').getByText('Omit').click();
+    assert.deepEqual(await state(page), { locks, names: ['greeting', 'extra@v1'], mounted: ['greeting'] });
+    assert.ok(await row(page, 'common').getByText('Replace').isVisible());
+  });
+
+  test('Locks: navigation asks before discarding a package selection change', async (t) => {
+    const page = await open(t, '#b=&p=greeting');
+    await repositories(page);
+    await page.click('#packages');
+    await row(page, 'greeting').getByText('Omit').click();
+    await page.click('#close-packages');
+    let prompt;
+    page.once('dialog', (dialog) => {
+      prompt = dialog.message();
+      return dialog.accept();
+    });
+    await page.goto(page.url().split('#')[0] + '#b=ZWNobyAx&p=extra');
+    await page.waitForFunction(
+      () => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo 1',
+    );
+    assert.match(prompt, /Discard unsaved changes/);
+    assert.deepEqual((await state(page)).names, ['extra']);
   });
 
   test('Locks: navigation cancels a download before its pins can enter a new project', async (t) => {
@@ -567,6 +609,7 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
 
     // The sender pinned one complete 128-package graph but had no copy of common.
     const locks = Object.fromEntries(Array.from({ length: 128 }, (_, i) => ['absent' + i, previous]));
+    page.once('dialog', (dialog) => dialog.accept());
     await page.goto(
       page.url() + '#b=&p=absent0,common&r=' + Buffer.from(JSON.stringify(locks)).toString('base64url'),
     );
