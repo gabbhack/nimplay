@@ -533,7 +533,10 @@ Deploy the entire `dist/` directory. Serve `.js` as JavaScript and enable HTTP c
 `.js`, `.wasm` and `.data`. Serve all `.gz` files **without** the
 `Content-Encoding: gzip` header. The worker uses `DecompressionStream`.
 
-`tools/nim.sha256` pins the official releases. On Linux, `tools/build-series.sh 2.4`
+`tools/nim.sha256` pins the official Linux x64 distributions by checksum and
+exact [GitHub release](https://github.com/nim-lang/nightlies/releases) path
+for each stable Nim tag. If GitHub is unavailable, the build tries the same
+archive on `nim-lang.org`. On Linux, `tools/build-series.sh 2.4`
 builds the whole series. Other choices include `1.6`, `2.0`, `2.2`, `nimony`
 and `formatter`. The formatter is built separately using Nim 2.4.4.
 CI splits each of the three longest series into three jobs.
