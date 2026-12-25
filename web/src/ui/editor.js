@@ -3,8 +3,9 @@ import { examples } from './examples.js';
 
 const $ = selector => document.querySelector(selector);
 
+export function createEditor(host) {
 let noticeTimer;
-export function notice(text) {
+function notice(text) {
   const box = $('#notice');
   box.textContent = text;
   box.hidden = false;
@@ -12,7 +13,7 @@ export function notice(text) {
   noticeTimer = setTimeout(() => { box.hidden = true; }, 3000);
 }
 
-export async function copy(text, message) {
+async function copy(text, message) {
   try {
     await navigator.clipboard.writeText(text);
     notice(message);
@@ -79,7 +80,7 @@ function complete(force = false) {
   hints.style.top = (bottom + hints.offsetHeight < innerHeight ? bottom : Math.max(0, top - hints.offsetHeight)) + 'px';
 }
 
-export const editor = CodeMirror($('#editor'), {
+const editor = CodeMirror(host, {
   value: examples.squares, mode: 'nim', theme: 'nimplay', lineNumbers: true,
   ariaLabel: 'Source code', tabSize: 2, indentUnit: 2,
   extraKeys: {
@@ -88,7 +89,7 @@ export const editor = CodeMirror($('#editor'), {
     Up: () => move(-1), Down: () => move(1), Esc: () => { hints.hidden = true; },
   },
 });
-export const project = createProject(editor);
+const project = createProject(editor);
 indexWords();
 editor.on('change', (_, change) => {
   if (change.origin === 'setValue') return indexWords();
@@ -99,10 +100,11 @@ editor.on('inputRead', (_, change) => {
   if (change.origin === '+input') queueMicrotask(() => complete());
 });
 for (const event of ['blur', 'cursorActivity', 'scroll']) editor.on(event, () => { hints.hidden = true; });
-new ResizeObserver(() => editor.refresh()).observe($('#editor'));
+const observer = new ResizeObserver(() => editor.refresh());
+observer.observe(host);
 function resize(step) {
-  const size = parseFloat(getComputedStyle($('#editor')).fontSize);
-  $('#editor').style.fontSize = Math.min(32, Math.max(11, size + step)) + 'px';
+  const size = parseFloat(getComputedStyle(host).fontSize);
+  host.style.fontSize = Math.min(32, Math.max(11, size + step)) + 'px';
   editor.refresh();
 }
 $('#smaller').onclick = () => resize(-1);
@@ -110,7 +112,7 @@ $('#larger').onclick = () => resize(1);
 
 const diagnostic = $('#diagnostic');
 let mark;
-export function clearProblem() {
+function clearProblem() {
   mark?.clear();
   diagnostic.hidden = true;
 }
@@ -135,7 +137,7 @@ function position(file, line, column) {
   return { file, line, column, ch };
 }
 
-export function sourceLocation(issue, stderr) {
+function sourceLocation(issue, stderr) {
   // Never link a package or standard module with the same basename.
   const file = issue.file.replace(/^\/(?:tmp|src)\//, '');
   const direct = position(file, issue.line, issue.column);
@@ -156,7 +158,7 @@ export function sourceLocation(issue, stderr) {
 
 // The C runtime prints line-only frames, followed by the exception. An
 // assertion includes its more precise source location in that final line.
-export function runtimeLocation(stderr) {
+function runtimeLocation(stderr) {
   const exception = stderr.lastIndexOf('Error: unhandled exception: ');
   if (exception < 0) return;
   const message = stderr.slice(exception).trim();
@@ -177,7 +179,7 @@ export function runtimeLocation(stderr) {
   return frame;
 }
 
-export function showProblem(name, issue, focus = false) {
+function showProblem(name, issue, focus = false) {
   clearProblem();
   const { location, message: detail } = issue;
   project.show(location.file);
@@ -201,4 +203,14 @@ export function showProblem(name, issue, focus = false) {
   }
   if (focus) { editor.focus(); editor.setCursor(from); }
   editor.scrollIntoView(from, 40);
+}
+
+function destroy() {
+  clearTimeout(indexTimer);
+  clearTimeout(noticeTimer);
+  observer.disconnect();
+  project.destroy();
+  editor.getWrapperElement().remove();
+}
+return { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy, destroy };
 }

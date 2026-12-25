@@ -5,6 +5,15 @@ const { createHash } = require('node:crypto');
 const helpers = require('./fixtures.cjs');
 const { root, test, assert, open, run, waitForExit, source, setSource, addFile, fileTab, nim, nimony, packages } = helpers;
 
+test('workspace bundle exposes the integration API used by the browser suites', async t => {
+  const page = await open(t);
+  const names = await page.evaluate(async () => Object.keys(await import(window.workspace)));
+  for (const name of ['catalog', 'refreshCache', 'validateLocks', 'selectPackages', 'packageNames', 'packageLocks',
+    'packageSnapshot', 'validateInputs', 'highlight', 'devices', 'examples', 'basics']) {
+    assert.ok(names.includes(name), `Missing ${name} in the built workspace`);
+  }
+});
+
 // A fresh worker for every invocation, including the second (invalid) source.
 async function checkCompilers(t, linux) {
   const page = await open(t);

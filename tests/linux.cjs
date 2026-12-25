@@ -2,6 +2,28 @@ module.exports = ({ test, assert, open, run, source, setSource, packages, nimony
   const nim = packages.find(p => p.linux && p.id === '2.4.4');
   if (!nim) return;
 
+  test('Linux: switching through WASI remembers display and audio only in that pane', async t => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.getByLabel('SDL2 / SDL3 / X11').check();
+    await page.getByLabel('ALSA audio').check();
+    await page.selectOption('.runtime', 'wasi');
+    await page.getByRole('button', { name: 'Duplicate pane' }).click();
+    for (const runtime of await page.locator('.runtime').all()) await runtime.selectOption('linux');
+    const boxes = page.locator('.linux-options input');
+    assert.deepEqual(await boxes.evaluateAll(nodes => nodes.map(node => node.checked)), [true, true, false, false]);
+  });
+
+  test('Linux: Duplicate preserves an explicit mode even on an unsupported compiler', async t => {
+    if (!packages.some(c => c.id === '2.2.16')) return t.skip('requires Nim 2.2.16');
+    const options = [{ linux: { mode: 'threads', display: true, audio: false } }];
+    const page = await open(t, '#b=&v=2.2.16&o=' + Buffer.from(JSON.stringify(options)).toString('base64url'));
+    await page.getByRole('button', { name: 'Duplicate pane' }).click();
+    const modes = page.getByRole('combobox', { name: 'Linux CPU and threads' });
+    await modes.nth(1).waitFor();
+    assert.deepEqual(await modes.evaluateAll(nodes => nodes.map(node => node.value)), ['threads', 'threads']);
+  });
+
   test('Linux: the manager links to packaged notices and corresponding source', async t => {
     const page = await open(t, '#v=' + nim.id);
     await page.click('#manage');

@@ -1,14 +1,14 @@
 # NimPlay agent guide
 
-Read [MIGRATION_PLAN.md](MIGRATION_PLAN.md) for the task order and acceptance criteria. Check [README.md](README.md) for user-visible behavior and toolchain prerequisites. Fix reproducible bugs in the active implementation; do not wait for the UI rewrite.
+Read [MIGRATION_PLAN.md](MIGRATION_PLAN.md) for the task order and acceptance criteria. Check [README.md](README.md) for user-visible behavior and toolchain prerequisites. Fix reproducible bugs in the active implementation.
 
 ## Project map
 
 `web/src/pages/index.astro` builds the static site in `dist/`. `web/src/ui/Playground.svelte` mounts the controls and loads the client through Vite.
 
-- `public/index.html`, `public/assets/app.js`: entry point, panes, commands and navigation.
-- `public/assets/`: `project.js` manages documents, `projects.js` handles persistence and archives.
-- `web/src/domain/` owns project snapshots, flags, package resolution and Nimble literals. `web/src/infrastructure/` owns share links, schemas, HTTP and package storage. `web/src/application/packages.ts` coordinates installation for `package-manager.js`.
+- `web/src/ui/Playground.svelte` and `Pane.svelte` own the layout and keyed results. `app.js` coordinates commands and navigation. `editor.js` and `project.js` manage CodeMirror and per-file documents.
+- `web/src/ui/{Packages,Compilers,Projects,Regression,Flags}.svelte` own their dialogs. `web/src/examples/` contains the bundled examples.
+- `web/src/domain/` owns project snapshots, flags, package resolution and Nimble literals. `web/src/infrastructure/` owns share links, schemas, HTTP and storage. `web/src/application/packages.ts` coordinates installation for `Packages.svelte`.
 - `web/src/application/{run-job,scheduler}.ts` own FIFO jobs. `web/src/infrastructure/{compiler-cache,worker-client}.ts` own shared downloads and worker lifetimes. Protocol and classic workers live in `web/src/workers/`.
 - `src/webnim.nim`, `src/webparse.nim`: compiler bridges. `src/{wasi,linux,display}.js`: runtime adapters. `tools/`: Python builds and SDK inputs.
 - `tests/browser.cjs` registers the Playwright suites. `tests/fixtures.cjs` starts the server and browser.
@@ -35,7 +35,7 @@ Migrate one behavior at a time. Keep one implementation and one owner per state 
 
 Run from the repository root with Node 24.20+ and Python 3. Use `npm ci` for a clean install. Install Chromium with `npx playwright install chromium` or set `CHROMIUM` to its executable.
 
-Browser tests require `public/compilers/index.json` and matching artifacts. Reuse compatible builds. Build missing or changed bridges with `python3 tools/build.py nim` or `python3 tools/build.py nimony`. Refresh the catalog with `python3 tools/build.py index` after changing packages. This does not rebuild compiler bridges.
+Browser tests require `public/compilers/index.json` and matching artifacts. Reuse compatible builds. Build missing or changed bridges with `python3 tools/build.py nim` or `python3 tools/build.py nimony`. Refresh the catalog with `python3 tools/build.py index` after changing packages or SDK inputs. This does not rebuild compiler bridges.
 
 ```sh
 # Focused example; adjust the pattern to the changed behavior.
@@ -50,7 +50,7 @@ Use local fixtures. Run `NIMPLAY_LIVE_PACKAGES=1` only when explicitly requested
 
 ## Generated files
 
-Edit generators, not `build/`, `public/compilers/`, `public/sw.js` or `dist/`. Leave vendored `public/codemirror/` alone unless explicitly required. At cutover, generate the offline manifest from final assets and deploy the exact tested `dist/`, including licenses and corresponding sources.
+Edit generators, not `build/`, `public/compilers/`, `public/sw.js` or `dist/`. Leave vendored `public/codemirror/` alone unless explicitly required. Generate the offline manifest from final assets and deploy the exact tested `dist/`, including licenses and corresponding sources.
 
 ## Before finishing
 

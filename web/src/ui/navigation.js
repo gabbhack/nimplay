@@ -1,4 +1,4 @@
-import { mb } from './compilers.js';
+import { mb } from '../application/run-job.ts';
 
 // Project navigation is lexical. Never compile, fetch a path from the source,
 // or pick one overload based on its spelling.
