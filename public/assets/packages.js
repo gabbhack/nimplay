@@ -230,9 +230,67 @@ function dependency(index, request, external) {
   return external.get(key(name));
 }
 
-// Only return the new downloads, never a stale copy of the entire cache.
-export async function download(index, installed, item, signal, progress, roots, locks, approve) {
-  const additions = new Map();
+// Resolve aliases only after an explicit registry request. Persist the registry
+// spelling so an offline reload can find the cached graph without the index.
+export function canonicalSelection(index, roots, locks) {
+  const labels = new Map();
+  function normalize(values, kind) {
+    const result = new Map();
+    for (const [name, value] of values) {
+      const canonical = index.get(key(name))?.name || name;
+      if (result.has(canonical) && result.get(canonical) !== value) {
+        throw Error(`Conflicting package ${kind} for ${canonical}. Omit a conflicting request.`);
+      }
+      result.set(canonical, value);
+      if (values === roots && name !== canonical) labels.set(canonical, name);
+    }
+    return result;
+  }
+  const names = normalize(roots, 'versions'), pins = normalize(locks, 'revisions');
+  for (const [name, ref] of names) {
+    const pin = pins.get(name);
+    if (ref && (pin?.startsWith('cdn-') || (pin?.startsWith('tag-') && !pin.startsWith(`tag-${ref}:`)))) {
+      throw Error(`Conflicting package version and CDN pin for ${name}.`);
+    }
+  }
+  return { roots: names, locks: pins, labels };
+}
+
+export function mismatch(pkg, roots, locks) {
+  return locks.has(pkg.name) ? locks.get(pkg.name) !== pkg.sha : !matchesRef(pkg, roots.get(pkg.name));
+}
+
+// Unresolved manifests may still refer to any of the original pins. Prune
+// them only when we know the full closure, including all its aliases.
+export function projectGraph(graph, roots, locks, registryLoaded) {
+  const active = [];
+  const needed = new Set(roots.keys());
+  let complete = true;
+  for (const name of needed) {
+    const pkg = graph.get(name);
+    if (pkg) active.push(pkg);
+    if (!pkg || mismatch(pkg, roots, locks)) {
+      complete = false;
+      continue;
+    }
+    for (const child of pkg.dependencies) needed.add(child);
+  }
+  const pendingPins = !registryLoaded && roots.size && [...locks.keys()].some(name => !needed.has(name));
+  const pins = new Map(complete && !pendingPins ? [] : locks);
+  const overLimit = new Set([...pins.keys(), ...active.map(pkg => pkg.name)]).size > packageLimit;
+  // An unknown versioned name may be an alias of a cached dependency.
+  // Mount only explicit roots and verified pins until the user opens Packages.
+  const unknownRef = !registryLoaded && ([...roots].some(([name, ref]) => ref && !graph.has(name)) ||
+    [...locks.keys()].some(name => !graph.has(name)));
+  const mounted = overLimit ? [] : active.filter(pkg => !mismatch(pkg, roots, locks) &&
+    (!unknownRef || roots.has(pkg.name) || locks.has(pkg.name)));
+  for (const pkg of mounted) if (pkg.sha) pins.set(pkg.name, pkg.sha);
+  return { active, pins, mounted, overLimit };
+}
+
+// Read manifests and metadata for every dependency before fetching file bodies.
+export async function resolvePackages(index, installed, item, signal, progress, roots, locks, approve) {
+  const additions = new Map(), downloads = [];
   const pending = new Set([item]);
   const external = new Map();
   for (const dep of pending) {
@@ -245,7 +303,7 @@ export async function download(index, installed, item, signal, progress, roots, 
     }
     try {
       progress(`Reading ${name}…`);
-      const { sha, requires, files, root, read } = await sources(dep, signal, revision, ref);
+      const { sha, requires, files, root, read, skipped } = await sources(dep, signal, revision, ref);
       const dependencies = [], unlisted = [];
       for (const request of requires) {
         const target = dependency(index, request, external);
@@ -263,28 +321,34 @@ export async function download(index, installed, item, signal, progress, roots, 
       }
       if (files.some(f => !Number.isSafeInteger(f.size) || f.size < 0)) throw Error('Invalid package file size.');
       const size = files.reduce((total, f) => total + f.size, 0);
-      const downloaded = [];
       // A pinned tree resolves directly. Its accompanying tag was never verified.
       const resolved = revision ? undefined : ref;
-      additions.set(name, { name, repo, external: dep.external, ref: resolved, sha, size, files, dependencies });
-      checkLimits(additions);
-      const queue = files.values();
-      let done = 0;
-      progress(`${name} · 0 / ${files.length} files`);
-      async function fetchFiles() {
-        for (const file of queue) {
-          const data = await read(file);
-          downloaded.push({ path: file.path.slice(root.length), data });
-          progress(`${name} · ${++done} / ${files.length} files`);
-        }
-      }
-      await Promise.all(Array.from({ length: 4 }, fetchFiles));
-      additions.get(name).files = downloaded;
+      const pkg = { name, repo, external: dep.external, ref: resolved, sha, size, files, dependencies, skipped };
+      additions.set(name, pkg);
+      downloads.push({ pkg, root, read });
     } catch (error) {
       throw Error(`${name}: ${error.message}`);
     }
   }
-  return additions;
+  return { additions, downloads };
+}
+
+export async function download(downloads, progress) {
+  for (const { pkg, root, read } of downloads) {
+    const { name, files } = pkg;
+    const queue = files.values(), downloaded = [];
+    progress(`${name} · 0 / ${files.length} files`);
+    async function fetchFiles() {
+      for (const file of queue) {
+        const data = await read(file);
+        downloaded.push({ path: file.path.slice(root.length), data });
+        progress(`${name} · ${downloaded.length} / ${files.length} files`);
+      }
+    }
+    try { await Promise.all(Array.from({ length: 4 }, fetchFiles)); }
+    catch (error) { throw Error(`${name}: ${error.message}`); }
+    pkg.files = downloaded;
+  }
 }
 
 // Resolve ownership against the graph at commit time. A concurrent download
