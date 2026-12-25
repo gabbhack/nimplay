@@ -1,0 +1,10 @@
+build/
+dist/
+web/.astro/
+public/codemirror/
+public/compilers/
+public/sw.js
+package-lock.json
+.github/
+tools/
+*.md

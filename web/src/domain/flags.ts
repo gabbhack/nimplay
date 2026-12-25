@@ -3,12 +3,14 @@
 export function parseFlags(text: string) {
   if (text.length > 512) throw Error('Compiler flags must fit in 512 characters.');
   const defines: string[] = [];
-  let opt = 'none', checks, bounds; // Preserve Nim's own defaults (e.g. -d:quick).
+  let opt = 'none',
+    checks,
+    bounds; // Preserve Nim's own defaults (e.g. -d:quick).
   for (const flag of text.split(/\s+/)) {
     if (!flag) continue;
     const define = flag.match(/^(?:-d|--define)[:=]([a-z]\w*(?:\.\w+)*)(?:[:=]([\w.+-]+))?$/i);
-    if (define) {
-      let name = define[1]!;
+    if (define?.[1]) {
+      let name = define[1];
       const value = define[2];
       // Nim's specialDefine uses cmpIgnoreStyle. Keep unrelated names intact.
       const normalized = name.replaceAll('_', '').toLowerCase();
@@ -16,17 +18,23 @@ export function parseFlags(text: string) {
         if (value) throw Error(`Use -d:${normalized} without a value.`);
         name = normalized;
         opt = 'speed';
-        if (name === 'danger') { checks = false; bounds = false; }
+        if (name === 'danger') {
+          checks = false;
+          bounds = false;
+        }
       }
       defines.push(value ? `${name}=${value}` : name);
       continue;
     }
     const optimization = flag.match(/^--opt[:=](none|speed|size)$/i);
-    if (optimization) { opt = optimization[1]!.toLowerCase(); continue; }
+    if (optimization?.[1]) {
+      opt = optimization[1].toLowerCase();
+      continue;
+    }
     const check = flag.match(/^--(checks|boundChecks)[:=](on|off)$/i);
     if (!check) throw Error(`Unsupported compiler flag: ${flag}`);
-    bounds = check[2]!.toLowerCase() === 'on';
-    if (check[1]!.toLowerCase() === 'checks') checks = bounds;
+    bounds = check[2]?.toLowerCase() === 'on';
+    if (check[1]?.toLowerCase() === 'checks') checks = bounds;
   }
   return { defines, opt, checks, bounds };
 }

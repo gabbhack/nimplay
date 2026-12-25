@@ -1,12 +1,15 @@
 const { readFile } = require('node:fs/promises');
 
 module.exports = ({ test, assert, open, run, setSource, nim, nimony }) => {
-  test('WASM builds a downloadable binary without executing the program or loading WABT', async t => {
+  test('WASM builds a downloadable binary without executing the program or loading WABT', async (t) => {
     const engines = [nim, nimony].filter(Boolean);
-    const page = await open(t, `#v=${engines.map(c => c.id)}&f=${engines.map(() => 'wasm')}`);
+    const page = await open(t, `#v=${engines.map((c) => c.id)}&f=${engines.map(() => 'wasm')}`);
     const requests = [];
-    page.on('request', request => requests.push(request.url()));
-    await setSource(page, 'when not declared(echo): import std/syncio\nvar items = [10, 20]\nvar i = 2\necho items[i]');
+    page.on('request', (request) => requests.push(request.url()));
+    await setSource(
+      page,
+      'when not declared(echo): import std/syncio\nvar items = [10, 20]\nvar i = 2\necho items[i]',
+    );
     await run(page);
     for (const pane of await page.locator('article').all()) {
       const saved = page.waitForEvent('download');
@@ -16,13 +19,16 @@ module.exports = ({ test, assert, open, run, setSource, nim, nimony }) => {
       assert.equal(await pane.locator('.result').textContent(), `Built main.wasm (${bytes.length} bytes).\n`);
       assert.doesNotMatch(await pane.locator('.wasm-bar span').textContent(), /Run/);
     }
-    assert.ok(!requests.some(url => url.includes('/wabt/')));
+    assert.ok(!requests.some((url) => url.includes('/wabt/')));
   });
 
-  test('WAT disassembles the downloadable module without starting it', async t => {
+  test('WAT disassembles the downloadable module without starting it', async (t) => {
     const engines = [nim, nimony].filter(Boolean);
-    const page = await open(t, `#v=${engines.map(c => c.id)}&f=${engines.map(() => 'wat')}`);
-    await setSource(page, 'when not declared(echo): import std/syncio\nvar items = [10, 20]\nvar i = 2\necho items[i]');
+    const page = await open(t, `#v=${engines.map((c) => c.id)}&f=${engines.map(() => 'wat')}`);
+    await setSource(
+      page,
+      'when not declared(echo): import std/syncio\nvar items = [10, 20]\nvar i = 2\necho items[i]',
+    );
     await run(page);
     const wabt = await require('wabt')();
     for (const [i, engine] of engines.entries()) {
@@ -52,7 +58,7 @@ module.exports = ({ test, assert, open, run, setSource, nim, nimony }) => {
     }
   });
 
-  test('Input runs each case in a fresh instance of one Nim build', { skip: !nim }, async t => {
+  test('Input runs each case in a fresh instance of one Nim build', { skip: !nim }, async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await setSource(page, 'stdout.write stdin.readAll()');
     await page.click('#input');
@@ -62,12 +68,19 @@ module.exports = ({ test, assert, open, run, setSource, nim, nimony }) => {
     assert.equal(await page.textContent('.output'), 'héllo\n星');
     assert.match(await page.textContent('.wasm-bar span'), /Compile \d.*Run \d/);
 
-    await setSource(page, `static: echo "built"
+    await setSource(
+      page,
+      `static: echo "built"
 let line = stdin.readLine()
 echo line
-if line == "stop": quit(17)`);
+if line == "stop": quit(17)`,
+    );
     await page.check('#test-mode');
-    const rows = [['héllo', 'héllo'], ['stop', 'stop'], ['3', '4']];
+    const rows = [
+      ['héllo', 'héllo'],
+      ['stop', 'stop'],
+      ['3', '4'],
+    ];
     for (const [i, [input, expected]] of rows.entries()) {
       if (i) await page.click('#add-case');
       await inputs.nth(i).fill(input);
@@ -76,7 +89,11 @@ if line == "stop": quit(17)`);
     await run(page, 17);
     assert.equal(await page.textContent('.stderr'), 'built\n');
     const results = page.locator('.case-results tbody tr');
-    assert.deepEqual(await results.locator('td:nth-child(3)').allTextContents(), ['héllo\n', 'stop\n', '3\n']);
+    assert.deepEqual(await results.locator('td:nth-child(3)').allTextContents(), [
+      'héllo\n',
+      'stop\n',
+      '3\n',
+    ]);
     assert.deepEqual(await results.locator('td:last-child').allTextContents(), ['Pass', 'Exit 17', 'Fail']);
     await inputs.first().fill('changed');
     await page.locator('.state').filter({ hasText: 'Outdated' }).waitFor();
@@ -84,21 +101,36 @@ if line == "stop": quit(17)`);
     await page.waitForSelector('.wasm-bar, .case-results', { state: 'detached' });
   });
 
-  test('Input validation rejects invalid share data before use', async t => {
+  test('Input validation rejects invalid share data before use', async (t) => {
     const page = await open(t);
     const valid = await page.evaluate(async () => {
       const { validateInputs } = await import(window.workspace);
-      const plain = { input: 'a' }, test = { input: 'x', expected: '' };
-      return [[], [plain], [test, test], null, [null], [plain, test], [{ input: 5 }],
-        [{ input: 'x', expected: false }], [{ input: 'x'.repeat(16385) }], Array(17).fill(test)]
-        .map(cases => {
-          try { validateInputs(cases); return true; } catch { return false; }
-        });
+      const plain = { input: 'a' },
+        test = { input: 'x', expected: '' };
+      return [
+        [],
+        [plain],
+        [test, test],
+        null,
+        [null],
+        [plain, test],
+        [{ input: 5 }],
+        [{ input: 'x', expected: false }],
+        [{ input: 'x'.repeat(16385) }],
+        Array(17).fill(test),
+      ].map((cases) => {
+        try {
+          validateInputs(cases);
+          return true;
+        } catch {
+          return false;
+        }
+      });
     });
     assert.deepEqual(valid, [true, true, true, false, false, false, false, false, false, false]);
   });
 
-  test('Share restores test cases without running them', async t => {
+  test('Share restores test cases without running them', async (t) => {
     const page = await open(t);
     await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
     await page.click('#input');
@@ -112,56 +144,81 @@ if line == "stop": quit(17)`);
     const restored = await open(t, new URL(link).hash);
     await restored.click('#input');
     assert.ok(await restored.isChecked('#test-mode'));
-    assert.deepEqual(await restored.locator('#inputs textarea').evaluateAll(nodes => nodes.map(n => n.value)),
-      ['a\nβ', '', '', '42']);
+    assert.deepEqual(
+      await restored.locator('#inputs textarea').evaluateAll((nodes) => nodes.map((n) => n.value)),
+      ['a\nβ', '', '', '42'],
+    );
     assert.equal(await restored.locator('.wasm-bar').count(), 0);
     await restored.locator('#inputs button').first().click();
     assert.equal(await restored.locator('#inputs textarea').count(), 2);
   });
 
-  test('Nimony Check stops after semantic analysis and Run flags ignored input', { skip: !nimony }, async t => {
-    const page = await open(t, '#v=' + nimony.id);
-    const results = await page.evaluate(async () => {
-      const { catalog } = await import(window.workspace);
-      const compiler = (await catalog(() => {})).find(p => p.engine === 'Nimony');
-      const stages = new Set();
-      compiler.update = () => stages.add(compiler.stage);
-      const checked = await compiler.start('import std/syncio\necho 42', 'check');
-      const bad = await compiler.start('let x = unknownName', 'check');
-      const checkStages = [...stages];
-      const ran = await compiler.start('import std/syncio\necho 42', 'run', '', { cases: [{ input: 'a' }] });
-      return { checked, bad, checkStages, ran };
-    });
-    assert.equal(results.checked.code, 0);
-    assert.equal(results.bad.code, 1);
-    assert.ok(!results.checkStages.some(stage => ['Running', 'Compiling'].includes(stage)));
-    assert.ok(results.ran.compiled && results.ran.inputIgnored);
-    assert.equal(results.ran.output, '42\n');
-  });
+  test(
+    'Nimony Check stops after semantic analysis and Run flags ignored input',
+    { skip: !nimony },
+    async (t) => {
+      const page = await open(t, '#v=' + nimony.id);
+      const results = await page.evaluate(async () => {
+        const { catalog } = await import(window.workspace);
+        const compiler = (await catalog(() => {})).find((p) => p.engine === 'Nimony');
+        const stages = new Set();
+        compiler.update = () => stages.add(compiler.stage);
+        const checked = await compiler.start('import std/syncio\necho 42', 'check');
+        const bad = await compiler.start('let x = unknownName', 'check');
+        const checkStages = [...stages];
+        const ran = await compiler.start('import std/syncio\necho 42', 'run', '', {
+          cases: [{ input: 'a' }],
+        });
+        return { checked, bad, checkStages, ran };
+      });
+      assert.equal(results.checked.code, 0);
+      assert.equal(results.bad.code, 1);
+      assert.ok(!results.checkStages.some((stage) => ['Running', 'Compiling'].includes(stage)));
+      assert.ok(results.ran.compiled && results.ran.inputIgnored);
+      assert.equal(results.ran.output, '42\n');
+    },
+  );
 
-  test('Input keeps test boundaries in Diff when concatenated stdout would match', { skip: !nim }, async t => {
-    const cases = [{ input: 'a', expected: 'A' }, { input: 'b', expected: 'B' }];
-    const page = await open(t, '#v=' + nim.id + '&i=' + Buffer.from(JSON.stringify(cases)).toString('base64url'));
-    await setSource(page, `let a = stdin.readLine() == "a"
+  test(
+    'Input keeps test boundaries in Diff when concatenated stdout would match',
+    { skip: !nim },
+    async (t) => {
+      const cases = [
+        { input: 'a', expected: 'A' },
+        { input: 'b', expected: 'B' },
+      ];
+      const page = await open(
+        t,
+        '#v=' + nim.id + '&i=' + Buffer.from(JSON.stringify(cases)).toString('base64url'),
+      );
+      await setSource(
+        page,
+        `let a = stdin.readLine() == "a"
 when defined(other):
   if a: stdout.write "AB"
 else:
-  stdout.write(if a: "A" else: "B")`);
-    await page.click('.duplicate');
-    await page.locator('.pane-flags').last().click();
-    await page.fill('#compiler-flags', '-d:other');
-    await page.click('#apply-flags');
-    await run(page);
-    await page.click('#diff');
-    await page.locator('.result').last().locator('mark').first().waitFor();
-    assert.match(await page.locator('.result').last().textContent(), /"AB"\nCase 2 .*""/);
-  });
+  stdout.write(if a: "A" else: "B")`,
+      );
+      await page.click('.duplicate');
+      await page.locator('.pane-flags').last().click();
+      await page.fill('#compiler-flags', '-d:other');
+      await page.click('#apply-flags');
+      await run(page);
+      await page.click('#diff');
+      await page.locator('.result').last().locator('mark').first().waitFor();
+      assert.match(await page.locator('.result').last().textContent(), /"AB"\nCase 2 .*""/);
+    },
+  );
 
-  test('missing expansion names do not trigger downloads or installation errors', { skip: !nim }, async t => {
-    const page = await open(t, '#v=' + nim.id + '&f=arc');
-    await page.click('#run');
-    assert.match(await page.locator('.target').evaluate(el => el.validationMessage), /procedure name/);
-    await page.click('#manage');
-    assert.equal(await page.locator('#inventory .entry button').first().textContent(), 'Download');
-  });
+  test(
+    'missing expansion names do not trigger downloads or installation errors',
+    { skip: !nim },
+    async (t) => {
+      const page = await open(t, '#v=' + nim.id + '&f=arc');
+      await page.click('#run');
+      assert.match(await page.locator('.target').evaluate((el) => el.validationMessage), /procedure name/);
+      await page.click('#manage');
+      assert.equal(await page.locator('#inventory .entry button').first().textContent(), 'Download');
+    },
+  );
 };

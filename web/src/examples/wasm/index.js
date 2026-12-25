@@ -1,5 +1,8 @@
 export const wasm = {
-  id: 'wasm', title: 'Sorting with WASI libc', formats: 'run c cpp nif', runtime: 'wasi',
+  id: 'wasm',
+  title: 'Sorting with WASI libc',
+  formats: 'run c cpp nif',
+  runtime: 'wasi',
   description: 'Nim can call `qsort` from `<stdlib.h>`. A `cdecl` callback compares two elements.',
   expected: 'Target: wasm32\nBefore: [42, -11, 0, 3, 5, -4]\nAfter:  [-11, -4, 0, 3, 5, 42]',
   task: 'Reverse the comparison in `cmp` to sort in descending order.',
@@ -24,8 +27,10 @@ echo "After:  ", samples
 };
 
 export const layout = {
-  id: 'wasm-layout', title: 'WASM · Measure a record',
-  description: 'Run the code for the **wasm32** target. `sizeof` counts bytes. A pointer and each coordinate occupy four bytes here.',
+  id: 'wasm-layout',
+  title: 'WASM · Measure a record',
+  description:
+    'Run the code for the **wasm32** target. `sizeof` counts bytes. A pointer and each coordinate occupy four bytes here.',
   expected: 'wasm32: 32-bit pointers\nPoint: 8 bytes',
   task: 'Add a third coordinate. How does the size of a Point change? Remove `--opt:size` and compare the WASM binary sizes.',
   flags: '--opt:size',

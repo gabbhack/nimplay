@@ -476,7 +476,7 @@ code such as Nim `static` blocks, but never runs the generated program.
 ## Local build
 
 Use an official [Nim Linux x64 distribution](https://nim-lang.org/install_unix.html)
-with compiler sources, Python 3, `curl` and [Emscripten 4.0.22](https://emscripten.org/docs/getting_started/downloads.html)
+with compiler sources, Python 3.10+, `curl` and [Emscripten 4.0.22](https://emscripten.org/docs/getting_started/downloads.html)
 (`emcc` on PATH). The catalog build uses Node 24.20+ and npm for the pinned
 Clang/LLD binaries, WASI shim, WABT, unkernel, wland and bundler. For the
 Linux SDK install GNU tar, `readelf`, `bsdtar` and native Clang/LLD (on Ubuntu:
@@ -625,6 +625,26 @@ a build leaves the previous deployment in place.
   30-second execution deadline. Stdout and stderr share a 256 KiB limit,
   measured in UTF-8 bytes including newlines.
   A downloaded package is independent of a running instance.
+
+## Code quality
+
+Install the Node dependencies with `npm ci`. In a Python virtual environment,
+run `python3 -m pip install -r requirements-dev.txt` for the pinned Ruff version.
+The fast CI job runs these checks without a compiler catalog or browser.
+
+```sh
+npm run lint
+npm run format:check
+npm run check
+npm run test:unit
+ruff check tools
+ruff format --check tools
+```
+
+ESLint checks the application, workers and tests with zero warnings allowed.
+TypeScript uses the strict type-aware rules. Prettier handles Astro, Svelte,
+JavaScript, TypeScript, CSS and JSON. Run `npm run format` and `ruff format tools`
+to apply formatting. Generated files and vendored CodeMirror are excluded.
 
 ## Browser tests
 

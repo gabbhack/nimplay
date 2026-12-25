@@ -1,7 +1,9 @@
 import { readSettings } from './share.ts';
 
-const projectPrefix = 'nimplay:project:', draftPrefix = 'nimplay:draft:';
-const latest = 'nimplay:lastDraft', preference = 'nimplay:autosave';
+const projectPrefix = 'nimplay:project:',
+  draftPrefix = 'nimplay:draft:';
+const latest = 'nimplay:lastDraft',
+  preference = 'nimplay:autosave';
 const limit = 8 * 1024 * 1024;
 const settingsLimit = 4 * 1024 * 1024;
 const config = 'nimplay.json';
@@ -18,24 +20,35 @@ function download(blob, name) {
 async function exportZip({ source, modules, ...settings }) {
   const { zipSync } = await import(/* @vite-ignore */ new URL('compilers/fflate.js', document.baseURI).href);
   const manifest = [
-    'version = "0.1.0"', 'author = "NimPlay user"', 'description = "NimPlay project"',
-    'license = "Unspecified"', 'bin = @["main"]', '',
-    ...settings.packages.map(spec => `requires "${spec.replace('@', '#')}"`), '',
+    'version = "0.1.0"',
+    'author = "NimPlay user"',
+    'description = "NimPlay project"',
+    'license = "Unspecified"',
+    'bin = @["main"]',
+    '',
+    ...settings.packages.map((spec) => `requires "${spec.replace('@', '#')}"`),
+    '',
   ].join('\n');
-  const entries = [['main.nim', source], ...modules, [config, JSON.stringify(settings, null, 2)],
-    ['nimplay.nimble', manifest]];
+  const entries = [
+    ['main.nim', source],
+    ...modules,
+    [config, JSON.stringify(settings, null, 2)],
+    ['nimplay.nimble', manifest],
+  ];
   const encoder = new TextEncoder();
   const files = Object.fromEntries(entries.map(([name, text]) => [name, encoder.encode(text)]));
   const sourceBytes = entries.slice(0, -2).reduce((n, [name]) => n + files[name].length, 0);
-  if (sourceBytes > limit || files[config].length > settingsLimit) throw Error('Project exceeds ZIP limits. Use JSON instead.');
+  if (sourceBytes > limit || files[config].length > settingsLimit)
+    throw Error('Project exceeds ZIP limits. Use JSON instead.');
   download(new Blob([zipSync(files)], { type: 'application/zip' }), 'nimplay.zip');
 }
 
-const wanted = name => name.endsWith('.nim') || name === config || name.endsWith('/' + config);
+const wanted = (name) => name.endsWith('.nim') || name === config || name.endsWith('/' + config);
 
 // Directory readers may return only the first 100 entries of a folder.
 async function directory(root) {
-  const entries = [root], files = [];
+  const entries = [root],
+    files = [];
   for (const entry of entries) {
     if (entry.isFile) {
       if (wanted(entry.name)) {
@@ -57,18 +70,26 @@ async function directory(root) {
 }
 
 export async function readFiles(selection, root) {
-  const files = root ? await directory(root) : selection.map(file => [file.webkitRelativePath || file.name, file]);
-  const names = new Map(), contents = new Map();
-  let total = 0, count = 0;
+  const files = root
+    ? await directory(root)
+    : selection.map((file) => [file.webkitRelativePath || file.name, file]);
+  const names = new Map(),
+    contents = new Map();
+  let total = 0,
+    count = 0;
   function include(name, size) {
     if (++count > 4096) throw Error('Too many entries in this project.');
     if (!wanted(name)) return false;
-    if (/[\\:]/.test(name) || name.split('/').some(part => !part || part === '.' || part === '..')) {
+    if (/[\\:]/.test(name) || name.split('/').some((part) => !part || part === '.' || part === '..')) {
       throw Error('Invalid project path.');
     }
     if (names.has(name)) throw Error('Duplicate project file.');
     if (name === config || name.endsWith('/' + config)) {
-      if (size > settingsLimit || names.has(config) || [...names.keys()].some(path => path.endsWith('/' + config))) {
+      if (
+        size > settingsLimit ||
+        names.has(config) ||
+        [...names.keys()].some((path) => path.endsWith('/' + config))
+      ) {
         throw Error('Invalid project settings.');
       }
     } else {
@@ -84,7 +105,9 @@ export async function readFiles(selection, root) {
     if (file.size > 2 * limit) throw Error('Import exceeds 16 MiB.');
     const data = new Uint8Array(await file.arrayBuffer());
     if (/\.json$/i.test(name)) return JSON.parse(decoder.decode(data));
-    const { unzipSync } = await import(/* @vite-ignore */ new URL('compilers/fflate.js', document.baseURI).href);
+    const { unzipSync } = await import(
+      /* @vite-ignore */ new URL('compilers/fflate.js', document.baseURI).href
+    );
     const archive = unzipSync(data, {
       filter({ name, size, originalSize, compression }) {
         if (size > data.length || (!compression && size !== originalSize)) throw Error('Invalid ZIP entry.');
@@ -103,18 +126,23 @@ export async function readFiles(selection, root) {
   // Accept a single enclosing folder, including ZIPs exported by source hosts.
   const paths = [...contents.keys()];
   const prefix = contents.has('main.nim') ? '' : paths[0]?.split('/')[0] + '/';
-  if (!contents.has(prefix + 'main.nim') || !paths.every(path => path.startsWith(prefix))) {
+  if (!contents.has(prefix + 'main.nim') || !paths.every((path) => path.startsWith(prefix))) {
     throw Error('Include main.nim at the root of the project.');
   }
-  const settings = contents.has(prefix + config) ? readSettings(JSON.parse(contents.get(prefix + config))) :
-    { packages: [], locks: {}, flags: '', selected: [] };
-  const modules = paths.filter(path => path !== prefix + 'main.nim' && path !== prefix + config)
-    .map(path => [path.slice(prefix.length), contents.get(path)]);
+  const settings = contents.has(prefix + config)
+    ? readSettings(JSON.parse(contents.get(prefix + config)))
+    : { packages: [], locks: {}, flags: '', selected: [] };
+  const modules = paths
+    .filter((path) => path !== prefix + 'main.nim' && path !== prefix + config)
+    .map((path) => [path.slice(prefix.length), contents.get(path)]);
   return { ...settings, source: contents.get(prefix + 'main.nim'), modules };
 }
 
 export function projectStorage({ getState, loadState }, enabled, report, close) {
-  let key, saved, timer, url = location.href;
+  let key,
+    saved,
+    timer,
+    url = location.href;
 
   function flush() {
     if (!timer) return;
@@ -132,7 +160,9 @@ export function projectStorage({ getState, loadState }, enabled, report, close) 
       if (url === location.href && history.state?.nimplayDraft !== id) {
         history.replaceState({ ...history.state, nimplayDraft: id }, '');
       }
-    } catch (error) { report(error); }
+    } catch (error) {
+      report(error);
+    }
   }
   function changed() {
     if (!enabled() || location.href !== url) return;
@@ -153,7 +183,9 @@ export function projectStorage({ getState, loadState }, enabled, report, close) 
       if (!id || !id.startsWith(draftPrefix)) return;
       const text = localStorage.getItem(id);
       if (text) return { id, text };
-    } catch (error) { report(error); }
+    } catch (error) {
+      report(error);
+    }
   }
   function openedLink(draft) {
     clearTimeout(timer);
@@ -161,7 +193,8 @@ export function projectStorage({ getState, loadState }, enabled, report, close) 
     key = draft?.id;
     saved = draft?.text;
     url = location.href;
-    if (key && history.state?.nimplayDraft !== key) history.replaceState({ ...history.state, nimplayDraft: key }, '');
+    if (key && history.state?.nimplayDraft !== key)
+      history.replaceState({ ...history.state, nimplayDraft: key }, '');
     close();
   }
   function open(state, draft) {
@@ -173,18 +206,29 @@ export function projectStorage({ getState, loadState }, enabled, report, close) 
   }
 
   function list() {
-    const keys = Object.keys(localStorage).filter(k => k.startsWith(projectPrefix) || k.startsWith(draftPrefix));
-    return keys.sort().reverse().map(id => ({
-      id,
-      name: id.startsWith(draftPrefix) ? 'Draft · ' + new Date(Number(id.slice(draftPrefix.length))).toLocaleString() :
-        id.slice(projectPrefix.length),
-    }));
+    const keys = Object.keys(localStorage).filter(
+      (k) => k.startsWith(projectPrefix) || k.startsWith(draftPrefix),
+    );
+    return keys
+      .sort()
+      .reverse()
+      .map((id) => ({
+        id,
+        name: id.startsWith(draftPrefix)
+          ? 'Draft · ' + new Date(Number(id.slice(draftPrefix.length))).toLocaleString()
+          : id.slice(projectPrefix.length),
+      }));
   }
 
   return {
-    changed, flush, openedLink, readDraft, open, list,
+    changed,
+    flush,
+    openedLink,
+    readDraft,
+    open,
+    list,
     autosave: () => localStorage.getItem(preference) !== 'off',
-    setAutosave: checked => localStorage.setItem(preference, checked ? 'on' : 'off'),
+    setAutosave: (checked) => localStorage.setItem(preference, checked ? 'on' : 'off'),
     load(id) {
       const text = localStorage.getItem(id);
       if (!text) throw Error('Project no longer available.');

@@ -18,7 +18,9 @@ const nimony = { id: 'nimony-0.6.5', format: 'run' };
 function graphical(lesson, mode = 'single') {
   return {
     ...lesson,
-    description: lesson.description + '\n\nClick the display for keyboard input. Press `Esc` to finish and keep the last frame, or use **Stop** to interrupt.',
+    description:
+      lesson.description +
+      '\n\nClick the display for keyboard input. Press `Esc` to finish and keep the last frame, or use **Stop** to interrupt.',
     modules: [['studio.nim', studio]],
     selected: [{ ...nim, linux: { ...linux, mode, display: true } }],
   };
@@ -41,7 +43,7 @@ export const groups = [
   },
   {
     label: 'Nim vs Nimony · full projects',
-    items: comparisons.map(item => ({ ...item, selected: [nim, nimony] })),
+    items: comparisons.map((item) => ({ ...item, selected: [nim, nimony] })),
   },
   {
     label: 'Linux ARM64 · full projects',

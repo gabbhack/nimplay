@@ -15,9 +15,9 @@ async function download(page, selector) {
 }
 
 module.exports = ({ test, assert, open, source, setSource, addFile, packages }) => {
-  test('Projects: local data remains accessible when the compiler catalog fails', async t => {
+  test('Projects: local data remains accessible when the compiler catalog fails', async (t) => {
     const page = await open(t);
-    await page.route('**/compilers/index.json', route => route.fulfill({ status: 404 }));
+    await page.route('**/compilers/index.json', (route) => route.fulfill({ status: 404 }));
     await page.reload();
     await page.getByText('Compiler catalog unavailable.', { exact: false }).first().waitFor();
     await page.goto(page.url().split('#')[0] + '#b=ZWNobyAyNQ&flags=-d:release');
@@ -29,7 +29,7 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     await page.locator('#project-name').waitFor();
   });
 
-  test('Projects: autosave on reload, named snapshots, cancelled replacements and opt-out', async t => {
+  test('Projects: autosave on reload, named snapshots, cancelled replacements and opt-out', async (t) => {
     const page = await open(t);
     const original = await source(page);
     await setSource(page, 'import lib/helper');
@@ -45,31 +45,33 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     await setSource(page, 'echo "later"');
     await page.click('#projects');
     await page.fill('#project-name', 'Demo');
-    page.once('dialog', d => d.dismiss());
+    page.once('dialog', (d) => d.dismiss());
     await page.click('#save-project');
-    page.once('dialog', d => d.accept());
+    page.once('dialog', (d) => d.accept());
     await page.getByRole('button', { name: 'Open Demo' }).click();
     await page.getByText('lib/helper.nim', { exact: true }).click();
     assert.equal(await source(page), 'echo "🌍"');
     await page.click('#projects');
     await page.uncheck('#autosave');
-    page.once('dialog', d => d.accept());
+    page.once('dialog', (d) => d.accept());
     await page.getByRole('button', { name: 'Delete Demo' }).click();
     assert.equal(await page.getByRole('button', { name: 'Open Demo' }).count(), 0);
     await page.click('#close-projects');
     await setSource(page, 'echo "private"');
     await reload(page);
     assert.equal(await source(page), original);
-    assert.ok(!await page.isChecked('#autosave'));
-    assert.ok(!await page.evaluate(() => JSON.stringify(localStorage).includes('private')));
+    assert.ok(!(await page.isChecked('#autosave')));
+    assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage).includes('private'))));
   });
 
-  test('Projects: restore drafts before a slow compiler catalog can overwrite new edits', async t => {
+  test('Projects: restore drafts before a slow compiler catalog can overwrite new edits', async (t) => {
     const page = await open(t);
     await setSource(page, 'echo "draft"');
     let resume;
-    const paused = new Promise(resolve => { resume = resolve; });
-    await page.route('**/compilers/index.json', async route => {
+    const paused = new Promise((resolve) => {
+      resume = resolve;
+    });
+    await page.route('**/compilers/index.json', async (route) => {
       await paused;
       await route.continue();
     });
@@ -79,12 +81,14 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     try {
       assert.equal(await source(page), 'echo "draft"');
       await setSource(page, 'echo "new edits"');
-    } finally { resume(); }
+    } finally {
+      resume();
+    }
     await page.waitForSelector('#run:enabled');
     assert.equal(await source(page), 'echo "new edits"');
   });
 
-  test('Projects: settings do not consume the 8 MiB ZIP source allowance', async t => {
+  test('Projects: settings do not consume the 8 MiB ZIP source allowance', async (t) => {
     const page = await open(t);
     await page.click('#projects');
     await page.uncheck('#autosave');
@@ -93,20 +97,26 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
       'main.nim': Buffer.from('echo 1'),
       'large.nim': Buffer.alloc(8 * 1024 * 1024 - 6, 32),
     });
-    await page.setInputFiles('#project-file', { name: 'large.zip', mimeType: 'application/zip', buffer: Buffer.from(zip) });
+    await page.setInputFiles('#project-file', {
+      name: 'large.zip',
+      mimeType: 'application/zip',
+      buffer: Buffer.from(zip),
+    });
     await page.waitForSelector('#project-manager', { state: 'hidden' });
     assert.equal(await source(page), 'echo 1');
     await page.click('#projects');
     assert.equal(unzipSync(await download(page, '#export-zip'))['large.nim'].length, 8 * 1024 * 1024 - 6);
   });
 
-  test('Projects: opening and editing a shared link preserves the previous local draft', async t => {
+  test('Projects: opening and editing a shared link preserves the previous local draft', async (t) => {
     const page = await open(t);
     const base = page.url();
     await setSource(page, 'echo "local"');
-    page.once('dialog', d => d.accept());
+    page.once('dialog', (d) => d.accept());
     await page.goto(base + '#b=' + Buffer.from('echo "shared"').toString('base64url'));
-    await page.waitForFunction(() => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo "shared"');
+    await page.waitForFunction(
+      () => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo "shared"',
+    );
     await setSource(page, 'echo "edited"');
     await reload(page);
     assert.equal(await source(page), 'echo "edited"');
@@ -116,7 +126,7 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     assert.equal(await source(fresh), 'echo "local"');
   });
 
-  test('Projects: a malformed initial link falls back to local draft restoration and autosave', async t => {
+  test('Projects: a malformed initial link falls back to local draft restoration and autosave', async (t) => {
     const invalid = '#b=&p=pkg@invalid';
     const page = await open(t, invalid);
     assert.equal(new URL(page.url()).hash, '');
@@ -131,10 +141,11 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     assert.equal(await source(fresh), 'echo "edited"');
   });
 
-  test('Projects: Back and Forward restore entry drafts across reload and tolerate deletion and opt-out', async t => {
+  test('Projects: Back and Forward restore entry drafts across reload and tolerate deletion and opt-out', async (t) => {
     const page = await open(t, '#b=ZWNobyAxMA');
-    const first = page.url(), second = first.split('#')[0] + '#b=ZWNobyAyMA';
-    const edit = async text => {
+    const first = page.url(),
+      second = first.split('#')[0] + '#b=ZWNobyAyMA';
+    const edit = async (text) => {
       await setSource(page, text);
       await page.waitForFunction(() => localStorage.getItem(history.state?.nimplayDraft));
       await reload(page);
@@ -143,7 +154,9 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     };
     const a = await edit('echo 11');
     await page.goto(second);
-    await page.waitForFunction(() => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo 20');
+    await page.waitForFunction(
+      () => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo 20',
+    );
     const b = await edit('echo 22');
     assert.notEqual(a, b);
     await page.goBack();
@@ -153,7 +166,7 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     await page.goForward();
     await page.waitForURL(second);
     assert.equal(await source(page), 'echo 22');
-    await page.evaluate(id => localStorage.removeItem(id), a);
+    await page.evaluate((id) => localStorage.removeItem(id), a);
     await page.goBack();
     assert.equal(await source(page), 'echo 10');
     await page.click('#projects');
@@ -161,17 +174,21 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     await page.click('#close-projects');
     await page.goForward();
     assert.equal(await source(page), 'echo 20');
-    assert.equal(await page.evaluate(id => JSON.parse(localStorage.getItem(id)).source, b), 'echo 22');
+    assert.equal(await page.evaluate((id) => JSON.parse(localStorage.getItem(id)).source, b), 'echo 22');
   });
 
-  test('Projects: preserve unavailable compiler and format choices through autosave until resolved', async t => {
+  test('Projects: preserve unavailable compiler and format choices through autosave until resolved', async (t) => {
     const page = await open(t);
-    const id = packages.find(p => p.id === '2.2.16')?.id || packages[0].id;
+    const id = packages.find((p) => p.id === '2.2.16')?.id || packages[0].id;
     const format = id === '2.2.16' ? 'nif' : 'future';
-    const selected = [[id, format], ['missing', 'c']];
+    const selected = [
+      [id, format],
+      ['missing', 'c'],
+    ];
     await page.goto(page.url() + `#v=${id},missing&f=${format},c`);
     await page.waitForSelector('#run:disabled');
-    const compilers = page.locator('.compiler'), formats = page.locator('.format');
+    const compilers = page.locator('.compiler'),
+      formats = page.locator('.format');
     assert.equal(await formats.first().inputValue(), format);
     assert.equal(await compilers.last().inputValue(), 'missing');
     assert.ok(await page.isDisabled('#run'));
@@ -182,7 +199,10 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     await page.keyboard.press('Control+Enter');
     await page.click('#projects');
     const draft = await page.evaluate(() => JSON.parse(localStorage.getItem(history.state.nimplayDraft)));
-    assert.deepEqual(draft.selected.map(p => [p.id, p.format]), selected);
+    assert.deepEqual(
+      draft.selected.map((p) => [p.id, p.format]),
+      selected,
+    );
     await page.reload();
     await page.waitForSelector('.compiler');
     assert.equal(await formats.first().inputValue(), format);
@@ -195,10 +215,12 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     assert.equal(await page.locator('.single:enabled').count(), 2);
   });
 
-  test('Projects: ZIP and JSON round-trip the files, package pins and compiler settings', async t => {
+  test('Projects: ZIP and JSON round-trip the files, package pins and compiler settings', async (t) => {
     const page = await open(t, '#b=&flags=-d:demo');
     const requests = [];
-    page.on('request', req => { if (req.url().startsWith('https:')) requests.push(req.url()); });
+    page.on('request', (req) => {
+      if (req.url().startsWith('https:')) requests.push(req.url());
+    });
     await page.click('#projects');
     const state = JSON.parse(await download(page, '#export-json'));
     state.source = 'import lib/helper';
@@ -206,13 +228,15 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     state.packages = ['demo', 'common@v1.2.3-rc.1'];
     state.locks = { demo: 'a'.repeat(40), common: 'b'.repeat(40) };
     await page.setInputFiles('#project-file', {
-      name: 'project.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(state)),
+      name: 'project.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(state)),
     });
     await page.waitForSelector('#project-manager', { state: 'hidden' });
     await page.click('#projects');
     const zip = await download(page, '#export-zip');
     const files = unzipSync(zip);
-    const read = name => Buffer.from(files[name]).toString();
+    const read = (name) => Buffer.from(files[name]).toString();
     assert.match(read('nimplay.nimble'), /requires "demo"/);
     assert.match(read('nimplay.nimble'), /requires "common#v1\.2\.3-rc\.1"/);
     assert.match(read('nimplay.nimble'), /bin = @\["main"\]/);
@@ -221,11 +245,12 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     await page.click('#close-projects');
     await setSource(page, 'echo "later"');
     await page.click('#projects');
-    const upload = buffer => page.setInputFiles('#project-file', { name: 'demo.zip', mimeType: 'application/zip', buffer });
+    const upload = (buffer) =>
+      page.setInputFiles('#project-file', { name: 'demo.zip', mimeType: 'application/zip', buffer });
     await upload(Buffer.from(zipSync({ 'main.nim': Buffer.from('bad'), '../bad.nim': Buffer.from('') })));
     await page.locator('#project-status').filter({ hasText: 'Invalid project path' }).waitFor();
     assert.equal(await source(page), 'echo "later"');
-    page.once('dialog', d => d.accept());
+    page.once('dialog', (d) => d.accept());
     await upload(zip);
     await page.waitForSelector('#project-manager', { state: 'hidden' });
     assert.equal(await source(page), state.source);
@@ -234,7 +259,7 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     assert.deepEqual(requests, []);
   });
 
-  test('Projects: Chromium directory drop, file tree and keyboard-accessible folder picker', async t => {
+  test('Projects: Chromium directory drop, file tree and keyboard-accessible folder picker', async (t) => {
     const root = await mkdtemp(join(tmpdir(), 'nimplay-'));
     t.after(() => rm(root, { force: true, recursive: true }));
     await mkdir(join(root, 'lib'));
@@ -246,8 +271,12 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     const page = await open(t);
     const client = await page.context().newCDPSession(page);
     for (const type of ['dragEnter', 'dragOver', 'drop']) {
-      await client.send('Input.dispatchDragEvent', { type, x: 120, y: 180,
-        data: { items: [], files: [root], dragOperationsMask: 1 } });
+      await client.send('Input.dispatchDragEvent', {
+        type,
+        x: 120,
+        y: 180,
+        data: { items: [], files: [root], dragOperationsMask: 1 },
+      });
     }
     await page.locator('#file-tabs button').filter({ hasText: '6 files' }).click();
     await page.click('#file-tree [title="lib/helper.nim"]');
@@ -262,7 +291,7 @@ module.exports = ({ test, assert, open, source, setSource, addFile, packages }) 
     assert.equal(await page.locator('#file-tree details').count(), 1);
     assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
   });
-  test('Share compresses project data and restores it without fetching external code', async t => {
+  test('Share compresses project data and restores it without fetching external code', async (t) => {
     const page = await open(t);
     const text = '# Nim 🌍\n'.repeat(1000);
     await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);

@@ -6,7 +6,5 @@
   "display": "standalone",
   "background_color": "#1a1c20",
   "theme_color": "#1a1c20",
-  "icons": [
-    { "src": "assets/logo.svg", "sizes": "any", "type": "image/svg+xml" }
-  ]
+  "icons": [{ "src": "assets/logo.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

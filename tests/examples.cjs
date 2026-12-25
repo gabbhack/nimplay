@@ -1,8 +1,8 @@
 module.exports = ({ test, assert, open, run, source, setSource, packages }) => {
-  const nim = packages.find(c => c.id === '2.4.4');
-  const nimony = packages.find(c => c.id === 'nimony-0.6.5');
+  const nim = packages.find((c) => c.id === '2.4.4');
+  const nimony = packages.find((c) => c.id === 'nimony-0.6.5');
 
-  test('examples: lesson notes render Markdown as text and safe elements', async t => {
+  test('examples: lesson notes render Markdown as text and safe elements', async (t) => {
     const page = await open(t);
     await page.evaluate(async () => {
       const { basics } = await import(window.workspace);
@@ -20,28 +20,36 @@ module.exports = ({ test, assert, open, run, source, setSource, packages }) => {
     assert.ok(await page.isHidden('#lesson'));
   });
 
-  test('examples: tutorials restore files and flags, respect cancellation and leave packages offline',
-    { skip: !nim }, async t => {
+  test(
+    'examples: tutorials restore files and flags, respect cancellation and leave packages offline',
+    { skip: !nim },
+    async (t) => {
       const page = await open(t);
       const requests = [];
-      await page.route(/^https:\/\//, route => { requests.push(route.request().url()); return route.abort(); });
+      await page.route(/^https:\/\//, (route) => {
+        requests.push(route.request().url());
+        return route.abort();
+      });
       await page.selectOption('#examples', 'modules');
       assert.equal(await page.inputValue('#examples'), '');
       assert.equal(await page.inputValue('.compiler'), nim.id);
       assert.ok(await page.isVisible('#lesson'));
       assert.match(await page.textContent('#lesson'), /-d:pilot=Ada/);
-      assert.deepEqual(await page.locator('#file-tabs button').allTextContents(),
-        ['main.nim', 'lib/greeter.nim', 'lib/crew.nim']);
+      assert.deepEqual(await page.locator('#file-tabs button').allTextContents(), [
+        'main.nim',
+        'lib/greeter.nim',
+        'lib/crew.nim',
+      ]);
       await run(page);
       assert.equal(await page.textContent('.output'), 'Welcome aboard, Ada!\n');
 
       await page.locator('#file-tabs button').last().click();
       await setSource(page, '# keep my changes');
-      page.once('dialog', d => d.dismiss());
+      page.once('dialog', (d) => d.dismiss());
       await page.selectOption('#examples', 'bit-mask');
       assert.equal(await source(page), '# keep my changes');
       assert.match(await page.textContent('#lesson-title'), /greeting/);
-      page.once('dialog', d => d.accept());
+      page.once('dialog', (d) => d.accept());
       await page.selectOption('#examples', 'bit-mask');
       assert.deepEqual(await page.locator('#file-tabs button').allTextContents(), ['main.nim', 'masks.nim']);
       assert.equal(await page.textContent('#packages span'), '1 missing');
@@ -55,10 +63,13 @@ module.exports = ({ test, assert, open, run, source, setSource, packages }) => {
       assert.ok(await page.isVisible('#editor'));
       await page.click('#lesson-toggle');
       assert.ok(await page.isHidden('#lesson'));
-    });
+    },
+  );
 
-  test('examples: macro and ARC lessons generate reports for the named targets',
-    { skip: !nim }, async t => {
+  test(
+    'examples: macro and ARC lessons generate reports for the named targets',
+    { skip: !nim },
+    async (t) => {
       const page = await open(t);
       for (const [format, target, report] of [
         ['macro', 'twice', /inc counter, 1\ninc counter, 1/],
@@ -70,30 +81,30 @@ module.exports = ({ test, assert, open, run, source, setSource, packages }) => {
         await run(page);
         assert.match(await page.textContent('.output'), report);
       }
-    });
+    },
+  );
 
-  test('examples: runnable lessons match their expected output', { skip: !nim && !nimony }, async t => {
+  test('examples: runnable lessons match their expected output', { skip: !nim && !nimony }, async (t) => {
     const page = await open(t);
     const lessons = nim ? ['generics', 'tiles', 'wasm-layout'] : [];
     if (nimony) lessons.push('shapes');
     for (const id of lessons) {
       await page.selectOption('#examples', id);
       await run(page);
-      assert.equal(await page.textContent('.output'), await page.textContent('#lesson pre') + '\n', id);
+      assert.equal(await page.textContent('.output'), (await page.textContent('#lesson pre')) + '\n', id);
     }
   });
 
-  test('examples: Nim vs Nimony runs both sides of each comparison',
-    { skip: !nim || !nimony }, async t => {
-      const page = await open(t, '#v=' + nim.id);
-      for (const [id, outputs] of [
-        ['vs-echo', ['echo is in scope\n', 'echo comes from std/syncio\n']],
-        ['vs-errors', ['not a digit\n', 'ValueError\n']],
-        ['vs-overflow', ['OverflowDefect\n', 'wrapped to -2147483648\n']],
-      ]) {
-        await page.selectOption('#examples', id);
-        await run(page);
-        assert.deepEqual(await page.locator('.output').allTextContents(), outputs, id);
-      }
-    });
+  test('examples: Nim vs Nimony runs both sides of each comparison', { skip: !nim || !nimony }, async (t) => {
+    const page = await open(t, '#v=' + nim.id);
+    for (const [id, outputs] of [
+      ['vs-echo', ['echo is in scope\n', 'echo comes from std/syncio\n']],
+      ['vs-errors', ['not a digit\n', 'ValueError\n']],
+      ['vs-overflow', ['OverflowDefect\n', 'wrapped to -2147483648\n']],
+    ]) {
+      await page.selectOption('#examples', id);
+      await run(page);
+      assert.deepEqual(await page.locator('.output').allTextContents(), outputs, id);
+    }
+  });
 };

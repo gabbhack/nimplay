@@ -9,23 +9,26 @@ const file = Schema.Struct({
   layer: Schema.optional(Schema.Literal('core', 'display', 'audio', 'smp')),
 });
 const files = Schema.Record({ key: Schema.String, value: file }).pipe(
-  Schema.filter(entries => Object.keys(entries).length > 0 && Object.keys(entries).every(Schema.is(name))),
+  Schema.filter((entries) => Object.keys(entries).length > 0 && Object.keys(entries).every(Schema.is(name))),
 );
-const catalog = Schema.NonEmptyArray(Schema.Struct({
-  id: name,
-  engine: Schema.Literal('Nim', 'Nimony'),
-  version: name,
-  revision: Schema.optional(Schema.String.pipe(Schema.pattern(/^[a-f0-9]{40}$/))),
-  formats: Schema.Array(name),
-  files,
-  linux: Schema.optional(files),
-  bridgeVersion: Schema.optional(Schema.Number.pipe(Schema.int(), Schema.positive())),
-  packageC: Schema.optional(Schema.Boolean),
-}));
+const catalog = Schema.NonEmptyArray(
+  Schema.Struct({
+    id: name,
+    engine: Schema.Literal('Nim', 'Nimony'),
+    version: name,
+    revision: Schema.optional(Schema.String.pipe(Schema.pattern(/^[a-f0-9]{40}$/))),
+    formats: Schema.Array(name),
+    files,
+    linux: Schema.optional(files),
+    bridgeVersion: Schema.optional(Schema.Number.pipe(Schema.int(), Schema.positive())),
+    packageC: Schema.optional(Schema.Boolean),
+  }),
+);
 
 export function readCatalog(value: unknown): readonly CompilerSpec[] {
   const entries = Schema.decodeUnknownSync(catalog)(value);
-  if (new Set(entries.map(entry => entry.id)).size !== entries.length) throw Error('Duplicate compiler ID.');
+  if (new Set(entries.map((entry) => entry.id)).size !== entries.length)
+    throw Error('Duplicate compiler ID.');
   return entries;
 }
 
@@ -43,6 +46,7 @@ export function readStdlib(index: unknown, data: ArrayBuffer) {
     files.set(name, new Uint8Array(data, start, end - start));
     offset = end;
   }
-  if (!files.has('system.nim') || !files.has('pure/strutils.nim')) throw Error('Invalid standard library index.');
+  if (!files.has('system.nim') || !files.has('pure/strutils.nim'))
+    throw Error('Invalid standard library index.');
   return files;
 }

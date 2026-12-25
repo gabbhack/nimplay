@@ -20,19 +20,31 @@
   let status = $state('');
 
   function report(error: unknown) {
-    status = error instanceof Error && ['QuotaExceededError', 'SecurityError'].includes(error.name) ?
-      'Local storage unavailable or full. Export your project to keep it.' :
-      error instanceof Error ? error.message : String(error);
+    status =
+      error instanceof Error && ['QuotaExceededError', 'SecurityError'].includes(error.name)
+        ? 'Local storage unavailable or full. Export your project to keep it.'
+        : error instanceof Error
+          ? error.message
+          : String(error);
     if (!dialog.open) notice(status);
   }
 
   export function init(commands: Commands) {
     notice = commands.notice;
-    storage = projectStorage(commands, () => autosave, report, () => {
-      pending = undefined;
-      dialog.close();
-    });
-    try { autosave = storage.autosave(); } catch (error) { report(error); }
+    storage = projectStorage(
+      commands,
+      () => autosave,
+      report,
+      () => {
+        pending = undefined;
+        dialog.close();
+      },
+    );
+    try {
+      autosave = storage.autosave();
+    } catch (error) {
+      report(error);
+    }
     return storage;
   }
 
@@ -40,11 +52,19 @@
     dialog.showModal();
     status = '';
     storage.flush();
-    try { entries = storage.list(); } catch (error) { report(error); }
+    try {
+      entries = storage.list();
+    } catch (error) {
+      report(error);
+    }
   }
 
   function load(id: string) {
-    try { storage.load(id); } catch (error) { report(error); }
+    try {
+      storage.load(id);
+    } catch (error) {
+      report(error);
+    }
   }
 
   function remove({ id, name }: Entry) {
@@ -52,7 +72,9 @@
     try {
       storage.remove(id);
       entries = storage.list();
-    } catch (error) { report(error); }
+    } catch (error) {
+      report(error);
+    }
   }
 
   function save(event: SubmitEvent) {
@@ -67,7 +89,9 @@
       input.value = '';
       status = 'Saved on this device.';
       entries = storage.list();
-    } catch (error) { report(error); }
+    } catch (error) {
+      report(error);
+    }
   }
 
   function preference(checkbox: HTMLInputElement) {
@@ -76,15 +100,20 @@
       autosave = checkbox.checked;
       if (autosave) storage.changed();
       status = autosave ? 'Autosave enabled.' : 'Autosave off. Existing drafts are kept.';
-    } catch (error) { checkbox.checked = autosave; report(error); }
+    } catch (error) {
+      checkbox.checked = autosave;
+      report(error);
+    }
   }
 
   async function importProject(files: FileList, root?: FileSystemEntry) {
-    const request = pending = {};
+    const request = (pending = {});
     try {
       const state = await readFiles([...files], root);
       if (pending === request) storage.open(state);
-    } catch (error) { if (pending === request) report(error); }
+    } catch (error) {
+      if (pending === request) report(error);
+    }
   }
 
   function choose(picker: HTMLInputElement) {
@@ -97,8 +126,14 @@
     if (!storage || !data?.types.includes('Files')) return;
     const entry = data.items[0]?.webkitGetAsEntry?.();
     // CodeMirror handles individual text files dropped directly on the editor.
-    if (!entry?.isDirectory && data.files.length === 1 && !/\.(zip|json)$/i.test(data.files[0]!.name) &&
-        event.target instanceof Element && event.target.closest('.CodeMirror')) return;
+    if (
+      !entry?.isDirectory &&
+      data.files.length === 1 &&
+      !/\.(zip|json)$/i.test(data.files[0]!.name) &&
+      event.target instanceof Element &&
+      event.target.closest('.CodeMirror')
+    )
+      return;
     event.preventDefault();
     event.stopPropagation();
     importProject(data.files, entry?.isDirectory ? entry : undefined);
@@ -108,7 +143,9 @@
     try {
       if (archive) await storage.exportZip();
       else storage.exportJson();
-    } catch (error) { report(error); }
+    } catch (error) {
+      report(error);
+    }
   }
 
   onDestroy(() => {
@@ -117,18 +154,52 @@
   });
 </script>
 
-<svelte:window onpagehide={() => storage?.flush()} ondropcapture={drop}
-  ondragover={event => { if (storage && event.dataTransfer?.types.includes('Files')) event.preventDefault(); }} />
-<svelte:document onvisibilitychange={() => { if (document.hidden) storage?.flush(); }} />
+<svelte:window
+  onpagehide={() => storage?.flush()}
+  ondropcapture={drop}
+  ondragover={(event) => {
+    if (storage && event.dataTransfer?.types.includes('Files')) event.preventDefault();
+  }}
+/>
+<svelte:document
+  onvisibilitychange={() => {
+    if (document.hidden) storage?.flush();
+  }}
+/>
 
-<dialog bind:this={dialog} id="project-manager" aria-labelledby="project-title" onclose={() => { pending = undefined; }}>
-  <div class="toolbar"><h2 id="project-title">Projects</h2><div class="spacer"></div>
-    <button id="close-projects" aria-label="Close" onclick={() => dialog.close()}><svg><use href="#close"/></svg></button>
+<dialog
+  bind:this={dialog}
+  id="project-manager"
+  aria-labelledby="project-title"
+  onclose={() => {
+    pending = undefined;
+  }}
+>
+  <div class="toolbar">
+    <h2 id="project-title">Projects</h2>
+    <div class="spacer"></div>
+    <button id="close-projects" aria-label="Close" onclick={() => dialog.close()}>
+      <svg><use href="#close" /></svg>
+    </button>
   </div>
   <div class="project-body">
-    <label><input id="autosave" type="checkbox" checked={autosave} onchange={event => preference(event.currentTarget)}> Autosave drafts on this device</label>
+    <label>
+      <input
+        id="autosave"
+        type="checkbox"
+        checked={autosave}
+        onchange={(event) => preference(event.currentTarget)}
+      /> Autosave drafts on this device
+    </label>
     <form onsubmit={save}>
-      <input bind:this={input} id="project-name" placeholder="Project name" aria-label="Project name" maxlength="80" required>
+      <input
+        bind:this={input}
+        id="project-name"
+        placeholder="Project name"
+        aria-label="Project name"
+        maxlength="80"
+        required
+      />
       <button id="save-project">Save copy</button>
     </form>
     <div id="project-status" role="status">{status}</div>
@@ -145,12 +216,30 @@
     </div>
   </div>
   <div class="project-transfer">
-    <div>Drop a folder or ZIP containing <code>main.nim</code>. Only Nim sources and <code>nimplay.json</code> are read.</div>
+    <div>
+      Drop a folder or ZIP containing <code>main.nim</code>. Only Nim sources and <code>nimplay.json</code> are
+      read.
+    </div>
     <div>
       <button id="import-folder" onclick={() => folder.click()}>Open folder</button>
-      <input bind:this={folder} id="folder-file" type="file" webkitdirectory multiple hidden onchange={() => choose(folder)}>
+      <input
+        bind:this={folder}
+        id="folder-file"
+        type="file"
+        webkitdirectory
+        multiple
+        hidden
+        onchange={() => choose(folder)}
+      />
       <button id="import-project" onclick={() => file.click()}>Open ZIP / JSON</button>
-      <input bind:this={file} id="project-file" type="file" accept=".zip,.json" hidden onchange={() => choose(file)}>
+      <input
+        bind:this={file}
+        id="project-file"
+        type="file"
+        accept=".zip,.json"
+        hidden
+        onchange={() => choose(file)}
+      />
     </div>
     <div>
       <button id="export-zip" onclick={() => download(true)}>Export ZIP + .nimble</button>

@@ -1,0 +1,7 @@
+{
+  "extends": "../web/tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["unit/**/*.ts"]
+}

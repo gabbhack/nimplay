@@ -1,9 +1,10 @@
 """Build helpers shared by the two browser toolchains."""
+
 import gzip
 import hashlib
 import json
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / 'build'
