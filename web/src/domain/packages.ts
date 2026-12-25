@@ -8,7 +8,10 @@ export interface PackageEntry {
   description?: string;
   search?: string;
 }
-export interface PackageFile { path: string; data: Blob }
+export interface PackageFile {
+  path: string;
+  data: Blob;
+}
 export interface PackageNode<File = PackageFile> extends PackageEntry {
   dependencies: string[];
   files: File[];
@@ -49,18 +52,19 @@ export interface RegistryRecord {
 function repository({ url, method, subdir }: RegistryRecord) {
   if (typeof url !== 'string') return;
   const match = url.match(/^https:\/\/(?:www\.)?github\.com\/([\w-]+\/[\w.-]+)\/?(?:\?subdir=([\w./-]+))?$/i);
-  if (!match || method !== 'git') return;
-  const repo = match[1]!.replace(/\.git$/i, '');
+  if (!match?.[1] || method !== 'git') return;
+  const repo = match[1].replace(/\.git$/i, '');
   const dir = subdir || match[2] || '';
   if (!validPath(repo) || (dir && !validPath(dir))) return;
   return { repo, prefix: dir ? dir + '/' : '' };
 }
 
 export function registryIndex(list: readonly RegistryRecord[]): Registry {
-  const entries: Registry = new Map(), aliases = [];
+  const entries: Registry = new Map(),
+    aliases = [];
   for (const item of list) {
-    if (typeof item?.name !== 'string' || !/^\w[\w.-]*$/.test(item.name)) continue;
-    if (typeof item.alias === 'string') aliases.push(item);
+    if (!/^\w[\w.-]*$/.test(item.name)) continue;
+    if (typeof item.alias === 'string') aliases.push({ name: item.name, alias: item.alias });
     else {
       const { name, description = '', tags = [] } = item;
       const search = [name, description, tags].join(' ').toLowerCase();
@@ -68,27 +72,38 @@ export function registryIndex(list: readonly RegistryRecord[]): Registry {
     }
   }
   for (const { name, alias } of aliases) {
-    const target = entries.get(packageKey(alias!));
+    const target = entries.get(packageKey(alias));
     if (!target) continue;
-    target.search += ' ' + name.toLowerCase();
+    target.search = (target.search ?? '') + ' ' + name.toLowerCase();
     entries.set(packageKey(name), target);
   }
   if (!entries.size) throw Error('Empty package registry.');
   return entries;
 }
 
-const fileLimit = 4096, byteLimit = 64 * 1024 * 1024;
+const fileLimit = 4096,
+  byteLimit = 64 * 1024 * 1024;
 
 export function checkLimits(graph: InstalledGraph<unknown>) {
-  let files = 0, bytes = 0;
+  let files = 0,
+    bytes = 0;
   for (const pkg of graph.values()) {
     files += pkg.files.length;
     bytes += pkg.size;
   }
-  if (graph.size > packageLimit) throw new PackageFailure(`Package limit: ${graph.size} packages requested, maximum ${packageLimit}.`, 'Omit');
-  if (files > fileLimit) throw new PackageFailure(`Package file limit: ${files} files requested, maximum ${fileLimit}.`, 'Omit');
+  if (graph.size > packageLimit)
+    throw new PackageFailure(
+      `Package limit: ${graph.size} packages requested, maximum ${packageLimit}.`,
+      'Omit',
+    );
+  if (files > fileLimit)
+    throw new PackageFailure(`Package file limit: ${files} files requested, maximum ${fileLimit}.`, 'Omit');
   if (!Number.isSafeInteger(bytes) || bytes < 0) throw Error('Invalid package size.');
-  if (bytes > byteLimit) throw new PackageFailure(`Package size limit: ${(bytes / 1048576).toFixed(2)} MiB requested, maximum ${byteLimit / 1048576} MiB.`, 'Omit');
+  if (bytes > byteLimit)
+    throw new PackageFailure(
+      `Package size limit: ${(bytes / 1048576).toFixed(2)} MiB requested, maximum ${byteLimit / 1048576} MiB.`,
+      'Omit',
+    );
 }
 
 export function matchesRef(pkg: PackageNode<unknown> | undefined, ref: string | undefined) {
@@ -98,8 +113,11 @@ export function matchesRef(pkg: PackageNode<unknown> | undefined, ref: string | 
 // Only bare, literal HTTPS GitHub repositories can supplement the registry.
 // A direct URL is never allowed to redirect a registered package name.
 export function dependency(index: Registry, request: string, external: Registry) {
-  const repo = request.startsWith('https://') ? request.slice('https://github.com/'.length).replace(/\.git$/, '') : null;
-  const name = repo ? repo.split('/')[1]! : request;
+  const repo = request.startsWith('https://')
+    ? request.slice('https://github.com/'.length).replace(/\.git$/, '')
+    : null;
+  const name = repo ? repo.split('/')[1] : request;
+  if (!name) throw Error(`Invalid dependency: ${request}`);
   const target = index.get(packageKey(name));
   if (!repo) {
     if (!target) throw Error(`Dependency not found in nim-lang/packages: ${name}`);
@@ -113,9 +131,12 @@ export function dependency(index: Registry, request: string, external: Registry)
     return target;
   }
   const previous = external.get(packageKey(name));
-  if (previous && previous.repo?.toLowerCase() !== repo.toLowerCase()) throw Error(`Conflicting GitHub dependencies: ${name}`);
-  if (!previous) external.set(packageKey(name), { name, repo, external: true });
-  return external.get(packageKey(name))!;
+  if (previous && previous.repo?.toLowerCase() !== repo.toLowerCase())
+    throw Error(`Conflicting GitHub dependencies: ${name}`);
+  if (previous) return previous;
+  const entry = { name, repo, external: true };
+  external.set(packageKey(name), entry);
+  return entry;
 }
 
 // Resolve aliases only after an explicit registry request. Persist the registry
@@ -127,14 +148,18 @@ export function canonicalSelection(index: Registry, roots: Roots, locks: Pins) {
     for (const [name, value] of values) {
       const canonical = index.get(packageKey(name))?.name || name;
       if (result.has(canonical) && result.get(canonical) !== value) {
-        throw new PackageFailure(`Conflicting package ${kind} for ${canonical}. Omit a conflicting request.`, 'Omit');
+        throw new PackageFailure(
+          `Conflicting package ${kind} for ${canonical}. Omit a conflicting request.`,
+          'Omit',
+        );
       }
       result.set(canonical, value);
       if (kind === 'versions' && name !== canonical) labels.set(canonical, name);
     }
     return result;
   }
-  const names = normalize(roots, 'versions'), pins = normalize(locks, 'revisions');
+  const names = normalize(roots, 'versions'),
+    pins = normalize(locks, 'revisions');
   for (const [name, ref] of names) {
     const pin = pins.get(name);
     if (ref && (pin?.startsWith('cdn-') || (pin?.startsWith('tag-') && !pin.startsWith(`tag-${ref}:`)))) {
@@ -150,7 +175,12 @@ export function mismatch(pkg: PackageNode<unknown>, roots: Roots, locks: Pins) {
 
 // Unresolved manifests may still refer to any of the original pins. Prune
 // them only when we know the full closure, including all its aliases.
-export function projectGraph<F>(graph: InstalledGraph<F>, roots: Roots, locks: Pins, registryLoaded: boolean) {
+export function projectGraph<F>(
+  graph: InstalledGraph<F>,
+  roots: Roots,
+  locks: Pins,
+  registryLoaded: boolean,
+) {
   const active = [];
   const needed = new Set(roots.keys());
   let complete = true;
@@ -163,22 +193,34 @@ export function projectGraph<F>(graph: InstalledGraph<F>, roots: Roots, locks: P
     }
     for (const child of pkg.dependencies) needed.add(child);
   }
-  const pendingPins = !registryLoaded && roots.size && [...locks.keys()].some(name => !needed.has(name));
+  const pendingPins = !registryLoaded && roots.size && [...locks.keys()].some((name) => !needed.has(name));
   const pins = new Map(complete && !pendingPins ? [] : locks);
-  const overLimit = new Set([...pins.keys(), ...active.map(pkg => pkg.name)]).size > packageLimit;
+  const overLimit = new Set([...pins.keys(), ...active.map((pkg) => pkg.name)]).size > packageLimit;
   // An unknown versioned name may be an alias of a cached dependency.
   // Mount only explicit roots and verified pins until the user opens Packages.
-  const unknownRef = !registryLoaded && ([...roots].some(([name, ref]) => ref && !graph.has(name)) ||
-    [...locks.keys()].some(name => !graph.has(name)));
-  const mounted = overLimit ? [] : active.filter(pkg => !mismatch(pkg, roots, locks) &&
-    (!unknownRef || roots.has(pkg.name) || locks.has(pkg.name)));
+  const unknownRef =
+    !registryLoaded &&
+    ([...roots].some(([name, ref]) => ref && !graph.has(name)) ||
+      [...locks.keys()].some((name) => !graph.has(name)));
+  const mounted = overLimit
+    ? []
+    : active.filter(
+        (pkg) => !mismatch(pkg, roots, locks) && (!unknownRef || roots.has(pkg.name) || locks.has(pkg.name)),
+      );
   for (const pkg of mounted) if (pkg.sha) pins.set(pkg.name, pkg.sha);
   return { active, pins, mounted, overLimit };
 }
 
 // Resolve ownership against the graph at commit time. A concurrent download
 // may have installed a different tree (and therefore different dependencies).
-export function install<F>(installed: InstalledGraph<F>, name: string, additions: InstalledGraph<F>, replace: boolean, roots: Roots, locks: Pins) {
+export function install<F>(
+  installed: InstalledGraph<F>,
+  name: string,
+  additions: InstalledGraph<F>,
+  replace: boolean,
+  roots: Roots,
+  locks: Pins,
+) {
   const next = new Map(installed);
   const needed = new Set([name]);
   for (const key of needed) {
@@ -186,10 +228,16 @@ export function install<F>(installed: InstalledGraph<F>, name: string, additions
     const pkg = replace && key === name ? additions.get(key) : existing || additions.get(key);
     if (!pkg) throw new PackageFailure(`${key} was removed in another tab. Retry the download.`, 'Retry');
     const requested = additions.get(key);
-    if (requested && (requested.external || pkg.external) && requested.repo?.toLowerCase() !== pkg.repo?.toLowerCase()) {
+    if (
+      requested &&
+      (requested.external || pkg.external) &&
+      requested.repo?.toLowerCase() !== pkg.repo?.toLowerCase()
+    ) {
       throw new PackageFailure(`${key} changed repositories in another tab. Retry the download.`, 'Retry');
     }
-    if (!locks.has(key) && !matchesRef(pkg, roots.get(key))) throw new PackageFailure(`Replace ${key} with ${roots.get(key)} first.`, 'Replace');
+    const ref = roots.get(key);
+    if (ref && !locks.has(key) && !matchesRef(pkg, ref))
+      throw new PackageFailure(`Replace ${key} with ${ref} first.`, 'Replace');
     next.set(key, { ...pkg, direct: (key === name && (!replace || roots.has(key))) || !!existing?.direct });
     for (const dep of pkg.dependencies) needed.add(dep);
   }
@@ -204,7 +252,8 @@ export function remove<F>(installed: InstalledGraph<F>, name: string | null, roo
     next.set(pkg.name, pkg);
     for (const child of pkg.dependencies) {
       const dependency = installed.get(child);
-      if (!dependency) throw new PackageFailure(`${child} was removed in another tab. Retry the download.`, 'Retry');
+      if (!dependency)
+        throw new PackageFailure(`${child} was removed in another tab. Retry the download.`, 'Retry');
       keep(dependency);
     }
   }
@@ -214,12 +263,14 @@ export function remove<F>(installed: InstalledGraph<F>, name: string | null, roo
   // A shared project may select a dependency that just lost its last owner.
   // Persist these roots so another tab cannot collect them. Determine the full
   // set before visiting their dependencies: selected roots can depend on each other.
-  const retained = [...roots.keys()].filter(key => key !== name && installed.has(key) && !next.has(key));
+  const retained = [...roots.keys()].filter((key) => key !== name && !next.has(key));
   for (const key of retained) {
-    const pkg = installed.get(key)!;
+    const pkg = installed.get(key);
+    if (!pkg) continue;
     keep(pkg);
     next.set(key, { ...pkg, direct: true });
   }
-  if (name && next.has(name)) next.set(name, { ...next.get(name)!, direct: false });
+  const remaining = name && next.get(name);
+  if (remaining) next.set(remaining.name, { ...remaining, direct: false });
   return next;
 }

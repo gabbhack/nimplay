@@ -2,13 +2,20 @@ import { packageKey } from './packages.ts';
 
 // Keep quoted text as one token: a multiline description may itself contain
 // examples of srcDir or requires. Nim block comments can nest, including docs.
-interface Token { word: string; top: boolean; literal: string | undefined }
+interface Token {
+  word: string;
+  top: boolean;
+  literal: string | undefined;
+}
 function manifestTokens(text: string) {
   const tokens: Token[] = [];
   // Sticky matching keeps the cursor at the first unread character. Consume
   // each quoted literal, character and backtick identifier before punctuation.
-  const lex = /\s+|##?\[|#[^\n]*|r?"""|r"(?:""|[^"\n])*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])'|`[^`\n]*`|\w+|./iy;
-  let depth = 0, match, head = '';
+  const lex =
+    /\s+|##?\[|#[^\n]*|r?"""|r"(?:""|[^"\n])*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])'|`[^`\n]*`|\w+|./iy;
+  let depth = 0,
+    match,
+    head = '';
   while ((match = lex.exec(text))) {
     const word = match[0];
     if (word === '#[' || word === '##[') {
@@ -23,7 +30,7 @@ function manifestTokens(text: string) {
       lex.lastIndex = marker.lastIndex;
       continue;
     }
-    if (word[0] === '#' || /\s/.test(word[0]!)) continue;
+    if (word[0] === '#' || /^\s/.test(word)) continue;
     // A semicolon continues at the enclosing statement's indentation. A
     // block (including an inline task or conditional) owns its own semicolons.
     const columnZero = match.index === 0 || text[match.index - 1] === '\n';
@@ -86,20 +93,24 @@ export function manifest(text: string) {
   const tokens = manifestTokens(text.replace(/\r\n?/g, '\n'));
   const requires = new Set<string>();
   let dir: string | undefined, extensions: string[] | undefined;
-  for (let i = 0; i < tokens.length; i++) {
-    const { word, top } = tokens[i]!;
+  for (const [i, token] of tokens.entries()) {
+    const { word, top } = token;
     if (!top) continue;
     if (/^src_?dir$/i.test(word) && tokens[i + 1]?.word === '=') {
       [dir] = literalValues(tokens, i + 2, 'srcDir');
     }
     if (/^install_?ext$/i.test(word) && tokens[i + 1]?.word === '=') {
-      extensions = literalValues(tokens, i + 2, 'installExt').map(ext => ext.replace(/^\./, '').toLowerCase());
-      if (extensions.some(ext => !/^[\w+-]+$/.test(ext))) throw Error('Invalid Nimble installExt.');
+      extensions = literalValues(tokens, i + 2, 'installExt').map((ext) =>
+        ext.replace(/^\./, '').toLowerCase(),
+      );
+      if (extensions.some((ext) => !/^[\w+-]+$/.test(ext))) throw Error('Invalid Nimble installExt.');
     }
     if (!/^requires$/i.test(word)) continue;
     for (const value of literalValues(tokens, i + 1, 'requires')) {
       for (const spec of value.split(',')) {
-        const name = spec.trim().match(/^((?:https:\/\/github\.com\/[\w-]+\/)?\w[\w.-]*)(?=\s|[<>=#@~^!]|$)/)?.[1];
+        const name = spec
+          .trim()
+          .match(/^((?:https:\/\/github\.com\/[\w-]+\/)?\w[\w.-]*)(?=\s|[<>=#@~^!]|$)/)?.[1];
         if (!name) throw Error(`Unsupported Nimble requirement: ${spec}`);
         if (packageKey(name) !== 'nim') requires.add(name);
       }

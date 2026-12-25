@@ -13,7 +13,7 @@ export function devices(el, linux) {
       const listen = (type, fn) => canvas.addEventListener(type, fn, { signal: events.signal });
       const pressed = new Set();
       for (const type of ['keydown', 'keyup']) {
-        listen(type, event => {
+        listen(type, (event) => {
           if (event.code === 'Tab') return;
           event.preventDefault();
           event.stopPropagation();
@@ -26,8 +26,15 @@ export function devices(el, linux) {
       }
       // A mouse chord has just one pointerdown and one pointerup. The
       // intermediate presses and releases are reported on pointermove.
-      const buttons = [[1, 'left'], [2, 'right'], [4, 'middle']];
-      let pointer = null, held = 0, x, y;
+      const buttons = [
+        [1, 'left'],
+        [2, 'right'],
+        [4, 'middle'],
+      ];
+      let pointer = null,
+        held = 0,
+        x,
+        y;
       function setButtons(next) {
         for (const [mask, button] of buttons) {
           if ((held ^ next) & mask) worker.postMessage({ x, y, button, down: !!(next & mask) });
@@ -45,12 +52,14 @@ export function devices(el, linux) {
       }
       listen('blur', blur);
       window.addEventListener('blur', blur, { signal: events.signal });
-      listen('contextmenu', event => event.preventDefault());
+      listen('contextmenu', (event) => event.preventDefault());
       for (const type of ['pointercancel', 'lostpointercapture']) {
-        listen(type, event => { if (event.pointerId === pointer) releasePointer(); });
+        listen(type, (event) => {
+          if (event.pointerId === pointer) releasePointer();
+        });
       }
       for (const type of ['pointermove', 'pointerdown', 'pointerup']) {
-        listen(type, event => {
+        listen(type, (event) => {
           if (pointer !== null && event.pointerId !== pointer) return;
           if (type === 'pointerdown') {
             canvas.focus();
@@ -58,8 +67,8 @@ export function devices(el, linux) {
             canvas.setPointerCapture(pointer);
           }
           const rect = canvas.getBoundingClientRect();
-          x = (event.clientX - rect.left) * canvas.width / rect.width;
-          y = (event.clientY - rect.top) * canvas.height / rect.height;
+          x = ((event.clientX - rect.left) * canvas.width) / rect.width;
+          y = ((event.clientY - rect.top) * canvas.height) / rect.height;
           // Ignore drags begun elsewhere or already cancelled. The worker
           // moves to (x, y) before applying each button change.
           const next = event.pointerId === pointer ? event.buttons & 7 : 0;

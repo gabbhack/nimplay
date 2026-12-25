@@ -9,7 +9,11 @@ type Layer = NonNullable<CompilerFile['layer']>;
 type Update = () => void;
 type Linux = RunInput['linux'];
 type LayerSpec = {
-  id: 'linux'; engine: 'Linux'; name: string; layer: Layer; files: CompilerSpec['files'];
+  id: 'linux';
+  engine: 'Linux';
+  name: string;
+  layer: Layer;
+  files: CompilerSpec['files'];
 };
 
 // A digest in each cache key keeps rebuilds separate. Inventory reports
@@ -19,18 +23,26 @@ const cacheName = 'nimplay-compilers-v1';
 const revisionKey = cacheName + ':catalog';
 
 export let cacheChanges: BroadcastChannel | undefined;
-try { cacheChanges = new BroadcastChannel(cacheName); } catch { /* Optional cross-tab updates. */ }
+try {
+  cacheChanges = new BroadcastChannel(cacheName);
+} catch {
+  /* Optional cross-tab updates. */
+}
 
 async function sha256(bytes: BufferSource) {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  return Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
+  return Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export async function catalog(update: Update) {
   // Snapshot before fetching: a slow response must not supersede a catalog
   // another tab activated while this request was in flight.
   let previous: string | null | undefined;
-  try { previous = localStorage.getItem(revisionKey); } catch { /* storage disabled */ }
+  try {
+    previous = localStorage.getItem(revisionKey);
+  } catch {
+    /* storage disabled */
+  }
   const res = await fetch(new URL('index.json', base), { cache: 'no-cache' });
   if (!res.ok) throw Error('Compiler catalog unavailable. Build a compiler before serving NimPlay.');
   // The decoder may reorder keys. Older tabs hash the original JSON order.
@@ -38,7 +50,7 @@ export async function catalog(update: Update) {
   const store = new Installations(readCatalog(entries), update);
   try {
     // Without cross-tab locking, keep downloads private to this tab.
-    if (navigator.locks && previous !== undefined) {
+    if ('locks' in navigator && previous !== undefined) {
       store.revision = await sha256(new TextEncoder().encode(JSON.stringify(entries)));
       store.cache = await caches.open(cacheName);
       await store.lock(() => {
@@ -63,10 +75,10 @@ export async function refreshCache(items: Installation[], change?: { revision: s
   const store = items[0]?.store;
   if (!store?.cache) return;
   await store.lock(async () => {
-    if (!await store.refresh()) return;
+    if (!(await store.refresh())) return;
     // Missing keys alone may be eviction, not an explicit Remove.
     if (change?.removed && change.revision === store.revision) {
-      const item = store.inventory.find(c => c.cacheId === change.removed);
+      const item = store.inventory.find((c) => c.cacheId === change.removed);
       if (item && !item.cached) item.clearRetries();
     }
     // Another tab may have repaired a component under the same cache key.
@@ -82,16 +94,23 @@ export async function refreshCache(items: Installation[], change?: { revision: s
 // A shared SDK component is the same object in every compiler that uses it.
 // Count its bytes once, not once per pane or per entry in the manager.
 export function sizeOf(items: { files: Component[] }[], missing = false) {
-  const files = new Set(items.flatMap(c => c.files));
+  const files = new Set(items.flatMap((c) => c.files));
   let size = 0;
   for (const f of files) if (missing ? !f.cached && !f.memory : f.cached) size += f.size;
   return size;
 }
 
-export function downloadSize(panes: {
-  compiler: Pick<Installation, 'filesFor'>; format: string; linux?: Linux;
-}[]) {
-  return sizeOf(panes.map(({ compiler, format, linux }) => ({ files: compiler.filesFor(format, linux) })), true);
+export function downloadSize(
+  panes: {
+    compiler: Pick<Installation, 'filesFor'>;
+    format: string;
+    linux?: Linux;
+  }[],
+) {
+  return sizeOf(
+    panes.map(({ compiler, format, linux }) => ({ files: compiler.filesFor(format, linux) })),
+    true,
+  );
 }
 
 class Installations {
@@ -106,16 +125,25 @@ class Installations {
   constructor(entries: readonly CompilerSpec[], update: Update) {
     // Standalone download rows: Linux components are shared across versions,
     // not required for a WASI installation and removable independently.
-    const labels = { core: 'Linux ARM64', display: 'Linux · SDL2 / SDL3 / X11', audio: 'Linux · ALSA', smp: 'Linux · SMP' };
-    const assets = entries.find(c => c.linux)?.linux;
+    const labels = {
+      core: 'Linux ARM64',
+      display: 'Linux · SDL2 / SDL3 / X11',
+      audio: 'Linux · ALSA',
+      smp: 'Linux · SMP',
+    };
+    const assets = entries.find((c) => c.linux)?.linux;
     if (assets) {
       for (const layer of Object.keys(labels) as Layer[]) {
         const name = labels[layer];
         const files = Object.fromEntries(Object.entries(assets).filter(([, meta]) => meta.layer === layer));
-        this.layers[layer] = new Installation({ id: 'linux', engine: 'Linux', layer, name, files }, update, this);
+        this.layers[layer] = new Installation(
+          { id: 'linux', engine: 'Linux', layer, name, files },
+          update,
+          this,
+        );
       }
     }
-    this.items = entries.map(entry => new Installation(entry, update, this));
+    this.items = entries.map((entry) => new Installation(entry, update, this));
     this.inventory = this.items.concat(Object.values(this.layers));
   }
 
@@ -127,25 +155,28 @@ class Installations {
   // Only the active catalog may prune keys. Keep current partial installations
   // so they can be verified and resumed, including after an interrupted repair.
   async refresh(prune = false) {
-    if (!this.cache) return false;
+    const cache = this.cache;
+    if (!cache) return false;
     if (localStorage.getItem(revisionKey) !== this.revision) {
       this.cache = null;
       for (const file of this.files.values()) file.cached = false;
       return false;
     }
-    const keys = new Set((await this.cache.keys()).map(req => req.url));
+    const keys = new Set((await cache.keys()).map((req) => req.url));
     for (const file of this.files.values()) file.cached = keys.delete(file.url);
     // If deletion leaves only SDK files, keep them removable on the last
     // frontend's row (or one Nim row on reload), not on every Nim version.
-    this.sdkRow = this.items.find(c => c.engine === 'Nim' && c.hasFrontend) ||
-      this.sdkRow || this.items.find(c => c.engine === 'Nim');
+    this.sdkRow =
+      this.items.find((c) => c.engine === 'Nim' && c.hasFrontend) ||
+      this.sdkRow ||
+      this.items.find((c) => c.engine === 'Nim');
     for (const item of this.inventory) {
       // Restoring the SDK can fill the last gap in another compiler. Its
       // remaining files have not been checked by the restoring compiler.
       if (!item.complete) item.verified = false;
       if (!item.cached) item.removalError = '';
     }
-    if (prune) await Promise.all([...keys].map(url => this.cache!.delete(url)));
+    if (prune) await Promise.all([...keys].map((url) => cache.delete(url)));
     return true;
   }
 
@@ -158,7 +189,11 @@ class Installations {
   }
 
   async changed(removing?: Installation) {
-    try { await this.refresh(); } catch { /* Keep individually confirmed changes. */ }
+    try {
+      await this.refresh();
+    } catch {
+      /* Keep individually confirmed changes. */
+    }
     const removed = removing && !removing.cached ? removing.cacheId : null;
     cacheChanges?.postMessage({ revision: this.revision, removed });
   }
@@ -166,21 +201,32 @@ class Installations {
   // Never delete an SDK still referenced by another frontend, including a
   // resumable one. If the inventory is unavailable, do not guess ownership.
   async remove(item: Installation) {
-    const others = this.inventory.filter(c => c !== item);
-    const local = new Set(others.filter(c => c.files.some(f => !f.folder && f.memory)).flatMap(c => c.files));
+    const others = this.inventory.filter((c) => c !== item);
+    const local = new Set(
+      others.filter((c) => c.files.some((f) => !f.folder && f.memory)).flatMap((c) => c.files),
+    );
     for (const file of item.files) if (!local.has(file)) file.memory = null;
-    if (!this.cache) return;
+    const cache = this.cache;
+    if (!cache) return;
     try {
-      if (!await this.refresh()) return;
-      const keep = new Set(others.filter(c => c.hasFrontend).flatMap(c => c.files));
-      await Promise.all(item.files.filter(f => f.cached && !keep.has(f)).map(async file => {
-        try {
-          await this.cache!.delete(file.url);
-          file.cached = false;
-        } catch { /* Leave failed deletions visible for Retry removal. */ }
-      }));
+      if (!(await this.refresh())) return;
+      const keep = new Set(others.filter((c) => c.hasFrontend).flatMap((c) => c.files));
+      await Promise.all(
+        item.files
+          .filter((f) => f.cached && !keep.has(f))
+          .map(async (file) => {
+            try {
+              await cache.delete(file.url);
+              file.cached = false;
+            } catch {
+              /* Leave failed deletions visible for Retry removal. */
+            }
+          }),
+      );
       await this.changed(item);
-    } catch { /* Keep the last known inventory if storage becomes unavailable. */ }
+    } catch {
+      /* Keep the last known inventory if storage becomes unavailable. */
+    }
     if (item.cached) item.removalError = 'Could not remove all cached files.';
   }
 }
@@ -214,8 +260,11 @@ export class Component {
   retryFor(installation: Installation) {
     // A component may be shared by several installations. Keep one retry
     // token per owner, without retaining any pane or its historical errors.
-    if (!this.retries.has(installation)) this.retries.set(installation, { file: this });
-    return this.retries.get(installation)!;
+    const current = this.retries.get(installation);
+    if (current) return current;
+    const token = { file: this };
+    this.retries.set(installation, token);
+    return token;
   }
 
   // Only active loads have tab-local consumers. Persistent ownership is
@@ -224,7 +273,7 @@ export class Component {
     this.consumers.add(item);
     if (!this.pending) {
       this.bytes = 0;
-      const request = this.request = new AbortController();
+      const request = (this.request = new AbortController());
       this.pending = this.download(request.signal).finally(() => request.abort());
     }
     return this.pending;
@@ -232,13 +281,15 @@ export class Component {
 
   release(item: CompilerTask) {
     if (this.consumers.delete(item) && !this.consumers.size) {
-      this.request!.abort();
+      this.request?.abort();
       this.pending = this.request = null;
     }
   }
 
   async verified(buffer: BufferSource) {
-    return buffer.byteLength === this.size && (!crypto.subtle || await sha256(buffer) === this.sha256);
+    return (
+      buffer.byteLength === this.size && (!('subtle' in crypto) || (await sha256(buffer)) === this.sha256)
+    );
   }
 
   // Never trust a cache key (or a previous read) for bytes that will be
@@ -250,7 +301,9 @@ export class Component {
         const buffer = await response.arrayBuffer();
         if (await this.verified(buffer)) return buffer;
       }
-    } catch { /* An unreadable response needs the same repair as corrupt bytes. */ }
+    } catch {
+      /* An unreadable response needs the same repair as corrupt bytes. */
+    }
   }
 
   async download(signal: AbortSignal) {
@@ -268,7 +321,7 @@ export class Component {
       this.update();
     }
     if (offset !== this.size) throw Error(`Incomplete download: ${this.name}`);
-    if (!await this.verified(buffer)) throw Error(`Checksum mismatch: ${this.name}`);
+    if (!(await this.verified(buffer))) throw Error(`Checksum mismatch: ${this.name}`);
     return buffer.buffer;
   }
 }
@@ -293,8 +346,8 @@ export class Installation extends CompilerTask {
     super(update);
     const { id, engine, files } = spec;
     const { layer, name } = spec.engine === 'Linux' ? spec : { layer: undefined, name: undefined };
-    const { version, revision, formats, linux } = spec.engine === 'Linux'
-      ? { version: '', revision: undefined, formats: [], linux: undefined } : spec;
+    const { version, revision, formats, linux } =
+      spec.engine === 'Linux' ? { version: '', revision: undefined, formats: [], linux: undefined } : spec;
     this.store = store;
     this.id = id;
     // Linux layers share the same URL directory but are removed independently.
@@ -309,19 +362,23 @@ export class Installation extends CompilerTask {
     this.label = revision ? `${this.name} · ${version} · ${revision.slice(0, 7)}` : this.name;
     this.files = Object.entries(files).map(([name, meta]) => {
       const url = new URL(`${meta.folder || id}/${name}?v=${meta.sha256}`, base).href;
-      if (!store.files.has(url)) store.files.set(url, new Component(name, url, meta, update));
-      return store.files.get(url)!;
+      const cached = store.files.get(url);
+      if (cached) return cached;
+      const file = new Component(name, url, meta, update);
+      store.files.set(url, file);
+      return file;
     });
   }
 
   // The library browser reads verified source archives without executing the compiler.
   async readFile(name: string, signal: AbortSignal) {
-    const file = this.files.find(f => f.name === name);
+    const file = this.files.find((f) => f.name === name);
     if (!file) throw Error(`Missing library component: ${name}`);
     const job = this.fork();
     try {
-      const [data] = await this.load(job, signal, [], [file]);
-      return data!;
+      const data = (await this.load(job, signal, [], [file])).get(file);
+      if (!data) throw Error(`Missing library component: ${name}`);
+      return data;
     } finally {
       file.release(job);
       this.update();
@@ -331,35 +388,59 @@ export class Installation extends CompilerTask {
   layersFor(linux?: Linux): Installation[] {
     if (!linux || !this.supportsLinux) return [];
     const { core, display, audio, smp } = this.store.layers;
-    return [core, linux.display && display, linux.audio && audio, linux.mode === 'smp' && smp].filter((item): item is Installation => !!item);
+    return [core, linux.display && display, linux.audio && audio, linux.mode === 'smp' && smp].filter(
+      (item): item is Installation => !!item,
+    );
   }
 
   filesFor(format: string, linux?: Linux) {
     if (format === 'run' && linux && this.supportsLinux) {
-      return this.files.filter(file => !file.folder).concat(this.layersFor(linux).flatMap(layer => layer.files));
+      return this.files
+        .filter((file) => !file.folder)
+        .concat(this.layersFor(linux).flatMap((layer) => layer.files));
     }
-    return !format || ['run', 'wasm', 'wat'].includes(format) ? this.files : this.files.filter(file => !file.folder);
+    return !format || ['run', 'wasm', 'wat'].includes(format)
+      ? this.files
+      : this.files.filter((file) => !file.folder);
   }
 
   canRetry(job: CompilerTask) {
-    return job.failure?.retries?.some(token => token.file.retries.get(this) === token) ?? false;
+    return job.failure?.retries?.some((token) => token.file.retries.get(this) === token) ?? false;
   }
 
-  get memory() { return this.files.some(f => f.memory); }
-  get complete() { return this.files.every(f => f.memory || f.cached); }
-  get installed() { return this.complete && this.verified; }
-  get hasFrontend() { return this.files.some(f => !f.folder && f.cached); }
-  get cached() { return this.hasFrontend || this.store.sdkRow === this.installation ? sizeOf([this]) : 0; }
-  get partial() { return this.cached || this.files.some(f => !f.folder && f.memory); }
-  get missing() { return sizeOf([this], true); }
-  get size() { return this.complete ? this.files.reduce((sum, f) => sum + f.size, 0) : this.missing; }
+  get memory() {
+    return this.files.some((f) => f.memory);
+  }
+  get complete() {
+    return this.files.every((f) => f.memory || f.cached);
+  }
+  get installed() {
+    return this.complete && this.verified;
+  }
+  get hasFrontend() {
+    return this.files.some((f) => !f.folder && f.cached);
+  }
+  get cached() {
+    return this.hasFrontend || this.store.sdkRow === this.installation ? sizeOf([this]) : 0;
+  }
+  get partial() {
+    return this.cached || this.files.some((f) => !f.folder && f.memory);
+  }
+  get missing() {
+    return sizeOf([this], true);
+  }
+  get size() {
+    return this.complete ? this.files.reduce((sum, f) => sum + f.size, 0) : this.missing;
+  }
 
   get idleStatus() {
     if (this.installed) return this.memory ? 'This tab only' : 'Downloaded';
     if (this.complete && this.memory) return 'This tab only · Not verified';
     if (this.complete) return `Cached · ${mb(this.cached)} · Not verified`;
     if (!this.cached && this.partial) return `Partial · This tab only · ${mb(this.missing)} remaining`;
-    return this.cached ? `Partial · ${mb(this.cached)} cached · ${mb(this.missing)} remaining` : 'Not downloaded';
+    return this.cached
+      ? `Partial · ${mb(this.cached)} cached · ${mb(this.missing)} remaining`
+      : 'Not downloaded';
   }
 
   clearRetries() {
@@ -382,16 +463,23 @@ export class Installation extends CompilerTask {
     job.stage = 'Downloading';
     job.downloading = files;
     job.transferSize = files.reduce((sum, f) => sum + f.size, 0);
-    const cancelled = new Promise<never>((_, reject) => { signal.onabort = () => reject(signal.reason); });
+    const cancelled = new Promise<never>((_, reject) => {
+      signal.onabort = () => reject(asError(signal.reason));
+    });
     try {
-      const downloads = Promise.all(files.map(async file => {
-        try { return await file.prepare(job); }
-        catch (cause) {
-          // A shared request can serve jobs for different Nim installations.
-          // Attribute errors per consumer, not on the shared promise.
-          throw Object.assign(Error(asError(cause).message || 'Download failed.', { cause }), { component: file });
-        }
-      }));
+      const downloads = Promise.all(
+        files.map(async (file) => {
+          try {
+            return [file, await file.prepare(job)] as const;
+          } catch (cause) {
+            // A shared request can serve jobs for different Nim installations.
+            // Attribute errors per consumer, not on the shared promise.
+            throw Object.assign(Error(asError(cause).message || 'Download failed.', { cause }), {
+              component: file,
+            });
+          }
+        }),
+      );
       job.update();
       return await Promise.race([downloads, cancelled]);
     } finally {
@@ -402,52 +490,60 @@ export class Installation extends CompilerTask {
   // Network requests run outside the lock. Refresh both before choosing files
   // to fetch and before writing: another tab may install or remove the SDK.
   private async load(job: CompilerTask, signal: AbortSignal, transfer: ArrayBuffer[], files: Component[]) {
-    if (files.every(f => f.memory)) {
+    const data = new Map<Component, ArrayBuffer>(),
+      repairs = new Set<Component>();
+    for (const file of files) if (file.memory) data.set(file, file.memory);
+    if (data.size === files.length) {
       this.markLoaded(files);
-      return files.map(f => f.memory!);
+      return data;
     }
-    const data = new Map<Component, ArrayBuffer>(), repairs = new Set<Component>();
     for (;;) {
       job.stage = 'Loading';
       job.update();
       const missing = await this.store.lock(async () => {
         let persistent = false;
-        try { persistent = await this.store.refresh(); } catch { /* Use memory if enumeration fails. */ }
+        try {
+          persistent = await this.store.refresh();
+        } catch {
+          /* Use memory if enumeration fails. */
+        }
         signal.throwIfAborted();
         // For a new frontend, defer reading the shared SDK until the frontend
         // is ready. A cancelled download should not allocate or copy the SDK.
-        if (persistent && !this.hasFrontend && !data.size) {
-          const needed = files.filter(f => !f.cached && !f.memory);
+        if (persistent && !this.hasFrontend) {
+          const needed = files.filter((f) => !data.has(f) && !f.cached && !f.memory);
           if (needed.length) return needed;
         }
-        await Promise.all(files.map(async file => {
-          if (data.has(file)) return;
-          if (file.memory) return data.set(file, file.memory);
-          if (!persistent) return;
-          const buffer = await file.readCached(this.store.cache);
-          if (buffer) {
-            transfer.push(buffer);
-            return data.set(file, buffer);
-          }
-          if (file.cached) {
-            this.store.invalidate(file);
-            repairs.add(file);
-          }
-        }));
+        await Promise.all(
+          files.map(async (file) => {
+            if (data.has(file)) return;
+            if (file.memory) return data.set(file, file.memory);
+            if (!persistent) return;
+            const buffer = await file.readCached(this.store.cache);
+            if (buffer) {
+              transfer.push(buffer);
+              return data.set(file, buffer);
+            }
+            if (file.cached) {
+              this.store.invalidate(file);
+              repairs.add(file);
+            }
+          }),
+        );
         signal.throwIfAborted();
-        const needed = files.filter(f => !data.has(f));
+        const needed = files.filter((f) => !data.has(f));
         if (needed.length) return needed;
-        if (!persistent || !await this.commit(data, repairs, signal)) {
-          for (const file of files) file.memory = data.get(file)!;
+        if (!persistent || !(await this.commit(data, repairs, signal))) {
+          for (const [file, bytes] of data) file.memory = bytes;
         }
         this.markLoaded(files);
       }, signal);
       signal.throwIfAborted();
-      if (!missing) return files.map(f => data.get(f)!);
+      if (!missing) return data;
       const downloaded = await this.download(job, missing, signal);
       // A duplicate may be waiting on the same live frontend download.
       // Only transfer private cache reads, never detach a shared buffer.
-      missing.forEach((file, i) => data.set(file, downloaded[i]!));
+      for (const [file, bytes] of downloaded) data.set(file, bytes);
     }
   }
 
@@ -461,20 +557,22 @@ export class Installation extends CompilerTask {
   // Called with a fresh inventory and the lock held. Repair existing keys
   // before filling gaps. Roll back only our additions, never another tab's.
   private async commit(data: Map<Component, ArrayBuffer>, repairs: Set<Component>, signal: AbortSignal) {
-    const additions = [...data.keys()].filter(f => !f.cached);
-    const writes = [...repairs].filter(f => f.cached).concat(additions);
+    const cache = this.store.cache;
+    if (!cache) return false;
+    const additions = [...data.keys()].filter((f) => !f.cached);
+    const writes = [...repairs].filter((f) => f.cached).concat(additions);
     if (!writes.length) return true;
     const added: Component[] = [];
     try {
       for (const file of writes) {
-        await this.store.cache!.put(file.url, new Response(data.get(file)));
+        await cache.put(file.url, new Response(data.get(file)));
         if (!file.cached) added.push(file);
         file.cached = true;
         signal.throwIfAborted();
       }
       return true;
     } catch {
-      await Promise.allSettled(added.map(f => this.store.cache!.delete(f.url)));
+      await Promise.allSettled(added.map((f) => cache.delete(f.url)));
       signal.throwIfAborted();
       return false;
     } finally {
@@ -483,17 +581,24 @@ export class Installation extends CompilerTask {
   }
 
   ensureFiles(job: CompilerTask, required: Component[]) {
-    return Effect.async<{ files: Record<string, ArrayBuffer>; transfer: ArrayBuffer[] }, Error>((resume, signal) => {
-      const transfer: ArrayBuffer[] = [];
-      const done = this.load(job, signal, transfer, required).finally(() => {
-        for (const file of required) file.release(job);
-      }).then(data => {
-        const files = Object.fromEntries(required.map((file, i) => [file.name, data[i]!]));
-        resume(Effect.succeed({ files, transfer: required.every(f => f.memory) ? [] : transfer }));
-      }, cause => resume(Effect.fail(asError(cause))));
-      // Wait for a cancelled cache write to finish its rollback before freeing the slot.
-      return Effect.promise(() => done);
-    });
+    return Effect.async<{ files: Record<string, ArrayBuffer>; transfer: ArrayBuffer[] }, Error>(
+      (resume, signal) => {
+        const transfer: ArrayBuffer[] = [];
+        const done = this.load(job, signal, transfer, required)
+          .finally(() => {
+            for (const file of required) file.release(job);
+          })
+          .then(
+            (data) => {
+              const files = Object.fromEntries([...data].map(([file, bytes]) => [file.name, bytes]));
+              resume(Effect.succeed({ files, transfer: required.every((f) => f.memory) ? [] : transfer }));
+            },
+            (cause: unknown) => resume(Effect.fail(asError(cause))),
+          );
+        // Wait for a cancelled cache write to finish its rollback before freeing the slot.
+        return Effect.promise(() => done);
+      },
+    );
   }
 
   async install(jobs: CompilerTask[] = []) {
@@ -501,8 +606,9 @@ export class Installation extends CompilerTask {
     this.removalError = '';
     // Retry only files requested from this installation. A Linux run or a
     // code generator needs the Nim frontend but not the shared WASI SDK.
-    const retries = [this, ...jobs].filter(job => this.canRetry(job))
-      .map(job => ({ job, failure: job.failure }));
+    const retries = [this, ...jobs]
+      .filter((job) => this.canRetry(job))
+      .map((job) => ({ job, failure: job.failure }));
     const files = new Set(retries.flatMap(({ failure }) => failure?.files ?? []));
     const required = files.size && files.size < this.files.length ? [...files] : this.files;
     if (await this.perform(required, 'Loading', this.ensureFiles(this, required))) {

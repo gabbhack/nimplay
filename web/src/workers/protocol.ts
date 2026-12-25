@@ -3,6 +3,9 @@ import type { Pane, RunSnapshot } from '../domain/project.ts';
 
 export const protocol = 1;
 
+// eslint-disable-next-line no-control-regex -- Remove terminal colour escapes from compiler and formatter diagnostics.
+export const ansiColor = /\x1b\[[0-9;]*m/g;
+
 export interface RunInput {
   linux?: Pane['linux'];
   modules?: RunSnapshot['state']['modules'];
@@ -12,11 +15,27 @@ export interface RunInput {
 }
 
 export type WorkerRequest =
-  | { version: typeof protocol; type: 'compile'; payload: {
-      engine: 'Nim' | 'Nimony'; source: string; format: string;
-      files: Record<string, ArrayBuffer>; options: ReturnType<typeof parseFlags>; project: RunInput;
-    } }
+  | {
+      version: typeof protocol;
+      type: 'compile';
+      payload: {
+        engine: 'Nim' | 'Nimony';
+        source: string;
+        format: string;
+        files: Record<string, ArrayBuffer>;
+        options: ReturnType<typeof parseFlags>;
+        project: RunInput;
+      };
+    }
   | { version: typeof protocol; type: 'format'; source: string }
-  | { version: typeof protocol; type: 'input'; key?: string; down?: boolean; x?: number; y?: number; button?: string };
+  | {
+      version: typeof protocol;
+      type: 'input';
+      key?: string;
+      down?: boolean;
+      x?: number;
+      y?: number;
+      button?: string;
+    };
 
 export const stages = ['Checking', 'Compiling', 'Optimizing', 'Starting display', 'Running'] as const;

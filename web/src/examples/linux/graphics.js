@@ -1,6 +1,8 @@
 export const paint = {
-  id: 'linux-paint', title: 'Linux · Paint',
-  description: 'Drag to draw on the rainbow. Pick a color and a brush size. Choose **E** or drag with the right button to erase. **Clear** starts a blank canvas.',
+  id: 'linux-paint',
+  title: 'Linux · Paint',
+  description:
+    'Drag to draw on the rainbow. Pick a color and a brush size. Choose **E** or drag with the right button to erase. **Clear** starts a blank canvas.',
   expected: 'Paint closed',
   task: 'Replace a color in `colors`. Why does `steps` depend on the brush radius?',
   source: String.raw`import studio
@@ -89,8 +91,10 @@ echo "Paint closed"
 };
 
 export const balls = {
-  id: 'linux-balls', title: 'Linux · Bouncing Balls',
-  description: 'Click to drop another ball. Press **Space** to pause or resume. Each step adds gravity, then mirrors the distance a ball travels past a wall.',
+  id: 'linux-balls',
+  title: 'Linux · Bouncing Balls',
+  description:
+    'Click to drop another ball. Press **Space** to pause or resume. Each step adds gravity, then mirrors the distance a ball travels past a wall.',
   expected: 'Bouncing balls closed',
   task: 'Change the gravity in `step` from `0.35` to `0.0` and compare the paths.',
   source: String.raw`import studio
@@ -180,8 +184,10 @@ echo "Bouncing balls closed"
 };
 
 export const life = {
-  id: 'linux-life', title: 'Linux · Game of Life',
-  description: 'Cells with three neighbors are born. Living cells also survive with two. Click a cell to pause and toggle it. Use **Step** to advance one generation.',
+  id: 'linux-life',
+  title: 'Linux · Game of Life',
+  description:
+    'Cells with three neighbors are born. Living cells also survive with two. Click a cell to pause and toggle it. Use **Step** to advance one generation.',
   expected: 'Game of Life closed',
   task: 'Draw a line of three cells in an empty corner. Step twice. Why does `step` use a second grid?',
   source: String.raw`import studio
@@ -272,8 +278,10 @@ echo "Game of Life closed"
 };
 
 export const calculator = {
-  id: 'linux-calculator', title: 'Linux · Calculator',
-  description: 'Click **7**, `*`, **6**, then **=**. The keypad and the keyboard share one `input` procedure. The display holds nine digits and `div` truncates toward zero.',
+  id: 'linux-calculator',
+  title: 'Linux · Calculator',
+  description:
+    'Click **7**, `*`, **6**, then **=**. The keypad and the keyboard share one `input` procedure. The display holds nine digits and `div` truncates toward zero.',
   expected: 'Display: 42',
   task: 'Try dividing by zero, then press `C` to clear the error.',
   source: String.raw`import studio
@@ -378,8 +386,10 @@ echo "Display: ", (if error.len == 0: $value else: error)
 };
 
 export const mandelbrot = {
-  id: 'linux-mandelbrot', title: 'Linux · Mandelbrot',
-  description: 'Click the edge of the fractal to zoom in. Right-click or press **Reset** to start over. Two threads draw alternating pairs of rows on **2 CPUs** on isolated pages or share **1 CPU** elsewhere.',
+  id: 'linux-mandelbrot',
+  title: 'Linux · Mandelbrot',
+  description:
+    'Click the edge of the fractal to zoom in. Right-click or press **Reset** to start over. Two threads draw alternating pairs of rows on **2 CPUs** on isolated pages or share **1 CPU** elsewhere.',
   expected: 'Mandelbrot closed',
   task: 'Raise the iteration limit in `shade` from `48` to `80` and compare the edge detail.',
   source: String.raw`import studio, std/cpuinfo

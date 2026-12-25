@@ -1,6 +1,8 @@
 export const wordSize = {
-  id: 'linux-layout', title: 'WASI vs Linux · Native integers',
-  description: 'Both panes use the same Nim compiler. **WASI** builds WebAssembly with Clang. **Linux** builds an ARM64 executable with TinyCC. The target determines the size of `int`.',
+  id: 'linux-layout',
+  title: 'WASI vs Linux · Native integers',
+  description:
+    'Both panes use the same Nim compiler. **WASI** builds WebAssembly with Clang. **Linux** builds an ARM64 executable with TinyCC. The target determines the size of `int`.',
   expected: 'wasm32: 32-bit int\narm64: 64-bit int',
   task: 'Replace `int` with `int32`, then with `pointer`. Compare the two panes.',
   source: `echo hostCPU, ": ", sizeof(int) * 8, "-bit int"
@@ -8,8 +10,10 @@ export const wordSize = {
 };
 
 export const sdlWindow = {
-  id: 'linux-sdl', title: 'Linux · SDL2 window',
-  description: 'Load SDL2 from the guest filesystem using `dynlib`. This example draws with the software renderer. Click the display and press any key to exit.',
+  id: 'linux-sdl',
+  title: 'Linux · SDL2 window',
+  description:
+    'Load SDL2 from the guest filesystem using `dynlib`. This example draws with the software renderer. Click the display and press any key to exit.',
   expected: 'Window closed',
   task: 'Change the RGB values in `SDL_SetRenderDrawColor` and run again.',
   source: `{.push dynlib: "libSDL2-2.0.so.0", importc, cdecl.}

@@ -1,14 +1,20 @@
 module.exports = ({ test, assert, open, run, setSource, packages }) => {
-  const versions = packages.filter(p => p.engine === 'Nim').slice(0, 2).map(p => p.id);
+  const versions = packages
+    .filter((p) => p.engine === 'Nim')
+    .slice(0, 2)
+    .map((p) => p.id);
   const skip = versions.length < 2;
   const link = '#v=' + versions.join(',');
 
-  test('Diff excludes truncated output from comparison', { skip }, async t => {
+  test('Diff excludes truncated output from comparison', { skip }, async (t) => {
     const page = await open(t, link);
-    await setSource(page, `when NimVersion == "${versions[0]}":
+    await setSource(
+      page,
+      `when NimVersion == "${versions[0]}":
   import std/strutils
   echo "x".repeat(262145)
-else: discard`);
+else: discard`,
+    );
     await page.click('#run');
     await page.getByText('Exit 0', { exact: true }).waitFor();
     await page.getByText('Exit 1', { exact: true }).waitFor();
@@ -16,9 +22,14 @@ else: discard`);
     assert.ok(await page.isDisabled('#diff'));
   });
 
-  test('Diff aligns insertions and deletions, keeps final newlines and filters only on request', { skip }, async t => {
-    const page = await open(t, link);
-    await setSource(page, `const first = NimVersion == "${versions[0]}"
+  test(
+    'Diff aligns insertions and deletions, keeps final newlines and filters only on request',
+    { skip },
+    async (t) => {
+      const page = await open(t, link);
+      await setSource(
+        page,
+        `const first = NimVersion == "${versions[0]}"
 echo "removed"
 echo "A"
 when not first: echo "new"
@@ -31,64 +42,86 @@ else: echo "ab"
 echo "C"
 echo "new"
 when first: stdout.write "last"
-else: echo "last"`);
-    await run(page);
-    const original = await page.locator('.result').allTextContents();
-    await page.click('#diff');
-    await page.waitForSelector('#diff-next:enabled');
-    assert.deepEqual(await page.locator('.diff-added').allTextContents(), ['new', 'ab', 'last']);
-    assert.deepEqual(await page.locator('.diff-removed').allTextContents(), ['removed', 'a b', 'last']);
-    assert.equal(await page.textContent('.diff-missing'), 'Missing line');
-    assert.equal(await page.locator('.diff-no-newline').count(), 1);
-    await page.click('#diff-spaces');
-    await page.waitForFunction(() => document.querySelectorAll('.diff-removed').length === 2);
-    assert.deepEqual(await page.locator('.diff-added').allTextContents(), ['new', 'last']);
-    await page.click('#diff-hide');
-    await page.waitForFunction(() => document.querySelector('.diff-lines')?.textContent === 'removed\nlast');
-    assert.deepEqual(await page.locator('.diff-lines').allTextContents(), ['removed\nlast', 'new\nMissing line\nlast\n']);
-    await page.click('#diff');
-    await page.waitForFunction(() => !document.querySelector('.diff-lines'));
-    assert.deepEqual(await page.locator('.result').allTextContents(), original);
-    assert.ok(await page.isHidden('#diff-tools'));
-  });
+else: echo "last"`,
+      );
+      await run(page);
+      const original = await page.locator('.result').allTextContents();
+      await page.click('#diff');
+      await page.waitForSelector('#diff-next:enabled');
+      assert.deepEqual(await page.locator('.diff-added').allTextContents(), ['new', 'ab', 'last']);
+      assert.deepEqual(await page.locator('.diff-removed').allTextContents(), ['removed', 'a b', 'last']);
+      assert.equal(await page.textContent('.diff-missing'), 'Missing line');
+      assert.equal(await page.locator('.diff-no-newline').count(), 1);
+      await page.click('#diff-spaces');
+      await page.waitForFunction(() => document.querySelectorAll('.diff-removed').length === 2);
+      assert.deepEqual(await page.locator('.diff-added').allTextContents(), ['new', 'last']);
+      await page.click('#diff-hide');
+      await page.waitForFunction(
+        () => document.querySelector('.diff-lines')?.textContent === 'removed\nlast',
+      );
+      assert.deepEqual(await page.locator('.diff-lines').allTextContents(), [
+        'removed\nlast',
+        'new\nMissing line\nlast\n',
+      ]);
+      await page.click('#diff');
+      await page.waitForFunction(() => !document.querySelector('.diff-lines'));
+      assert.deepEqual(await page.locator('.result').allTextContents(), original);
+      assert.ok(await page.isHidden('#diff-tools'));
+    },
+  );
 
-  test('Diff scrolls both ways by matching lines and visits each change in turn', { skip }, async t => {
+  test('Diff scrolls both ways by matching lines and visits each change in turn', { skip }, async (t) => {
     const page = await open(t, link);
-    await setSource(page, `for i in 1..220:
+    await setSource(
+      page,
+      `for i in 1..220:
   when NimVersion != "${versions[0]}":
     if i == 20:
       for j in 1..10: echo "extra"
   if i == 150: echo NimVersion
-  echo i`);
+  echo i`,
+    );
     await run(page);
     await page.click('#diff');
     await page.waitForSelector('#diff-next:enabled');
     const outputs = page.locator('.output');
-    const positions = () => outputs.evaluateAll(all => all.map(el => el.scrollTop));
-    await outputs.first().evaluate(el => { el.scrollTop = 1000; });
+    const positions = () => outputs.evaluateAll((all) => all.map((el) => el.scrollTop));
+    await outputs.first().evaluate((el) => {
+      el.scrollTop = 1000;
+    });
     await page.waitForFunction(() => document.querySelectorAll('.output')[1].scrollTop > 1000);
     const [a, b] = await positions();
-    const height = await outputs.first().evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
-    assert.ok(Math.abs((b - a) / height - 10) < .1);
-    await outputs.last().evaluate(el => { el.scrollTop = 2000; });
+    const height = await outputs.first().evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+    assert.ok(Math.abs((b - a) / height - 10) < 0.1);
+    await outputs.last().evaluate((el) => {
+      el.scrollTop = 2000;
+    });
     await page.waitForFunction(() => document.querySelector('.output').scrollTop > 1500);
-    assert.ok(Math.abs((2000 - (await positions())[0]) / height - 10) < .1);
+    assert.ok(Math.abs((2000 - (await positions())[0]) / height - 10) < 0.1);
     await page.click('#diff-next');
     const first = await positions();
-    assert.ok(first.every(y => y > 0 && y < 1000));
+    assert.ok(first.every((y) => y > 0 && y < 1000));
     await page.click('#diff-next');
-    assert.ok((await positions()).every(y => y > 2500));
+    assert.ok((await positions()).every((y) => y > 2500));
     await page.click('#diff-next');
     assert.deepEqual(await positions(), first);
     await page.click('#diff-sync');
-    await outputs.last().evaluate(el => { el.scrollTop = 0; });
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await outputs.last().evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
     assert.deepEqual(await positions(), [first[0], 0]);
   });
 
-  test('Diff filters generator headers without changing syntax highlighting or Copy', { skip }, async t => {
+  test('Diff filters generator headers without changing syntax highlighting or Copy', { skip }, async (t) => {
     const page = await open(t, link + '&f=c,c');
-    await page.evaluate(() => { navigator.clipboard.writeText = async value => { window.copied = value; }; });
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async (value) => {
+        window.copied = value;
+      };
+    });
     await setSource(page, 'echo NimVersion');
     await run(page);
     const files = page.locator('.result code');
@@ -97,8 +130,11 @@ else: echo "last"`);
     await page.click('#diff');
     await page.waitForSelector('.diff-removed .cm-comment');
     await page.click('#diff-comments');
-    await page.waitForFunction(() => [...document.querySelectorAll('.result code')].every(el =>
-      !/Generated by Nim Compiler|Command for C compiler|Compiled for:/.test(el.textContent)));
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('.result code')].every(
+        (el) => !/Generated by Nim Compiler|Command for C compiler|Compiled for:/.test(el.textContent),
+      ),
+    );
     await page.waitForSelector('.diff-lines .cm-keyword');
     await page.locator('.copy').first().click();
     assert.equal(await page.evaluate(() => window.copied), text);

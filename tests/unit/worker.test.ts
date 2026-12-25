@@ -3,13 +3,27 @@ import assert from 'node:assert/strict';
 import { isReply } from '../../web/src/infrastructure/worker-client.ts';
 import { protocol } from '../../web/src/workers/protocol.ts';
 
-test('worker replies require a known version, event type and payload', () => {
-  const valid = { version: protocol, type: 'result', format: 'js', code: 0, output: '', stderr: '', diagnostics: [] };
+void test('worker replies require a known version, event type and payload', () => {
+  const valid = {
+    version: protocol,
+    type: 'result',
+    format: 'js',
+    code: 0,
+    output: '',
+    stderr: '',
+    diagnostics: [],
+  };
   assert.ok(isReply(valid));
   assert.ok(!isReply({ ...valid, version: 0 }));
   assert.ok(!isReply({ ...valid, diagnostics: [{}] }));
   assert.ok(!isReply({ version: protocol, type: 'stage', stage: 'Done' }));
-  assert.ok(!isReply({ version: protocol, type: 'frame', frame: { width: 800, height: 450, data: new Uint8Array(1) } }));
+  assert.ok(
+    !isReply({
+      version: protocol,
+      type: 'frame',
+      frame: { width: 800, height: 450, data: new Uint8Array(1) },
+    }),
+  );
   assert.ok(isReply({ version: protocol, type: 'formatted', output: 'discard' }));
   assert.ok(!isReply({ output: 'discard' }));
 });

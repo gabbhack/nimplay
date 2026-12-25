@@ -33,7 +33,7 @@ Migrate one behavior at a time. Keep one implementation and one owner per state 
 
 ## Build and test
 
-Run from the repository root with Node 24.20+ and Python 3. Use `npm ci` for a clean install. Install Chromium with `npx playwright install chromium` or set `CHROMIUM` to its executable.
+Run from the repository root with Node 24.20+ and Python 3.10+. Use `npm ci` for a clean install. Install Chromium with `npx playwright install chromium` or set `CHROMIUM` to its executable.
 
 Browser tests require `public/compilers/index.json` and matching artifacts. Reuse compatible builds. Build missing or changed bridges with `python3 tools/build.py nim` or `python3 tools/build.py nimony`. Refresh the catalog with `python3 tools/build.py index` after changing packages or SDK inputs. This does not rebuild compiler bridges.
 
@@ -44,9 +44,9 @@ node --test --test-name-pattern='^(Packages:|Locks:)' tests/browser.cjs
 npm test
 ```
 
-Run `npm run check` for TypeScript, Astro and Svelte. Run `npm run test:unit` without browser or catalog. Run `npm run build` after generating the catalog and after every frontend change. Use `nimble frontend` for both steps. Check upgrades with `NIMPLAY_PREVIOUS_SITE=build/previous npm run test:upgrade` using a complete saved release. Browser checks serve `dist/` unless `NIMPLAY_SITE` points to a different build. Use `node --test tests/measure.cjs` for cold editor and Linux SDL2 timings with Nim 2.4.4.
+Run `npm run lint`, `npm run format:check`, `npm run check`, `npm run test:unit`, `ruff check tools` and `ruff format --check tools` without browser or catalog. Install Ruff from `requirements-dev.txt`. Run `npm run build` after generating the catalog and after every frontend change. Use `nimble frontend` for both steps. Check upgrades with `NIMPLAY_PREVIOUS_SITE=build/previous npm run test:upgrade` using a complete saved release. Browser checks serve `dist/` unless `NIMPLAY_SITE` points to a different build. Use `node --test tests/measure.cjs` for cold editor and Linux SDL2 timings with Nim 2.4.4.
 
-Use local fixtures. Run `NIMPLAY_LIVE_PACKAGES=1` only when explicitly requested. Check `package.json` before assuming new migration scripts exist.
+Use local fixtures. Run `NIMPLAY_LIVE_PACKAGES=1` only when explicitly requested.
 
 ## Generated files
 

@@ -60,12 +60,21 @@ export function initInput(revised) {
       const input = rows.firstElementChild.firstElementChild.value;
       return input ? [{ input }] : [];
     }
-    return [...rows.children].map(({ children: [input, expected] }) =>
-      ({ input: input.value, expected: expected.value }));
+    return [...rows.children].map(({ children: [input, expected] }) => ({
+      input: input.value,
+      expected: expected.value,
+    }));
   }
   button.onclick = () => show(panel.hidden);
-  panel.oninput = () => { refresh(); revised(); };
-  add.onclick = () => { append().focus(); refresh(); revised(); };
+  panel.oninput = () => {
+    refresh();
+    revised();
+  };
+  add.onclick = () => {
+    append().focus();
+    refresh();
+    revised();
+  };
   reset();
   return { snapshot, reset };
 }
@@ -81,8 +90,8 @@ function inspect({ wasm, imports, exports }) {
     <div class="symbols-list"><strong>Imports</strong><pre></pre><strong>Exports</strong><pre></pre></div>`;
   dialog.querySelector('h2').textContent = `WebAssembly · ${wasm.size.toLocaleString()} bytes`;
   const [inputs, outputs] = dialog.querySelectorAll('pre');
-  inputs.textContent = imports.map(i => `${i.kind}  ${i.module}.${i.name}`).join('\n') || 'None';
-  outputs.textContent = exports.map(e => `${e.kind}  ${e.name}`).join('\n') || 'None';
+  inputs.textContent = imports.map((i) => `${i.kind}  ${i.module}.${i.name}`).join('\n') || 'None';
+  outputs.textContent = exports.map((e) => `${e.kind}  ${e.name}`).join('\n') || 'None';
   dialog.querySelector('button').onclick = () => dialog.close();
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
@@ -92,15 +101,24 @@ function inspect({ wasm, imports, exports }) {
 function caseResults(cases) {
   const table = document.createElement('table');
   table.className = 'case-results';
-  table.innerHTML = '<thead><tr><th>Input</th><th>Expected</th><th>Actual</th><th>Status</th></tr></thead><tbody></tbody>';
-  const normalize = value => value.replace(/\r\n/g, '\n').replace(/\n$/, '');
+  table.innerHTML =
+    '<thead><tr><th>Input</th><th>Expected</th><th>Actual</th><th>Status</th></tr></thead><tbody></tbody>';
+  const normalize = (value) => value.replace(/\r\n/g, '\n').replace(/\n$/, '');
   for (const { input, expected, actual, code, escaped, trap } of cases) {
     const row = table.tBodies[0].insertRow();
     for (const value of [input, expected, actual]) row.insertCell().textContent = value;
     const pass = !code && !escaped && normalize(expected) === normalize(actual);
     const status = row.insertCell();
     status.className = pass ? 'pass' : 'fail';
-    status.textContent = trap ? 'Trap' : code ? `Exit ${code}` : escaped ? 'Non-UTF-8' : pass ? 'Pass' : 'Fail';
+    status.textContent = trap
+      ? 'Trap'
+      : code
+        ? `Exit ${code}`
+        : escaped
+          ? 'Non-UTF-8'
+          : pass
+            ? 'Pass'
+            : 'Fail';
   }
   return table;
 }
@@ -117,7 +135,7 @@ export function renderRuntime(el, result) {
     <button class="inspect-wasm" title="View imports and exports" aria-haspopup="dialog"></button>
     <div class="spacer"></div><span></span>`;
   if (result.linux) {
-    bar.querySelectorAll('button').forEach(button => button.remove());
+    bar.querySelectorAll('button').forEach((button) => button.remove());
     bar.prepend('Linux ARM64 · TinyCC');
   } else {
     const [download, details] = bar.querySelectorAll('button');
@@ -132,9 +150,9 @@ export function renderRuntime(el, result) {
     details.setAttribute('aria-label', `View imports and exports, ${wasm.size} bytes`);
     details.onclick = () => inspect(result);
   }
-  const time = ms => ms >= 1000 ? (ms / 1000).toFixed(2) + ' s' : ms.toFixed(1) + ' ms';
-  bar.querySelector('span').textContent = 'Compile ' + time(compileMs) +
-    (runMs === undefined ? '' : ' · Run ' + time(runMs));
+  const time = (ms) => (ms >= 1000 ? (ms / 1000).toFixed(2) + ' s' : ms.toFixed(1) + ' ms');
+  bar.querySelector('span').textContent =
+    'Compile ' + time(compileMs) + (runMs === undefined ? '' : ' · Run ' + time(runMs));
   if (result.inputIgnored) bar.append('Nimony does not support stdin or test cases.');
   const output = el.querySelector('.output');
   output.before(bar);

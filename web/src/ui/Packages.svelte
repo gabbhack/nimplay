@@ -1,15 +1,23 @@
 <script module lang="ts">
+  import { SvelteMap } from 'svelte/reactivity';
   import * as Effect from 'effect/Effect';
   import { runtime } from '../application/runtime.ts';
   import { changePackage, initialPackages, loadRegistry } from '../application/packages.ts';
   import {
-    canonicalSelection, projectGraph, matchesRef, mismatch, type PackageEntry,
-    type InstalledGraph, type Registry, type Pins, type Roots,
+    canonicalSelection,
+    projectGraph,
+    matchesRef,
+    mismatch,
+    type PackageEntry,
+    type InstalledGraph,
+    type Registry,
+    type Pins,
+    type Roots,
   } from '../domain/packages.ts';
   import { packageLimit, validateLocks } from '../domain/selection.ts';
 
   const limitMessage = `More than ${packageLimit} packages including unresolved pins. Omit a package to use this selection.`;
-  const label = (name: string, ref?: string) => ref ? `${name}@${ref}` : name;
+  const label = (name: string, ref?: string) => (ref ? `${name}@${ref}` : name);
 
   let stored = $state.raw<InstalledGraph>(new Map());
   let temporary = $state.raw<InstalledGraph>(new Map());
@@ -24,24 +32,49 @@
   let resetDialog: () => void;
   const graph = $derived(projectGraph(installed, roots, locks, !!index));
   const badge = $derived.by(() => {
-    const absent = [...roots.keys()].filter(name => !installed.has(name) ||
-      (!locks.has(name) && !matchesRef(installed.get(name), roots.get(name))));
-    const conflicts = [...installed.values()].filter(pkg => locks.has(pkg.name) && pkg.sha !== locks.get(pkg.name)).map(pkg => pkg.name);
-    const text = conflict ? 'Conflict' : graph.overLimit ? 'Over limit' :
-      conflicts.length ? `${conflicts.length} mismatch${conflicts.length > 1 ? 'es' : ''}` :
-      absent.length ? `${absent.length} missing` : graph.active.length || '';
-    const title = conflict || (graph.overLimit ? limitMessage : [
-      conflicts.length && `Revision mismatch: ${conflicts.join(', ')}`,
-      absent.length && `Not downloaded: ${absent.map(name => label(name, roots.get(name))).join(', ')}`,
-    ].filter(Boolean).join('\n') || 'Manage Nim packages');
+    const absent = [...roots.keys()].filter(
+      (name) =>
+        !installed.has(name) || (!locks.has(name) && !matchesRef(installed.get(name), roots.get(name))),
+    );
+    const conflicts = [...installed.values()]
+      .filter((pkg) => locks.has(pkg.name) && pkg.sha !== locks.get(pkg.name))
+      .map((pkg) => pkg.name);
+    const text = conflict
+      ? 'Conflict'
+      : graph.overLimit
+        ? 'Over limit'
+        : conflicts.length
+          ? `${conflicts.length} mismatch${conflicts.length > 1 ? 'es' : ''}`
+          : absent.length
+            ? `${absent.length} missing`
+            : graph.active.length || '';
+    const title =
+      conflict ||
+      (graph.overLimit
+        ? limitMessage
+        : [
+            conflicts.length && `Revision mismatch: ${conflicts.join(', ')}`,
+            absent.length &&
+              `Not downloaded: ${absent.map((name) => label(name, roots.get(name))).join(', ')}`,
+          ]
+            .filter(Boolean)
+            .join('\n') || 'Manage Nim packages');
     return { text, title, unresolved: conflict ? 1 : absent.length + conflicts.length };
   });
 
   export const packageButton = {
-    get disabled() { return !ready; },
-    get hidden() { return roots.size === 0; },
-    get text() { return String(badge.text); },
-    get title() { return badge.title; },
+    get disabled() {
+      return !ready;
+    },
+    get hidden() {
+      return roots.size === 0;
+    },
+    get text() {
+      return String(badge.text);
+    },
+    get title() {
+      return badge.title;
+    },
   };
 
   export async function initPackages(onChange: () => void) {
@@ -53,8 +86,11 @@
   function resolveSelection() {
     conflict = '';
     if (index) {
-      try { ({ roots, locks, labels } = canonicalSelection(index, roots, locks)); }
-      catch (e) { conflict = (e as Error).message; }
+      try {
+        ({ roots, locks, labels } = canonicalSelection(index, roots, locks));
+      } catch (e) {
+        conflict = (e as Error).message;
+      }
     }
     if (!conflict) locks = graph.pins;
     return badge.unresolved;
@@ -62,19 +98,29 @@
 
   // Opening a link must never fetch, replace or delete package sources.
   export function selectPackages(specs?: string[] | null, revisions = {}) {
-    locks = new Map(Object.entries(validateLocks(revisions)));
+    locks = new SvelteMap(Object.entries(validateLocks(revisions)));
     resetDialog();
-    labels = new Map();
-    roots = specs ? new Map(specs.map(spec => {
-      const [name, ref] = spec.split('@');
-      return [name!, ref];
-    })) : new Map([...installed.values()].filter(pkg => pkg.direct).map(pkg => [pkg.name, pkg.ref]));
+    labels = new SvelteMap();
+    roots = specs
+      ? new Map(
+          specs.map((spec) => {
+            const [name, ref] = spec.split('@');
+            return [name!, ref];
+          }),
+        )
+      : new Map([...installed.values()].filter((pkg) => pkg.direct).map((pkg) => [pkg.name, pkg.ref]));
     return resolveSelection();
   }
 
-  export function packageNames() { return [...roots].map(([name, ref]) => label(name, ref)); }
-  export function packageLocks() { return Object.fromEntries(locks); }
-  export function packageSnapshot() { return conflict ? [] : graph.mounted; }
+  export function packageNames() {
+    return [...roots].map(([name, ref]) => label(name, ref));
+  }
+  export function packageLocks() {
+    return Object.fromEntries(locks);
+  }
+  export function packageSnapshot() {
+    return conflict ? [] : graph.mounted;
+  }
 </script>
 
 <script lang="ts">
@@ -120,10 +166,12 @@
       index = await runtime.runPromise(loadRegistry, { signal });
       const original = locks;
       resolveSelection();
-      if (conflict || labels.size || [...original.keys()].some(name => !locks.has(name))) changed();
+      if (conflict || labels.size || [...original.keys()].some((name) => !locks.has(name))) changed();
     } catch (e) {
       error = `Package registry unavailable: ${(e as Error).message}`;
-    } finally { loading = false; }
+    } finally {
+      loading = false;
+    }
   }
 
   async function change(item: PackageEntry, replace: boolean) {
@@ -136,10 +184,21 @@
     try {
       const registryLoaded = !!index;
       const operation = changePackage({
-        item, replace, index, installed, temporary, stored, roots, locks,
-        progress: text => { if (!signal.aborted) transfer = text; },
-        approve: (parent, repos) => confirm(
-          `${parent} requires GitHub repositories outside nim-lang/packages. Download these and their dependencies?\n\n${repos.join('\n')}`),
+        item,
+        replace,
+        index,
+        installed,
+        temporary,
+        stored,
+        roots,
+        locks,
+        progress: (text) => {
+          if (!signal.aborted) transfer = text;
+        },
+        approve: (parent, repos) =>
+          confirm(
+            `${parent} requires GitHub repositories outside nim-lang/packages. Download these and their dependencies?\n\n${repos.join('\n')}`,
+          ),
       });
       const result = await runtime.runPromise(Effect.either(operation), { signal });
       if (signal.aborted) return;
@@ -168,7 +227,7 @@
   }
 
   function omit(name: string) {
-    const next = new Map(roots);
+    const next = new SvelteMap(roots);
     next.delete(name);
     roots = next;
     labels.delete(name);
@@ -188,7 +247,7 @@
     return sha.startsWith('cdn-') ? 'jsDelivr ' + sha.slice(4, 11) : sha.slice(0, 7);
   }
 
-  const entries = $derived(new Map([...index?.values() || []].map(item => [item.name, item])));
+  const entries = $derived(new Map([...(index?.values() || [])].map((item) => [item.name, item])));
 
   function row(item: PackageEntry) {
     const { name } = item;
@@ -199,12 +258,20 @@
     const required = used && !roots.has(name);
     let info, action;
     if (pkg) {
-      const parents = graph.active.filter(p => p.dependencies.includes(name)).map(p => p.name);
+      const parents = graph.active.filter((p) => p.dependencies.includes(name)).map((p) => p.name);
       const via = parents.length ? ` · Required by ${parents.join(', ')}` : '';
       info = `${stored.has(name) ? 'Installed' : 'This tab only'} · ${Math.ceil(pkg.size / 1024)} KiB · ${revisionLabel(pkg.sha)}${via}`;
       if (pkg.skipped?.length) info += ' · ' + pkg.skipped.join(' · ');
       if (replace) info = 'Revision mismatch · ' + (pkg.ref ? pkg.ref + ' · ' : '') + info;
-      action = replace ? 'Replace' : required ? 'Required' : !used ? 'Use' : retryRemoval === name ? 'Retry removal' : 'Remove';
+      action = replace
+        ? 'Replace'
+        : required
+          ? 'Required'
+          : !used
+            ? 'Use'
+            : retryRemoval === name
+              ? 'Retry removal'
+              : 'Remove';
     } else {
       info = (roots.has(name) ? 'From shared link · ' : '') + (item.description || '');
       action = source?.repo ? 'Download' : 'Unsupported';
@@ -213,8 +280,12 @@
     const pin = unresolved && locks.get(name);
     if (pin) info += ` · Pinned ${revisionLabel(pin)}`;
     return {
-      name, label: label(labels.get(name) || name, roots.get(name) || pkg?.ref),
-      info, repo: source?.repo, action, title: pin ? `${action} ${name} at ${pin}` : undefined,
+      name,
+      label: label(labels.get(name) || name, roots.get(name) || pkg?.ref),
+      info,
+      repo: source?.repo,
+      action,
+      title: pin ? `${action} ${name} at ${pin}` : undefined,
       // Unregistered dependencies may be restored only through their parent.
       hidden: (graph.overLimit && roots.has(name)) || (pkg?.external && !used && !replace),
       disabled: !!conflict || graph.overLimit || !source?.repo || (required && !replace),
@@ -225,12 +296,17 @@
 
   const results = $derived.by(() => {
     const query = search.trim().toLowerCase();
-    const matches = (item: PackageEntry) => !query || (entries.get(item.name)?.search || item.name.toLowerCase()).includes(query);
-    const requested = [...roots.keys()].filter(name => !installed.has(name))
-      .map(name => entries.get(name) || { name, description: loading ? 'Loading…' : 'Not found' });
-    const available = [...entries.values()].filter(item => !installed.has(item.name) && !roots.has(item.name) && matches(item));
+    const matches = (item: PackageEntry) =>
+      !query || (entries.get(item.name)?.search || item.name.toLowerCase()).includes(query);
+    const requested = [...roots.keys()]
+      .filter((name) => !installed.has(name))
+      .map((name) => entries.get(name) || { name, description: loading ? 'Loading…' : 'Not found' });
+    const available = [...entries.values()].filter(
+      (item) => !installed.has(item.name) && !roots.has(item.name) && matches(item),
+    );
     if (query) {
-      const rank = ({ name }: PackageEntry) => name.toLowerCase() === query ? 0 : name.toLowerCase().startsWith(query) ? 1 : 2;
+      const rank = ({ name }: PackageEntry) =>
+        name.toLowerCase() === query ? 0 : name.toLowerCase().startsWith(query) ? 1 : 2;
       available.sort((a, b) => rank(a) - rank(b));
     }
     const pinned = [...requested, ...installed.values()].filter(matches);
@@ -238,18 +314,42 @@
   });
 
   const problem = $derived(conflict || (graph.overLimit ? limitMessage : error));
-  const status = $derived(problem || (loading ? 'Loading nim-lang/packages…' : !results.rows.length ? 'No matching packages.' :
-    `${installed.size} installed · ${results.count > 20 ? 'Showing first 20 of ' : ''}${results.count} available`));
+  const status = $derived(
+    problem ||
+      (loading
+        ? 'Loading nim-lang/packages…'
+        : !results.rows.length
+          ? 'No matching packages.'
+          : `${installed.size} installed · ${results.count > 20 ? 'Showing first 20 of ' : ''}${results.count} available`),
+  );
 </script>
 
 <dialog bind:this={dialog} id="package-manager" aria-labelledby="package-title">
-  <div class="toolbar"><h2 id="package-title">Packages</h2><div class="spacer"></div>
-    <button id="close-packages" aria-label="Close" onclick={() => dialog.close()}><svg><use href="#close"/></svg></button>
+  <div class="toolbar">
+    <h2 id="package-title">Packages</h2>
+    <div class="spacer"></div>
+    <button id="close-packages" aria-label="Close" onclick={() => dialog.close()}>
+      <svg><use href="#close" /></svg>
+    </button>
   </div>
   <div class="package-info">
-    <input bind:this={input} bind:value={search} id="package-search" type="search" aria-label="Search nim-lang/packages"
-      placeholder="Search nim-lang/packages" autocomplete="off" spellcheck="false"
-      oninput={() => { if (index) { error = ''; retry = undefined; } list.scrollTop = 0; }} />
+    <input
+      bind:this={input}
+      bind:value={search}
+      id="package-search"
+      type="search"
+      aria-label="Search nim-lang/packages"
+      placeholder="Search nim-lang/packages"
+      autocomplete="off"
+      spellcheck="false"
+      oninput={() => {
+        if (index) {
+          error = '';
+          retry = undefined;
+        }
+        list.scrollTop = 0;
+      }}
+    />
     <div id="package-status" role="status" class={problem ? 'failed' : ''}>
       {status}
       {#if (!index && !loading) || retry}<button onclick={retry || load}>Retry</button>{/if}
@@ -263,12 +363,28 @@
       <div class="entry">
         <div>
           <strong>{item.label}</strong><span>{item.info}</span>
-          {#if item.repo}<a href={'https://github.com/' + item.repo} target="_blank" rel="noopener noreferrer">{item.repo} ↗</a>{/if}
+          {#if item.repo}<a
+              href={'https://github.com/' + item.repo}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {item.repo} ↗
+            </a>{/if}
         </div>
-        <button hidden={item.hidden} disabled={item.disabled || !!request} title={item.title} onclick={item.activate}>{item.action}</button>
+        <button
+          hidden={item.hidden}
+          disabled={item.disabled || !!request}
+          title={item.title}
+          onclick={item.activate}
+        >
+          {item.action}
+        </button>
         {#if item.omit}<button disabled={!!request} onclick={() => omit(item.name)}>Omit</button>{/if}
       </div>
     {/each}
   </div>
-  <div class="package-note"><strong>Nim only.</strong> Downloads include named dependencies. Unregistered GitHub dependencies require confirmation. Without a version or pin, new downloads use the default branch. Review revisions and only install code you trust.</div>
+  <div class="package-note">
+    <strong>Nim only.</strong> Downloads include named dependencies. Unregistered GitHub dependencies require confirmation.
+    Without a version or pin, new downloads use the default branch. Review revisions and only install code you trust.
+  </div>
 </dialog>

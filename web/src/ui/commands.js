@@ -1,4 +1,4 @@
-const $ = selector => document.querySelector(selector);
+const $ = (selector) => document.querySelector(selector);
 const params = new URLSearchParams(location.search);
 const root = document.documentElement;
 export const embedded = params.get('embed') === '1';
@@ -11,7 +11,11 @@ function setTheme(theme) {
 
 let theme = params.get('theme');
 if (!theme && !embedded) {
-  try { theme = localStorage.getItem('nimplay:theme'); } catch { /* Storage is optional. */ }
+  try {
+    theme = localStorage.getItem('nimplay:theme');
+  } catch {
+    /* Storage is optional. */
+  }
 }
 setTheme(theme);
 if (embedded) {
@@ -23,23 +27,33 @@ if (embedded) {
 }
 
 export function initCommands({ navigation, format, share, copy, notice, view, signal }) {
-  const dialog = $('#command-palette'), search = $('#command-search'), list = $('#command-list');
+  const dialog = $('#command-palette'),
+    search = $('#command-search'),
+    list = $('#command-list');
   const trigger = $('#commands');
   let active;
   if (embedded) {
-    $('.brand').onclick = async event => {
+    $('.brand').onclick = async (event) => {
       event.preventDefault();
       const tab = window.open();
       if (!tab) return notice('Allow popups or use Share to copy a link.');
       tab.opener = null;
-      try { tab.location.replace(await share()); }
-      catch (error) { tab.close(); notice(error.message); }
+      try {
+        tab.location.replace(await share());
+      } catch (error) {
+        tab.close();
+        notice(error.message);
+      }
     };
   }
   function toggleTheme() {
     setTheme(root.dataset.theme === 'light' ? 'dark' : 'light');
     if (!embedded) {
-      try { localStorage.setItem('nimplay:theme', root.dataset.theme); } catch { /* For this page only. */ }
+      try {
+        localStorage.setItem('nimplay:theme', root.dataset.theme);
+      } catch {
+        /* For this page only. */
+      }
     }
   }
   async function embed() {
@@ -47,9 +61,13 @@ export function initCommands({ navigation, format, share, copy, notice, view, si
       const url = new URL(await share());
       url.search = new URLSearchParams({ embed: '1', theme: root.dataset.theme });
       const src = url.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
-      await copy(`<iframe title="Nim Playground" src="${src}" width="100%" height="600" loading="lazy"></iframe>`,
-        'Embed code copied');
-    } catch (error) { notice(error.message); }
+      await copy(
+        `<iframe title="Nim Playground" src="${src}" width="100%" height="600" loading="lazy"></iframe>`,
+        'Embed code copied',
+      );
+    } catch (error) {
+      notice(error.message);
+    }
   }
 
   function select(index) {
@@ -76,7 +94,13 @@ export function initCommands({ navigation, format, share, copy, notice, view, si
       ['Duplicate first pane', '.duplicate'],
       ['Compare compilers', '#compare'],
       ['Compiler flags', '#flags'],
-      ['Program input and test cases', () => { view('editor'); $('#input').click(); }],
+      [
+        'Program input and test cases',
+        () => {
+          view('editor');
+          $('#input').click();
+        },
+      ],
       ['New file', '#add-file'],
       ['Local projects and imports', '#projects'],
       ['Manage packages', '#packages'],
@@ -111,7 +135,7 @@ export function initCommands({ navigation, format, share, copy, notice, view, si
   }
 
   search.oninput = filter;
-  search.onkeydown = event => {
+  search.onkeydown = (event) => {
     if (!active) return;
     if (event.key === 'Enter') active.click();
     else if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
@@ -127,12 +151,16 @@ export function initCommands({ navigation, format, share, copy, notice, view, si
     search.focus();
     filter();
   };
-  document.addEventListener('keydown', event => {
-    if (event.repeat || event.altKey || $('dialog[open]')) return;
-    if ((event.ctrlKey || event.metaKey) && event.code === 'KeyK') trigger.click();
-    else if (event.key === 'F12') navigation.definition();
-    else return;
-    event.preventDefault();
-    event.stopPropagation();
-  }, { capture: true, signal });
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.repeat || event.altKey || $('dialog[open]')) return;
+      if ((event.ctrlKey || event.metaKey) && event.code === 'KeyK') trigger.click();
+      else if (event.key === 'F12') navigation.definition();
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+    { capture: true, signal },
+  );
 }
