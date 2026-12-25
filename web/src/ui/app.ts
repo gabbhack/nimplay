@@ -6,7 +6,7 @@ import { normalizeFlags } from '../domain/flags.ts';
 import { formatDocument } from './format.ts';
 import type { DiffControls } from './diff.ts';
 import { initNavigation } from './navigation.ts';
-import { initCommands, embedded } from './commands.ts';
+import { initCommands, embedded, embedCode } from './commands.ts';
 import { type Pane, type ProjectState, toRunInput } from '../domain/project.ts';
 import { shareURL } from '../infrastructure/share.ts';
 import { initPackages, packageNames, packageSnapshot, packageLocks } from './package-selection.svelte.ts';
@@ -144,12 +144,14 @@ export function start({
   }
 
   let sharing: AbortController | undefined;
-  async function share(event: MouseEvent) {
+  async function copyProject(kind: 'link' | 'legacy' | 'embed') {
     sharing?.abort();
     const request = (sharing = new AbortController());
     try {
-      const link = await projectLink(event.shiftKey, request.signal);
-      if (!request.signal.aborted) await copy(link, 'Link copied');
+      const link = await projectLink(kind === 'legacy', request.signal);
+      if (request.signal.aborted) return;
+      if (kind === 'embed') await copy(embedCode(link), 'Embed code copied');
+      else await copy(link, 'Link copied');
     } catch (error) {
       if (!request.signal.aborted) notice(asError(error).message);
     } finally {
@@ -296,12 +298,10 @@ export function start({
         current: () => panes[0]?.compiler ?? { id: '' },
       });
       initCommands({
-        share: projectLink,
-        notice,
+        embed: () => copyProject('embed'),
         signal,
         navigation,
         view,
-        copy,
         format: () => formatDocument(editor, notice, signal),
       });
       const compilers = await catalog(workspace.downloadsChanged);
@@ -344,7 +344,7 @@ export function start({
   return {
     load,
     openExample,
-    share,
+    share: (event: MouseEvent) => copyProject(event.shiftKey ? 'legacy' : 'link'),
     refreshDownloads,
     run,
     shortcut,

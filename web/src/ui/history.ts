@@ -22,7 +22,8 @@ export function projectHistory(
   afterOpen: () => void,
 ) {
   let currentUrl: string | undefined,
-    position = 0,
+    editorPosition = 0,
+    entryPosition = -1,
     selected: Link['selected'] = [],
     finishRestore: (() => void) | undefined,
     projects: ReturnType<typeof projectStorage> | undefined;
@@ -79,7 +80,8 @@ export function projectHistory(
     if (wouldDiscard(link) && !confirm('Discard unsaved changes and open this project?')) return false;
     projects?.flush();
     currentUrl = location.href.split('#')[0];
-    history.replaceState({ nimplayPosition: position }, '', currentUrl);
+    editorPosition = entryPosition;
+    history.replaceState({ nimplayPosition: editorPosition }, '', currentUrl);
     projects?.openedLink();
     applyState(link);
     projects?.changed();
@@ -87,13 +89,14 @@ export function projectHistory(
   }
 
   function cancelNavigation(next: number) {
-    if (currentUrl && position !== next) {
-      history.go(position - next);
+    if (currentUrl && editorPosition !== next) {
+      history.go(editorPosition - next);
       return;
     }
     // Edits can precede the initial package and draft lookup.
     currentUrl ??= location.href.split('#')[0];
-    history.replaceState({ nimplayPosition: position }, '', currentUrl);
+    editorPosition = entryPosition;
+    history.replaceState({ nimplayPosition: editorPosition }, '', currentUrl);
     projects?.openedLink();
     projects?.changed();
     restored();
@@ -101,24 +104,27 @@ export function projectHistory(
 
   async function navigate(): Promise<void> {
     workspace.retryShare = undefined;
-    // A cancelled Back/Forward returns to the current entry.
     const destination = location.href;
-    const entry = historyEntry().nimplayPosition;
-    if (destination === currentUrl && entry === position) {
+    // An import can replace this entry before its link opens, even if the codec never loads.
+    const entry = historyEntry();
+    const next = typeof entry.nimplayPosition === 'number' ? entry.nimplayPosition : entryPosition + 1;
+    entryPosition = next;
+    if (entry.nimplayPosition !== next) history.replaceState({ ...entry, nimplayPosition: next }, '');
+    // A cancelled Back/Forward returns to the current entry.
+    if (destination === currentUrl && next === editorPosition) {
       projects?.resumeAutosave();
       restored();
       return;
     }
     if (currentUrl) workspace.restored = false;
-    const next = typeof entry === 'number' ? entry : currentUrl ? position + 1 : 0;
     let link,
       unavailable = false;
     try {
-      link = await readLink(location.hash, examples.squares);
+      link = await readLink(location.hash, examples.squares, signal);
     } catch (error) {
       unavailable = error instanceof ShareCodecUnavailable;
     }
-    if (signal.aborted || location.href !== destination || historyEntry().nimplayPosition !== entry) return;
+    if (signal.aborted || location.href !== destination || historyEntry().nimplayPosition !== next) return;
     if (!link && !unavailable) {
       notice('Invalid share link');
       if (!currentUrl && location.hash) {
@@ -152,8 +158,7 @@ export function projectHistory(
     }
     projects?.flush();
     currentUrl = destination;
-    position = next;
-    history.replaceState({ ...historyEntry(), nimplayPosition: position }, '');
+    editorPosition = next;
     projects?.openedLink(draft);
     applyState(link);
   }

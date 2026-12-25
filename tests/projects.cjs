@@ -787,12 +787,7 @@ module.exports = ({ sharedProject, test, assert, open, source, setSource, addFil
     assert.ok(await page.getByRole('alert').isHidden());
   });
 
-  test('Share completes startup after a dropped project replaces a missing codec', async (t) => {
-    const first = await open(t);
-    const page = await first.context().newPage();
-    await page.route('**/compilers/fflate.js', (route) => route.abort());
-    await page.goto(first.url() + compact);
-    await page.getByRole('alert').waitFor();
+  async function dropProject(page) {
     await page.evaluate(() => {
       const project = { source: 'echo 71', modules: [], flags: '', selected: [], packages: [] };
       const dataTransfer = new DataTransfer();
@@ -802,35 +797,118 @@ module.exports = ({ sharedProject, test, assert, open, source, setSource, addFil
     await page.waitForSelector('#share:enabled');
     assert.equal(await source(page), 'echo 71');
     assert.ok(await page.getByRole('alert').isHidden());
+  }
+
+  test('Share completes startup after a dropped project replaces a missing codec', async (t) => {
+    const first = await open(t);
+    const page = await first.context().newPage();
+    await page.route('**/compilers/fflate.js', (route) => route.abort());
+    await page.goto(first.url() + compact);
+    await page.getByRole('alert').waitFor();
+    await dropProject(page);
     await page.waitForSelector('#run:enabled');
     assert.ok(await page.isEnabled('#commands'));
     assert.equal(new URL(page.url()).hash, '');
   });
 
-  test('Share cannot overwrite a newer Shift-click after a slow import', async (t) => {
+  test('Share keeps drafts separate when an import replaces a failed link', async (t) => {
     const page = await open(t);
+    page.on('dialog', (dialog) => dialog.accept());
+    const base = page.url();
+    const entry = () => page.evaluate(() => history.state);
+    await setSource(page, 'echo 11');
+    await page.click('#projects');
+    await page.click('#close-projects');
+    const first = await entry();
+    await page.route('**/compilers/fflate.js', (route) => route.abort());
+    await page.goto(base + compact);
+    await page.getByRole('alert').waitFor();
+    await dropProject(page);
+    const second = await entry();
+    assert.equal(page.url(), base);
+    assert.notEqual(first.nimplayDraft, second.nimplayDraft);
+    await page.goBack();
+    await page.waitForSelector('#share:enabled');
+    assert.equal(await source(page), 'echo 11');
+    assert.deepEqual(await entry(), first);
+    await setSource(page, 'echo 12');
+    await page.goForward();
+    await page.waitForSelector('#share:enabled');
+    assert.equal(await source(page), 'echo 71');
+    assert.deepEqual(await entry(), second);
+    await page.goBack();
+    await page.waitForSelector('#share:enabled');
+    assert.equal(await source(page), 'echo 12');
+  });
+
+  test('Share restores the local draft if the codec request stalls', async (t) => {
+    const page = await open(t, compact);
+    await setSource(page, 'echo "draft"');
+    await page.click('#projects');
+    await page.clock.install();
     const pending = Promise.withResolvers();
     await page.route('**/compilers/fflate.js', pending.resolve);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    const route = await pending.promise;
+    await page.clock.fastForward(11000);
+    await page.waitForSelector('#share:enabled', { timeout: 2000 });
+    assert.equal(await source(page), 'echo "draft"');
+    assert.equal(new URL(page.url()).hash, compact);
+    await route.abort();
+  });
+
+  test('Share uses a compatible link when the dictionary request stalls', async (t) => {
+    const page = await open(t);
+    await page.clock.install();
+    const pending = Promise.withResolvers();
+    await page.route('**/assets/share-v1-*.js', pending.resolve);
     await page.evaluate(() => {
-      window.copies = [];
-      navigator.clipboard.writeText = async (value) => window.copies.push(value);
+      navigator.clipboard.writeText = async (value) => {
+        window.copiedURL = value;
+      };
     });
     await setSource(page, sample);
     await page.click('#share');
     const route = await pending.promise;
-    await setSource(page, 'echo "newer"');
-    await page.click('#share', { modifiers: ['Shift'] });
-    await page.waitForFunction(() => window.copies.length);
+    await page.clock.fastForward(11000);
+    await page.waitForFunction(() => window.copiedURL, undefined, { timeout: 2000 });
+    const url = new URL(await page.evaluate(() => window.copiedURL));
+    assert.match(url.hash, /^#[bz]=/);
+    assert.equal((await sharedProject(url)).files.get('main.nim'), sample);
     await route.continue();
-    const copies = await page.evaluate(async () => {
-      await import(new URL('compilers/fflate.js', document.baseURI).href);
-      await new Promise(requestAnimationFrame);
-      return window.copies;
-    });
-    assert.equal(copies.length, 1);
-    assert.match(new URL(copies[0]).hash, /^#[bz]=/);
-    assert.equal((await sharedProject(copies[0])).files.get('main.nim'), 'echo "newer"');
   });
+
+  for (const action of ['Share', 'Copy embed code']) {
+    test('Share ignores an older ' + action + ' after a newer Shift-click', async (t) => {
+      const page = await open(t);
+      const pending = Promise.withResolvers();
+      await page.route('**/compilers/fflate.js', pending.resolve);
+      await page.evaluate(() => {
+        window.copies = [];
+        navigator.clipboard.writeText = async (value) => window.copies.push(value);
+      });
+      await setSource(page, sample);
+      if (action === 'Share') await page.click('#share');
+      else {
+        await page.keyboard.press('Control+k');
+        await page.keyboard.type('embed');
+        await page.keyboard.press('Enter');
+      }
+      const route = await pending.promise;
+      await setSource(page, 'echo "newer"');
+      await page.click('#share', { modifiers: ['Shift'] });
+      await page.waitForFunction(() => window.copies.length);
+      await route.continue();
+      const copies = await page.evaluate(async () => {
+        await import(new URL('compilers/fflate.js', document.baseURI).href);
+        await new Promise(requestAnimationFrame);
+        return window.copies;
+      });
+      assert.equal(copies.length, 1);
+      assert.match(new URL(copies[0]).hash, /^#[bz]=/);
+      assert.equal((await sharedProject(copies[0])).files.get('main.nim'), 'echo "newer"');
+    });
+  }
 
   test('Share terminates a silent worker and copies the gzip fallback', async (t) => {
     const page = await open(t);
