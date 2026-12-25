@@ -136,8 +136,8 @@ async function mountProject(fs: ToolFS, { modules = [], packages = [] }: RunInpu
     if (!/^\w[\w.-]*$/.test(name)) throw Error('Invalid package name.');
     for (const { path, data } of files) {
       if (!resourcePath(path)) throw Error('Invalid package path.');
-      const kind = resourceKind(path);
-      if (kind === 'unsupported') continue;
+      const kind = resourceKind(path, name);
+      if (kind === 'unsupported' || kind === 'overlong') continue;
       const bytes = new Uint8Array(await data.arrayBuffer());
       write('/packages/' + name, path, bytes);
       // Pass only validated inputs to the C toolchain, never arbitrary

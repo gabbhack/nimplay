@@ -1,6 +1,11 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { projectStorage, readFiles, type ProjectCommands } from '../infrastructure/projects.ts';
+  import {
+    historyEntry,
+    projectStorage,
+    readFiles,
+    type ProjectCommands,
+  } from '../infrastructure/projects.ts';
 
   type Commands = ProjectCommands & {
     notice: (message: string) => void;
@@ -161,6 +166,10 @@
 
 <svelte:window
   onpagehide={() => storage?.flush()}
+  onstorage={(event: StorageEvent) => {
+    // Another tab wrote this draft while a local edit was still pending.
+    if (event.key === historyEntry().nimplayDraft) storage?.flush();
+  }}
   ondropcapture={drop}
   ondragover={(event: DragEvent) => {
     if (storage && event.dataTransfer?.types.includes('Files')) event.preventDefault();

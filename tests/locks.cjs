@@ -29,7 +29,7 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
       method: 'git',
       url: `https://github.com/example/${name}`,
     }));
-    entries.push({ name: 'OldCommon', alias: 'common' });
+    entries.push({ name: 'OldCommon', alias: 'NewCommon' }, { name: 'NewCommon', alias: 'common' });
     const files = new Map([[registry, JSON.stringify(entries)]]);
     for (const [name, revision] of Object.entries(repos)) {
       for (const ref of ['HEAD', previous, revision, 'v2']) {

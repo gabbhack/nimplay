@@ -50,6 +50,32 @@ task test, "not executed":
   assert.throws(() => manifest('installExt = @["h"] & extra'), /Use string literals/);
 });
 
+void test('registry aliases resolve out of order and cycles are ignored', () => {
+  const entries = [
+    { name: 'common', url: 'https://github.com/x/common', method: 'git' },
+    { name: 'old', alias: 'intermediate' },
+    { name: 'com_mon', alias: 'common' },
+    { name: 'intermediate', alias: 'common' },
+    { name: 'left', alias: 'right' },
+    { name: 'right', alias: 'left' },
+  ];
+  for (const list of [entries, entries.slice().reverse()]) {
+    const index = registryIndex(list);
+    assert.equal(index.get('old')?.name, 'common');
+    assert.ok(index.get('common')?.search?.includes('com_mon'));
+    assert.equal(index.get('left'), undefined);
+    assert.equal(index.get('right'), undefined);
+  }
+});
+
+void test('C toolchain paths respect the 255-byte component limit', () => {
+  const directory = ('d'.repeat(200) + '/').repeat(20);
+  assert.equal(resourceKind(directory + 'f'.repeat(59) + '.c', 'kit'), 'unit');
+  assert.equal(resourceKind(directory + 'f'.repeat(60) + '.c', 'kit'), 'overlong');
+  assert.equal(resourceKind('ф'.repeat(126) + '1.c', 'kit'), 'unit');
+  assert.equal(resourceKind('ф'.repeat(127) + '.c', 'kit'), 'overlong');
+});
+
 void test('resource filtering preserves paths and distinguishes C units from headers', () => {
   const entries = ['kit.nim', 'Kit.H', 'A.inc', 'файлы/a 2.bin', 'other.C', 'source.c', 'x/../y.h'].map(
     (path) => ({ path, size: 1 }),
@@ -61,7 +87,7 @@ void test('resource filtering preserves paths and distinguishes C units from hea
     'kit',
   );
   assert.deepEqual(
-    files.files.map((f) => resourceKind(f.path)),
+    files.files.map((f) => resourceKind(f.path, 'kit')),
     ['module', 'header', 'header', 'asset', 'unit'],
   );
   assert.equal(files.size, 5);

@@ -61,6 +61,8 @@ void test('invalid project, input, settings, pins and compiler metadata never re
   assert.throws(() => validateState({ ...state, modules: [['main.nim', 'overwrite']] }));
   assert.throws(() => validateState({ ...state, packages: ['kit@v2', 'kit@v1'] }));
   assert.throws(() => validateInputs([{ input: 'a' }, { input: 'b' }]));
+  await assert.rejects(readLink('#b=ZWNobyA0Mg&f=js', ''));
+  await assert.rejects(readLink('#b=&v=2.4.4&f=run,js', ''));
   await assert.rejects(readLink('#b=&r=' + legacy(state.locks), ''));
   const entry = {
     id: '2.4.4',
