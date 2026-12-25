@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { resolve } = require('node:path');
-const root = resolve(__dirname, '..', process.env.NIMPLAY_SITE || 'public');
+const root = resolve(__dirname, '..', process.env.NIMPLAY_SITE || 'dist');
 const { existsSync, readdirSync } = require('node:fs');
 const assets = resolve(root, '_astro');
 const workspace = existsSync(assets) && readdirSync(assets).find(name => /^workspace\..+\.js$/.test(name));

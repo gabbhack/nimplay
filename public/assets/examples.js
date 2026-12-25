@@ -1,5 +1,5 @@
-import { jspi, smp } from './compilers.js?v=13';
-import { groups } from '../examples/index.js?v=5';
+import { jspi, smp } from './compilers.js';
+import { groups } from '../examples/index.js';
 
 const items = groups.flatMap(group => group.items);
 export const examples = Object.fromEntries(items.map(item => [item.id, item.source]));

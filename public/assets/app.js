@@ -1,19 +1,21 @@
-import { catalog, mb, sizeOf, downloadSize, cacheChanges, refreshCache } from './compilers.js?v=13';
-import { examples, initExamples, clearLesson } from './examples.js?v=14';
-import { normalizeFlags } from './flags.js';
-import { initInput, renderRuntime } from './runtime.js?v=2';
-import { initRuntime, devices } from './linux.js?v=6';
+import { comparable } from '../../web/src/domain/diff.ts';
+import { catalog, mb, sizeOf, downloadSize, cacheChanges, refreshCache } from './compilers.js';
+import { examples, initExamples, clearLesson } from './examples.js';
+import { normalizeFlags } from '../../web/src/domain/flags.ts';
+import { initInput, renderRuntime } from './runtime.js';
+import { initRuntime, devices } from './linux.js';
 import { formatDocument } from './format.js';
 import { highlight } from './highlight.js';
 import { initDiff, clearHighlights, renderDiff } from './diff.js';
-import { initRegression } from './regression.js?v=7';
-import { initNavigation } from './navigation.js?v=7';
+import { initRegression } from './regression.js';
+import { initNavigation } from './navigation.js';
 import { initCommands, embedded } from './commands.js';
 import { initOffline } from './offline.js';
-import { initProjects } from './projects.js?v=2';
-import { readLink, validateState, shareURL } from './share.js?v=5';
-import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js?v=11';
-import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js?v=16';
+import { initProjects } from './projects.js';
+import { captureProject, toPortableState, toRunInput } from '../../web/src/domain/project.ts';
+import { readLink, validateState, shareURL } from '../../web/src/infrastructure/share.ts';
+import { initPackages, selectPackages, packageNames, packageSnapshot, packageLocks } from './package-manager.js';
+import { editor, project, notice, sourceLocation, runtimeLocation, showProblem, clearProblem, copy } from './editor.js';
 
 const $ = selector => document.querySelector(selector);
 const panes = [];
@@ -123,10 +125,12 @@ flagDialog.querySelector('form').onsubmit = event => {
   flagDialog.close();
 };
 
-function getState() {
-  return { ...project.snapshot(), selected: panes.length ? layout() : selected, flags,
-    packages: packageNames(), locks: packageLocks(), inputs: input.snapshot() };
+function capture() {
+  return captureProject({ ...project.snapshot(), selected: panes.length ? layout() : selected, flags,
+    packages: packageNames(), locks: packageLocks(), inputs: input.snapshot() }, packageSnapshot());
 }
+
+function getState() { return toPortableState(capture()); }
 
 $('#share').onclick = async () => {
   try { await copy(await shareURL(getState()), 'Link copied'); }
@@ -197,12 +201,6 @@ function nextCompiler() {
 
 function current(pane, result) {
   return result && result.revision === revision && result.flags === effective(pane);
-}
-
-function comparable(first, result) {
-  return result && !first.truncated && !result.truncated && result.revision === first.revision &&
-    result.format === first.format && first.escaped === result.escaped &&
-    (first.format === 'run' || (!first.code && !result.code));
 }
 
 function update() {
@@ -543,7 +541,7 @@ editor.on('filesChanged', revised);
 
 // Snapshot once before entering the run queue, not when each slot opens.
 function snapshot() {
-  return { ...project.snapshot(), flags, packages: packageSnapshot(), cases: input.snapshot() };
+  return toRunInput(capture());
 }
 
 function regressionFlags() {
