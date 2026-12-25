@@ -6,14 +6,16 @@ Read [MIGRATION_PLAN.md](MIGRATION_PLAN.md) for the task order and acceptance cr
 
 `web/src/pages/index.astro` builds the static site in `dist/`. `web/src/ui/Playground.svelte` mounts the controls and loads the client through Vite.
 
-- `web/src/ui/Playground.svelte` and `Pane.svelte` own the layout and keyed results. `app.js` coordinates commands and navigation. `editor.js` and `project.js` manage CodeMirror and per-file documents.
-- `web/src/ui/{Packages,Compilers,Projects,Regression,Flags}.svelte` own their dialogs. `web/src/examples/` contains the bundled examples.
+- `web/src/ui/Playground.svelte` and `Pane.svelte` own the layout and keyed results. `app.ts` coordinates commands and navigation. `editor.ts` and `project.ts` manage CodeMirror and per-file documents.
+- `web/src/ui/{Packages,Compilers,Projects,Regression,Flags}.svelte` own their dialogs. `web/src/ui/package-selection.svelte.ts` tracks project pins and mounted packages. `web/src/examples/` contains the bundled examples.
 - `web/src/domain/` owns project snapshots, flags, package resolution and Nimble literals. `web/src/infrastructure/` owns share links, schemas, HTTP and storage. `web/src/application/packages.ts` coordinates installation for `Packages.svelte`.
 - `web/src/application/{run-job,scheduler}.ts` own FIFO jobs. `web/src/infrastructure/{compiler-cache,worker-client}.ts` own shared downloads and worker lifetimes. Protocol and classic workers live in `web/src/workers/`.
 - `src/webnim.nim`, `src/webparse.nim`: compiler bridges. `src/{wasi,linux,display}.js`: runtime adapters. `tools/`: Python builds and SDK inputs.
 - `tests/browser.cjs` registers the Playwright suites. `tests/fixtures.cjs` starts the server and browser.
 
 ## Architecture rules
+
+Use strict TypeScript throughout `web/src/`, including `<script lang="ts">` in Svelte. Keep browser and worker type environments separate.
 
 Migrate one behavior at a time. Keep one implementation and one owner per state value. Use temporary adapters, then remove the replaced path. Keep unrelated refactors out of bug fixes.
 

@@ -15,7 +15,7 @@ export async function offlineRegistration() {
   return registration;
 }
 
-export async function toggleOffline(registration) {
+export async function toggleOffline(registration?: ServiceWorkerRegistration) {
   if (registration?.active) {
     await registration.unregister();
     for (const key of await caches.keys()) {
@@ -27,18 +27,21 @@ export async function toggleOffline(registration) {
   try {
     // ready never rejects, even if a failed download discards the worker.
     const worker = registration.active || registration.installing;
-    await new Promise((resolve, reject) => {
+    if (!worker) throw Error('Offline worker unavailable.');
+    await new Promise<void>((resolve, reject) => {
       if (worker.state === 'activated') {
         const { port1, port2 } = new MessageChannel();
-        port1.onmessage = (event) => (event.data ? resolve() : reject());
+        port1.onmessage = (event: MessageEvent<unknown>) =>
+          event.data === true ? resolve() : reject(Error('Offline copy failed.'));
         worker.postMessage('restore', [port2]);
         return;
       }
-      worker.onstatechange = () => {
+      const check = () => {
         if (worker.state === 'activated') resolve();
-        if (worker.state === 'redundant') reject();
+        if (worker.state === 'redundant') reject(Error('Offline worker unavailable.'));
       };
-      worker.onstatechange();
+      worker.onstatechange = check;
+      check();
     });
     return registration;
   } catch (error) {

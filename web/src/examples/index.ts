@@ -1,21 +1,40 @@
-import { basics, json, greeting } from './basics/index.js';
-import { macro } from './macros/index.js';
-import { arc } from './memory-management/index.js';
-import { generics } from './generics/index.js';
-import { tiles } from './metaprogramming/index.js';
-import { bigints, bitMask } from './packages/index.js';
-import { nimonySamples, shapes } from './nimony/index.js';
-import { comparisons } from './nimony/compare.js';
-import { wasm, layout } from './wasm/index.js';
-import { studio } from './linux/studio.js';
-import { paint, balls, life, calculator, mandelbrot } from './linux/graphics.js';
-import { wordSize, sdlWindow } from './linux/index.js';
+import type { Pane, ProjectState } from '../domain/project.ts';
+import { basics, json, greeting } from './basics/index.ts';
+import { macro } from './macros/index.ts';
+import { arc } from './memory-management/index.ts';
+import { generics } from './generics/index.ts';
+import { tiles } from './metaprogramming/index.ts';
+import { bigints, bitMask } from './packages/index.ts';
+import { nimonySamples, shapes } from './nimony/index.ts';
+import { comparisons } from './nimony/compare.ts';
+import { wasm, layout } from './wasm/index.ts';
+import { studio } from './linux/studio.ts';
+import { paint, balls, life, calculator, mandelbrot } from './linux/graphics.ts';
+import { wordSize, sdlWindow } from './linux/index.ts';
+
+interface Example extends Partial<Pick<ProjectState, 'modules' | 'selected' | 'packages' | 'flags'>> {
+  id: string;
+  title: string;
+  source: string;
+  runtime?: string;
+  formats?: string;
+}
+interface Lesson extends Example {
+  description: string;
+  expected: string;
+  task: string;
+}
+interface Group {
+  label?: string;
+  engine?: 'Nim' | 'Nimony';
+  items: (Lesson | (Example & { description?: never }))[];
+}
 
 const nim = { id: '2.4.4', format: 'run' };
-const linux = { mode: 'single', display: false, audio: false };
+const linux: NonNullable<Pane['linux']> = { mode: 'single', display: false, audio: false };
 const nimony = { id: 'nimony-0.6.5', format: 'run' };
 
-function graphical(lesson, mode = 'single') {
+function graphical(lesson: Lesson, mode: 'single' | 'smp' = 'single'): Lesson {
   return {
     ...lesson,
     description:
@@ -27,7 +46,7 @@ function graphical(lesson, mode = 'single') {
 }
 
 // Tutorials replace the whole project. Quick examples only replace main.nim.
-export const groups = [
+export const groups: Group[] = [
   {
     label: 'Tutorials · full projects',
     items: [
