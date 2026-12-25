@@ -233,7 +233,7 @@ export function start({
     if (workspace.restored === undefined) return;
     if (e.altKey && e.shiftKey && e.code === 'KeyF' && !document.querySelector('dialog[open]') && !e.repeat) {
       e.preventDefault();
-      void formatDocument(editor, notice);
+      void formatDocument(editor, notice, signal);
     }
     if (
       e.key === 'Enter' &&
@@ -304,7 +304,7 @@ export function start({
         navigation,
         view,
         copy,
-        format: () => formatDocument(editor, notice),
+        format: () => formatDocument(editor, notice, signal),
       });
       const compilers = await catalog(workspace.downloadsChanged);
       if (aborted()) return;
@@ -337,6 +337,7 @@ export function start({
     'abort',
     () => {
       stop();
+      for (const item of workspace.compilers[0]?.store.inventory ?? []) item.request?.abort();
       if (cacheChanges) cacheChanges.onmessage = null;
       destroy();
       void runtime.dispose();
