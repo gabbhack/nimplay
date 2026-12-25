@@ -1,3 +1,4 @@
+import type { PackageFile } from '../domain/packages.ts';
 import type { WorkerRequest } from './protocol.ts';
 import { validateInputs } from '../domain/project.ts';
 
@@ -8,7 +9,15 @@ export function record(value: unknown): value is Record<string, unknown> {
 }
 
 const array = (value: unknown): value is unknown[] => Array.isArray(value);
-const optionalBoolean = (value: unknown) => value === undefined || typeof value === 'boolean';
+// Structured cloning preserves holes. Array.every would skip them.
+export const denseArray = (value: unknown): value is unknown[] => array(value) && !value.includes(undefined);
+export const integer = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value);
+export const optionalBoolean = (value: unknown) => value === undefined || typeof value === 'boolean';
+export const optionalString = (value: unknown) => value === undefined || typeof value === 'string';
+export const linuxMode = (mode: unknown) => mode === 'single' || mode === 'threads' || mode === 'smp';
+export const packageFile = (file: unknown): file is PackageFile =>
+  record(file) && typeof file.path === 'string' && file.data instanceof Blob;
 
 // Check handles and structure here. Mounting still validates the actual paths.
 export function isJob(job: unknown): job is Job {
@@ -16,8 +25,7 @@ export function isJob(job: unknown): job is Job {
   const { engine, bridgeVersion, packageC, source, format, files, options, project } = job;
   if (
     (engine !== 'Nim' && engine !== 'Nimony') ||
-    (bridgeVersion !== undefined &&
-      (typeof bridgeVersion !== 'number' || !Number.isSafeInteger(bridgeVersion) || bridgeVersion < 1)) ||
+    (bridgeVersion !== undefined && (!integer(bridgeVersion) || bridgeVersion < 1)) ||
     !optionalBoolean(packageC) ||
     typeof source !== 'string' ||
     typeof format !== 'string' ||
@@ -42,10 +50,10 @@ export function isJob(job: unknown): job is Job {
   return (
     (linux === undefined ||
       (record(linux) &&
-        (linux.mode === 'single' || linux.mode === 'threads' || linux.mode === 'smp') &&
+        linuxMode(linux.mode) &&
         optionalBoolean(linux.display) &&
         optionalBoolean(linux.audio))) &&
-    (target === undefined || typeof target === 'string') &&
+    optionalString(target) &&
     (modules === undefined ||
       (array(modules) &&
         modules.every(
@@ -57,9 +65,9 @@ export function isJob(job: unknown): job is Job {
           (p) =>
             record(p) &&
             typeof p.name === 'string' &&
-            (p.sha === undefined || typeof p.sha === 'string') &&
+            optionalString(p.sha) &&
             array(p.files) &&
-            p.files.every((f) => record(f) && typeof f.path === 'string' && f.data instanceof Blob),
+            p.files.every(packageFile),
         )))
   );
 }
