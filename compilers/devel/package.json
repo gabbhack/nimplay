@@ -16,23 +16,23 @@
   "files": {
     "nim.js": {
       "size": 102155,
-      "sha256": "c7ac977b7d984ca157298aa564f381b191958e65da8c0042395a4eeaea046135"
+      "sha256": "caf7e8e56f63fcbfc88c9c261e752ef1cc5462ed0210c4cf5d03c7ce47eda43c"
     },
     "nim.data": {
-      "size": 5328440,
-      "sha256": "f98af729c8ab37be300afbfcf8183eeec75995a0a8921bdba902186a9c927554"
+      "size": 5328694,
+      "sha256": "f7ec350abce1b49006e2ee8ea3d4e309821e57ae45501c86221def8210fe44e9"
     },
     "nim.wasm": {
-      "size": 6573069,
-      "sha256": "44288e45797d342d3ede8d7579e56eb6687a0d8ae20b4e1ac986e9a6c4246487"
+      "size": 6573707,
+      "sha256": "c85fa1bb39ed160ee2b14e0030c2e22aa825c6a7127a86db6a9e01e81eb5cef1"
     },
     "stdlib.json": {
       "size": 12785,
-      "sha256": "a82f1a245fb6e6571577323ce5a29f2e817456269e1ee1e0f33af812ac30f3d1"
+      "sha256": "dab9707bc75e682e6563f675538b110e1f2067bf89d120a938c74262b74f9d12"
     }
   },
   "linux": true,
   "bridgeVersion": 1,
   "packageC": true,
-  "revision": "cf25ac0590b5d6fecf2b6ee2ec4864a1739bd146"
+  "revision": "c82f128da1ac81ec9e170432f33472e3790e9130"
 }
