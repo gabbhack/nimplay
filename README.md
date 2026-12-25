@@ -534,16 +534,21 @@ Deploy the entire `dist/` directory. Serve `.js` as JavaScript and enable HTTP c
 `Content-Encoding: gzip` header. The worker uses `DecompressionStream`.
 
 `tools/nim.sha256` pins the official releases. On Linux, `tools/build-series.sh 2.4`
-reproduces one CI job. Other choices include `1.6`, `2.0`, `2.2`, `nimony`
+builds the whole series. Other choices include `1.6`, `2.0`, `2.2`, `nimony`
 and `formatter`. The formatter is built separately using Nim 2.4.4.
-CI uses `--no-index` to build the series in parallel, assembles the shared
-files once in `tools/build.py index` and tests the combined catalog before deploying
-`master` to `gh-pages`. Generated files under `build/` and `public/compilers/`
-and the static site `dist/` are ignored. The compiler download is not part of the initial page load.
+CI splits each of the three longest series into three jobs.
+Use `NIM_PART=1 tools/build-series.sh 2.2 --list` to see the first job's pins,
+then replace `--list` with `--no-index` to run it. Cached distribution archives
+in `build/` are verified against the pins before extraction.
+
+CI assembles the shared files once in `tools/build.py index`, builds one site
+and tests the combined catalog before deploying `master` to `gh-pages`.
+Generated files under `build/`, `public/compilers/` and `dist/` are ignored.
+The compiler download is not part of the initial page load.
 
 ### Release and rollback
 
-CI exercises the built `dist/` and uploads that same directory for publication.
+CI uploads `dist/` once and uses that same artifact for testing and publication.
 Before replacing a site, keep its complete release. The previous `gh-pages`
 commit contains the exact site, including the service worker and the catalog.
 To rehearse the upgrade and rollback locally, supply a saved release directory.
@@ -710,6 +715,12 @@ npm run build
 node_modules/.bin/playwright install chromium  # or set CHROMIUM to a local Chromium executable
 npm test
 ```
+
+`npm test` runs the full browser suite. CI runs nine shards on the same site
+artifact. The first two exercise the whole compiler catalog on the default
+runtime and Linux respectively. The other seven take turns running the remaining
+tests in registration order. Reproduce one shard with `NIMPLAY_TEST_SHARD=3/9 npm test`.
+The second shard also runs the separate upgrade and rollback command once.
 
 Optional live checks download third-party packages from GitHub and jsDelivr,
 run the pinned `nimvcl` and `retroui` examples on Nim 2.4.4, and install `nimx`
