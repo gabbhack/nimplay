@@ -4,6 +4,7 @@ export interface ProjectSelection {
 }
 
 export const packageLimit = 128;
+export const packageNamePattern = /^\w[\w.-]{0,127}$/;
 export const packageRef = /^(?:[vV]?\d+(?:\.\d+)*(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?|[a-f0-9]{40})$/;
 function validPin(sha: unknown) {
   if (typeof sha !== 'string') return false;
@@ -17,7 +18,7 @@ export function validateLocks(locks: unknown): Record<string, string> {
     !locks ||
     Object.getPrototypeOf(locks) !== Object.prototype ||
     Object.keys(locks).length > packageLimit ||
-    Object.entries(locks).some(([name, sha]) => !/^\w[\w.-]{0,127}$/.test(name) || !validPin(sha))
+    Object.entries(locks).some(([name, sha]) => !packageNamePattern.test(name) || !validPin(sha))
   ) {
     throw Error('Invalid package revisions.');
   }

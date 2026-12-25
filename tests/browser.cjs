@@ -51,8 +51,10 @@ test('Release: distribute the project and bundled frontend licenses', async () =
 
 test('Release: an embedded playground loads below a path prefix', async (t) => {
   const page = await open(t);
+  await installFirst(page);
+  const rootFiles = await cachedFiles(page);
   const base = page.url();
-  const prefix = base + 'nimplay/';
+  const prefix = base + 'compilers/nimplay/';
   await page.route(base + '**', async (route) => {
     const url = route.request().url();
     if (!url.startsWith(prefix)) return route.abort();
@@ -65,7 +67,44 @@ test('Release: an embedded playground loads below a path prefix', async (t) => {
     await run(page);
     assert.equal(await page.textContent('.output'), '42\n');
   }
+  const files = await cachedFiles(page);
+  assert.deepEqual(
+    files.filter((url) => !url.startsWith(prefix)),
+    rootFiles,
+  );
+  await page.unroute(base + '**');
+  await page.goto(base);
+  await page.waitForSelector('#run:enabled');
+  assert.deepEqual(await cachedFiles(page), files);
 });
+
+test('Release: a missing playground bundle leaves visible reload guidance', async (t) => {
+  const page = await open(t);
+  const fallback = page.getByText(/Loading NimPlay.*reload/i);
+  await page.route('**/_astro/Playground.*.js', (route) => route.fulfill({ status: 404 }), { times: 1 });
+  await page.reload({ waitUntil: 'networkidle' });
+  assert.ok(await fallback.isVisible());
+  await page.reload();
+  await page.waitForSelector('#run:enabled');
+  assert.ok(await fallback.isHidden());
+});
+
+for (const [failure, response] of [
+  ['missing workspace chunk', { status: 404 }],
+  [
+    'workspace startup error',
+    { contentType: 'text/javascript', body: 'export function start(){throw Error()}' },
+  ],
+]) {
+  test(`Release: a ${failure} shows reload guidance`, async (t) => {
+    const page = await open(t);
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.route('**/_astro/workspace.*.js', (route) => route.fulfill(response));
+    await page.reload({ waitUntil: 'networkidle' });
+    assert.ok(await page.getByText(/Could not load the workspace.*Reload/).isVisible());
+    assert.ok(await page.isDisabled('#run'));
+  });
+}
 
 test('Release: run without Map.groupBy or Promise.withResolvers', async (t) => {
   if (!nim) return t.skip('requires Nim');
@@ -3230,10 +3269,10 @@ test('Packages: failed removal keeps the persisted graph and offers retry after 
 test('generation only fetches the frontend, then Run adds the shared SDK', { skip: !nim }, async (t) => {
   const page = await open(t, '#v=' + nim.id + '&f=c');
   const requested = trackPackageDownloads(page);
-  const frontend = Object.keys(nim.files).filter((name) => !nim.files[name].folder);
+  const frontend = Object.keys(nim.files).filter((name) => !nim.files[name].folder && name !== 'stdlib.json');
   const size = frontend.reduce((bytes, name) => bytes + nim.files[name].size, 0);
   assert.match(await page.textContent('#run span'), new RegExp(mb(size)));
-  for (const format of ['c', 'cpp', 'js', 'nif'].filter((f) => nim.formats.includes(f))) {
+  for (const format of ['check', 'c', 'cpp', 'js', 'nif'].filter((f) => nim.formats.includes(f))) {
     await page.selectOption('.format', format);
     await run(page);
   }
@@ -3243,6 +3282,40 @@ test('generation only fetches the frontend, then Run adds the shared SDK', { ski
   await run(page);
   assert.deepEqual(requested.sort(), Object.keys(nim.files).sort());
 });
+
+test(
+  'Run tolerates a missing library index but installation and Verify require it',
+  { skip: !nim?.files['stdlib.json'] },
+  async (t) => {
+    const page = await open(t, '#v=' + nim.id);
+    const index = '**/stdlib.json?*';
+    await page.route(index, (route) => route.fulfill({ status: 503 }));
+    await run(page);
+    await page.click('#manage');
+    const row = page.locator('#inventory .entry').first();
+    assert.match(await row.textContent(), /Library index missing/);
+    const requested = trackPackageDownloads(page);
+    await row.getByText('Download', { exact: true }).click();
+    await row.getByText(/stdlib.json: HTTP 503/).waitFor();
+    await page.unroute(index);
+    await row.getByText('Retry', { exact: true }).click();
+    await row.getByText(/^Downloaded/).waitFor();
+    assert.deepEqual(requested, ['stdlib.json', 'stdlib.json']);
+    await page.click('#dismiss');
+    await corruptFile(page, 'stdlib.json');
+    await page.route(index, (route) => route.fulfill({ body: Buffer.alloc(nim.files['stdlib.json'].size) }), {
+      times: 1,
+    });
+    await setSource(page, 'echo 42');
+    await run(page);
+    assert.equal(await page.textContent('.output'), '42\n');
+    await page.click('#manage');
+    requested.length = 0;
+    await row.getByText('Verify', { exact: true }).click();
+    await row.getByText(/^Downloaded/).waitFor();
+    assert.deepEqual(requested, ['stdlib.json']);
+  },
+);
 
 test(
   'duplicate panes share downloads and preserve independent and inherited flags',
@@ -3323,9 +3396,10 @@ test(
     const second = page.locator('#inventory .entry').nth(1);
     await second.getByText('Download', { exact: true }).click();
     await second.getByText(/^This tab only/).waitFor();
-    await row.getByText('Verify', { exact: true }).click();
-    await row.getByText('Remove', { exact: true }).waitFor();
-    assert.match(await row.locator('span').textContent(), /^This tab only/);
+    const requested = trackPackageDownloads(page);
+    await row.getByText('Download', { exact: true }).click();
+    await row.getByText(/^This tab only/).waitFor();
+    assert.deepEqual(requested, ['stdlib.json']);
   },
 );
 

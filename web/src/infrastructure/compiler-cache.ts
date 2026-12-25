@@ -20,11 +20,12 @@ type LayerSpec = {
 // completeness; only loading and checking the bytes verifies an installation.
 const base = new URL('compilers/', document.baseURI);
 const cacheName = 'nimplay-compilers-v1';
-const revisionKey = cacheName + ':catalog';
+const channel = base.pathname === '/compilers/' ? cacheName : cacheName + ':' + base.pathname;
+const revisionKey = channel + ':catalog';
 
 export let cacheChanges: BroadcastChannel | undefined;
 try {
-  cacheChanges = new BroadcastChannel(cacheName);
+  cacheChanges = new BroadcastChannel(channel);
 } catch {
   /* Optional cross-tab updates. */
 }
@@ -176,7 +177,12 @@ class Installations {
       if (!item.complete) item.verified = false;
       if (!item.cached) item.removalError = '';
     }
-    if (prune) await Promise.all([...keys].map((url) => cache.delete(url)));
+    if (prune) {
+      // Older releases share one cache across deployments. Every component
+      // is exactly one directory below this deployment's compilers/ URL.
+      const stale = [...keys].filter((url) => new URL('../', url).href === base.href);
+      await Promise.all(stale.map((url) => cache.delete(url)));
+    }
     return true;
   }
 
@@ -394,14 +400,13 @@ export class Installation extends CompilerTask {
   }
 
   filesFor(format: string, linux?: Linux) {
-    if (format === 'run' && linux && this.supportsLinux) {
-      return this.files
-        .filter((file) => !file.folder)
-        .concat(this.layersFor(linux).flatMap((layer) => layer.files));
-    }
-    return !format || ['run', 'wasm', 'wat'].includes(format)
-      ? this.files
-      : this.files.filter((file) => !file.folder);
+    const linuxRun = format === 'run' && linux && this.supportsLinux;
+    const wasiRun = format === 'run' && !linuxRun;
+    if (this.engine === 'Nimony' || !format || (wasiRun && !this.onlyIndexMissing)) return this.files;
+    const wasi = wasiRun || format === 'wasm' || format === 'wat';
+    const files = this.files.filter((f) => f.name !== 'stdlib.json' && (wasi || !f.folder));
+    if (linuxRun) files.push(...this.layersFor(linux).flatMap((layer) => layer.files));
+    return files;
   }
 
   canRetry(job: CompilerTask) {
@@ -413,6 +418,9 @@ export class Installation extends CompilerTask {
   }
   get complete() {
     return this.files.every((f) => f.memory || f.cached);
+  }
+  private get onlyIndexMissing() {
+    return !this.complete && this.files.every((f) => f.memory || f.cached || f.name === 'stdlib.json');
   }
   get installed() {
     return this.complete && this.verified;
@@ -437,10 +445,10 @@ export class Installation extends CompilerTask {
     if (this.installed) return this.memory ? 'This tab only' : 'Downloaded';
     if (this.complete && this.memory) return 'This tab only · Not verified';
     if (this.complete) return `Cached · ${mb(this.cached)} · Not verified`;
-    if (!this.cached && this.partial) return `Partial · This tab only · ${mb(this.missing)} remaining`;
-    return this.cached
-      ? `Partial · ${mb(this.cached)} cached · ${mb(this.missing)} remaining`
-      : 'Not downloaded';
+    if (!this.partial) return 'Not downloaded';
+    const saved = this.cached ? `${mb(this.cached)} cached` : 'This tab only';
+    const remaining = this.onlyIndexMissing ? 'Library index missing' : `${mb(this.missing)} remaining`;
+    return `Partial · ${saved} · ${remaining}`;
   }
 
   clearRetries() {
@@ -489,7 +497,13 @@ export class Installation extends CompilerTask {
 
   // Network requests run outside the lock. Refresh both before choosing files
   // to fetch and before writing: another tab may install or remove the SDK.
-  private async load(job: CompilerTask, signal: AbortSignal, transfer: ArrayBuffer[], files: Component[]) {
+  private async load(
+    job: CompilerTask,
+    signal: AbortSignal,
+    transfer: ArrayBuffer[],
+    files: Component[],
+    optional?: Component,
+  ) {
     const data = new Map<Component, ArrayBuffer>(),
       repairs = new Set<Component>();
     for (const file of files) if (file.memory) data.set(file, file.memory);
@@ -534,13 +548,20 @@ export class Installation extends CompilerTask {
         const needed = files.filter((f) => !data.has(f));
         if (needed.length) return needed;
         if (!persistent || !(await this.commit(data, repairs, signal))) {
+          transfer.length = 0;
           for (const [file, bytes] of data) file.memory = bytes;
         }
         this.markLoaded(files);
       }, signal);
       signal.throwIfAborted();
       if (!missing) return data;
-      const downloaded = await this.download(job, missing, signal);
+      const downloaded = await this.download(job, missing, signal).catch((error: unknown) => {
+        if (!optional || !(error instanceof Error && 'component' in error && error.component === optional))
+          throw error;
+        repairs.delete(optional);
+        files = files.filter((file) => file !== optional);
+        return [];
+      });
       // A duplicate may be waiting on the same live frontend download.
       // Only transfer private cache reads, never detach a shared buffer.
       for (const [file, bytes] of downloaded) data.set(file, bytes);
@@ -580,18 +601,21 @@ export class Installation extends CompilerTask {
     }
   }
 
-  ensureFiles(job: CompilerTask, required: Component[]) {
+  ensureFiles(job: CompilerTask, required: Component[], install = false) {
     return Effect.async<{ files: Record<string, ArrayBuffer>; transfer: ArrayBuffer[] }, Error>(
       (resume, signal) => {
         const transfer: ArrayBuffer[] = [];
-        const done = this.load(job, signal, transfer, required)
+        // A WASI run normally completes the installation, but executing a
+        // program never needs the library browser's source index.
+        const optional = install ? undefined : required.find((f) => f.name === 'stdlib.json');
+        const done = this.load(job, signal, transfer, required, optional)
           .finally(() => {
             for (const file of required) file.release(job);
           })
           .then(
             (data) => {
               const files = Object.fromEntries([...data].map(([file, bytes]) => [file.name, bytes]));
-              resume(Effect.succeed({ files, transfer: required.every((f) => f.memory) ? [] : transfer }));
+              resume(Effect.succeed({ files, transfer }));
             },
             (cause: unknown) => resume(Effect.fail(asError(cause))),
           );
@@ -611,7 +635,7 @@ export class Installation extends CompilerTask {
       .map((job) => ({ job, failure: job.failure }));
     const files = new Set(retries.flatMap(({ failure }) => failure?.files ?? []));
     const required = files.size && files.size < this.files.length ? [...files] : this.files;
-    if (await this.perform(required, 'Loading', this.ensureFiles(this, required))) {
+    if (await this.perform(required, 'Loading', this.ensureFiles(this, required, true))) {
       // The pane can start a different run while the dialog is closed.
       for (const { job, failure } of retries) if (job.failure === failure) job.failure = null;
       this.update();

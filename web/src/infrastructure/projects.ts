@@ -163,17 +163,19 @@ export function projectStorage(
   let key: string | undefined,
     saved: string | null | undefined,
     timer: number | undefined,
+    deferred = false,
     url = location.href,
     position = historyEntry().nimplayPosition;
 
   const currentEntry = () => url === location.href && position === historyEntry().nimplayPosition;
+  const autosave = () => localStorage.getItem(preference) !== 'off';
 
   function flush() {
     if (!timer) return;
     clearTimeout(timer);
     timer = undefined;
     try {
-      if (!enabled() || localStorage.getItem(preference) === 'off') return;
+      if (!enabled() || !autosave()) return;
       // Do not overwrite another tab's changes or a draft behind a shared link.
       const id = key && localStorage.getItem(key) === saved ? key : `${draftPrefix}${Date.now()}`;
       const text = JSON.stringify(getState());
@@ -189,7 +191,10 @@ export function projectStorage(
     }
   }
   function changed() {
-    if (!enabled() || !currentEntry()) return;
+    if (!enabled()) return;
+    // Decoding an incoming share link can leave the old editor active.
+    deferred = !currentEntry();
+    if (deferred) return;
     clearTimeout(timer);
     try {
       // Reserve a separate key while this entry is still current. Navigation
@@ -208,7 +213,7 @@ export function projectStorage(
   function readDraft(initial: boolean) {
     if (!enabled()) return;
     try {
-      if (localStorage.getItem(preference) === 'off') return;
+      if (!autosave()) return;
       const id = historyEntry().nimplayDraft || (initial && !location.hash && localStorage.getItem(latest));
       if (typeof id !== 'string' || !id.startsWith(draftPrefix)) return;
       const text = localStorage.getItem(id);
@@ -217,9 +222,13 @@ export function projectStorage(
       report(error);
     }
   }
-  function openedLink(draft?: { id: string; text: string } | null) {
+  function cancelAutosave() {
     clearTimeout(timer);
     timer = undefined;
+    deferred = false;
+  }
+  function openedLink(draft?: { id: string; text: string } | null) {
+    cancelAutosave();
     key = draft?.id;
     saved = draft?.text;
     url = location.href;
@@ -258,7 +267,12 @@ export function projectStorage(
     readDraft,
     open,
     list,
-    autosave: () => localStorage.getItem(preference) !== 'off',
+    cancelAutosave,
+    resumeAutosave() {
+      if (deferred) changed();
+    },
+    autosave,
+    autosaveKey: preference,
     setAutosave: (checked: boolean) => localStorage.setItem(preference, checked ? 'on' : 'off'),
     load(id: string) {
       const text = localStorage.getItem(id);

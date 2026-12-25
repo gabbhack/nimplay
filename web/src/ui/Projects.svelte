@@ -43,11 +43,7 @@
         dialog.close();
       },
     );
-    try {
-      autosave = storage.autosave();
-    } catch (error) {
-      report(error);
-    }
+    preference();
     return storage;
   }
 
@@ -102,15 +98,16 @@
     }
   }
 
-  function preference(checkbox: HTMLInputElement) {
+  function preference(checkbox?: HTMLInputElement) {
     if (!storage) return;
     try {
-      storage.setAutosave(checkbox.checked);
-      autosave = checkbox.checked;
-      if (autosave) storage.changed();
+      if (checkbox) storage.setAutosave(checkbox.checked);
+      autosave = storage.autosave();
+      if (!autosave) storage.cancelAutosave();
+      else if (checkbox) storage.changed();
       status = autosave ? 'Autosave enabled.' : 'Autosave off. Existing drafts are kept.';
     } catch (error) {
-      checkbox.checked = autosave;
+      if (checkbox) checkbox.checked = autosave;
       report(error);
     }
   }
@@ -167,6 +164,7 @@
 <svelte:window
   onpagehide={() => storage?.flush()}
   onstorage={(event: StorageEvent) => {
+    if (event.key === storage?.autosaveKey || event.key === null) preference();
     // Another tab wrote this draft while a local edit was still pending.
     if (event.key === historyEntry().nimplayDraft) storage?.flush();
   }}

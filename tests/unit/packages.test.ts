@@ -68,6 +68,19 @@ void test('registry aliases resolve out of order and cycles are ignored', () => 
   }
 });
 
+void test('the registry accepts only package names that projects and storage can reload', () => {
+  const names = [127, 128, 129].map((length) => 'x'.repeat(length));
+  const index = registryIndex(names.map((name) => ({ name })));
+  assert.deepEqual([...index.keys()], names.slice(0, 2));
+});
+
+void test('a concurrent external install cannot add another spelling of the same dependency', () => {
+  const pkg = { external: true, repo: 'other/Util', dependencies: [], sha: oldSha, files: [], size: 0 };
+  const graph: InstalledGraph = new Map([['Util', { ...pkg, name: 'Util' }]]);
+  const next: InstalledGraph = new Map([['util', { ...pkg, name: 'util', sha: newSha }]]);
+  assert.throws(() => install(graph, 'util', next, false, new Map(), new Map()), /another tab/);
+});
+
 void test('C toolchain paths respect the 255-byte component limit', () => {
   const directory = ('d'.repeat(200) + '/').repeat(20);
   assert.equal(resourceKind(directory + 'f'.repeat(59) + '.c', 'kit'), 'unit');
@@ -203,6 +216,16 @@ void test('resolve all manifests first and keep a complete in-memory graph when 
   assert.equal(completed.right.stored.size, 0);
   assert.deepEqual([...completed.right.temporary.keys()], ['kit', 'common']);
   assert.equal(completed.right.locks.get('common'), newSha);
+});
+
+void test('a concurrent installation cannot replace the planned root or dependency pins', async () => {
+  const { result } = fixture(() => Promise.resolve(new Blob(['a'])), cached());
+  const completed = await Effect.runPromise(result);
+  assert.equal(completed._tag, 'Right');
+  for (const name of ['kit', 'common']) {
+    assert.equal(completed.right.stored.get(name)?.sha, oldSha);
+    assert.equal(completed.right.locks.get(name), newSha);
+  }
 });
 
 void test('an oversized concurrent cache is rejected at commit without memory fallback', async () => {

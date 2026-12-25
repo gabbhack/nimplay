@@ -15,15 +15,18 @@ export async function offlineRegistration() {
   return registration;
 }
 
-export async function toggleOffline(registration?: ServiceWorkerRegistration) {
-  if (registration?.active) {
-    await registration.unregister();
+export async function toggleOffline(remove: boolean) {
+  const current = await offlineRegistration();
+  if (remove) {
+    await current?.unregister();
     for (const key of await caches.keys()) {
       if (key.startsWith('nimplay-shell:' + scope + '|')) await caches.delete(key);
     }
     return;
   }
-  registration = await navigator.serviceWorker.register(script);
+  // Another tab may have enabled offline mode while the dialog was open.
+  if (current?.active) return;
+  const registration = await navigator.serviceWorker.register(script);
   try {
     // ready never rejects, even if a failed download discards the worker.
     const worker = registration.active || registration.installing;
@@ -43,7 +46,6 @@ export async function toggleOffline(registration?: ServiceWorkerRegistration) {
       worker.onstatechange = check;
       check();
     });
-    return registration;
   } catch (error) {
     if (registration.active) await registration.unregister().catch(() => {});
     throw error;

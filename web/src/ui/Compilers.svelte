@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { mb, type RunJob } from '../application/run-job.ts';
   import { sizeOf, type Installation as Compiler } from '../infrastructure/compiler-cache.ts';
   import { offlineRegistration, toggleOffline } from '../infrastructure/offline.ts';
@@ -15,27 +14,17 @@
   let linux = $state(false);
   let failure = $state('');
 
-  let registration = $state.raw<ServiceWorkerRegistration>();
-  let busy = $state(true);
+  let offline = $state<boolean>();
+  let busy = $state(false);
   let message = $state('');
-  const offline = $derived(!!registration?.active);
-
-  onMount(() => {
-    offlineRegistration()
-      .then((value) => {
-        registration = value;
-        busy = false;
-      })
-      .catch((error: unknown) => {
-        message = error instanceof Error ? error.message : String(error);
-      });
-  });
 
   async function toggle() {
+    if (offline === undefined) return;
     busy = true;
     message = offline ? 'Removing offline copy…' : 'Saving app…';
     try {
-      registration = await toggleOffline(registration);
+      await toggleOffline(offline);
+      offline = !offline;
       message = '';
     } catch {
       message = offline ? 'Could not remove offline copy.' : 'Could not save app. Reconnect and retry.';
@@ -106,6 +95,19 @@
   export function open(compilers: Compiler[], panes: Pane[]) {
     dialog.showModal();
     refresh(compilers, panes);
+    if (busy) return;
+    busy = true;
+    offlineRegistration()
+      .then((value) => {
+        offline = !!value?.active;
+        message = '';
+        busy = false;
+      })
+      .catch((error: unknown) => {
+        offline = undefined;
+        busy = false;
+        message = error instanceof Error ? error.message : String(error);
+      });
   }
 
   export function fail(message: string) {
@@ -126,7 +128,7 @@
       {message || (offline ? 'App saved. Download compilers separately.' : 'Save the app for offline use.')}
     </span>
     <div class="spacer"></div>
-    <button id="offline" disabled={busy} onclick={toggle}>
+    <button id="offline" disabled={busy || offline === undefined} onclick={toggle}>
       {offline ? 'Disable offline' : 'Enable offline'}
     </button>
   </div>
