@@ -61,21 +61,30 @@ function repository({ url, method, subdir }: RegistryRecord) {
 
 export function registryIndex(list: readonly RegistryRecord[]): Registry {
   const entries: Registry = new Map(),
-    aliases = [];
+    aliases = new Map<string, string[]>();
   for (const item of list) {
     if (!/^\w[\w.-]*$/.test(item.name)) continue;
-    if (typeof item.alias === 'string') aliases.push({ name: item.name, alias: item.alias });
-    else {
+    if (typeof item.alias === 'string') {
+      const key = packageKey(item.alias);
+      const names = aliases.get(key) ?? [];
+      names.push(item.name);
+      aliases.set(key, names);
+    } else {
       const { name, description = '', tags = [] } = item;
       const search = [name, description, tags].join(' ').toLowerCase();
       entries.set(packageKey(name), { name, description, search, ...repository(item) });
     }
   }
-  for (const { name, alias } of aliases) {
-    const target = entries.get(packageKey(alias));
-    if (!target) continue;
-    target.search = (target.search ?? '') + ' ' + name.toLowerCase();
-    entries.set(packageKey(name), target);
+  // Map iteration visits newly resolved names too. Cycles without a real
+  // package never enter the index.
+  for (const [key, target] of entries) {
+    for (const name of aliases.get(key) ?? []) {
+      const alias = packageKey(name);
+      const existing = entries.get(alias);
+      if (existing && existing !== target) continue;
+      target.search = (target.search ?? '') + ' ' + name.toLowerCase();
+      entries.set(alias, target);
+    }
   }
   if (!entries.size) throw Error('Empty package registry.');
   return entries;

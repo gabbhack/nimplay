@@ -5,5 +5,11 @@ export default defineConfig({
   output: 'static',
   outDir: '../dist',
   integrations: [svelte()],
-  vite: { worker: { format: 'iife' } },
+  build: { assetsPrefix: '.' },
+  vite: {
+    // Resolve worker URLs from the importing chunk, including below a site prefix.
+    experimental: { renderBuiltUrl: () => ({ relative: true }) },
+    build: { license: { fileName: 'THIRD-PARTY-NOTICES.md' } },
+    worker: { format: 'iife' },
+  },
 });
