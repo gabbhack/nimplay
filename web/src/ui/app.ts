@@ -128,7 +128,7 @@ export function start({
 
   function projectLink(legacy = false) {
     if (!workspace.restored) throw Error('Wait for the project to load.');
-    return shareURL(getState(), location.href, { legacy });
+    return shareURL(getState(), location.href, { legacy, signal });
   }
   async function openExample() {
     let tab: Window | null = null;

@@ -225,12 +225,30 @@ function checksum(frame: Uint8Array, data: Uint8Array) {
 
 type Codec = typeof import('fflate');
 
-export function compress(state: ProjectState, tools: Codec, limit: number) {
+function deflate(data: Uint8Array, tools: Codec, signal?: AbortSignal) {
+  const options = { dictionary, level: 9 } as const;
+  // Avoid starting a worker for small snippets. Keep data for the frame checksum.
+  if (data.length < 128 * 1024) return tools.deflateSync(data, options);
+  return new Promise<Uint8Array>((resolve, reject) => {
+    const terminate = tools.deflate(data, options, (error, compressed) => {
+      signal?.removeEventListener('abort', abort);
+      if (error) reject(error);
+      else resolve(compressed);
+    });
+    function abort() {
+      terminate();
+      reject(signal?.reason instanceof Error ? signal.reason : Error('Aborted'));
+    }
+    signal?.addEventListener('abort', abort, { once: true });
+  });
+}
+
+export async function compress(state: ProjectState, tools: Codec, limit: number, signal?: AbortSignal) {
   const data = serialize(state);
   // The legacy formats carry settings outside their size-limited payload.
   if (data.length > limit) return;
   const size = uint(data.length);
-  const compressed = tools.deflateSync(data, { dictionary, level: 9 });
+  const compressed = await deflate(data, tools, signal);
   const result = new Uint8Array(4 + size.length + compressed.length);
   result.set(size, 4);
   result.set(compressed, 4 + size.length);

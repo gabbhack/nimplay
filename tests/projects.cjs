@@ -715,18 +715,88 @@ module.exports = ({ sharedProject, test, assert, open, source, setSource, addFil
     assert.equal(await page.locator('#file-tree details').count(), 1);
     assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
   });
-  test('Share falls back to a readable link when a stale tab cannot load the codec', async (t) => {
+  const compact = '#c=1.p0ol6jJjTACGEwvqIZ_gnX1ckEl0YEpRAvYPQ4HH90OWM3IBAA';
+  const sample = 'import std/strutils\necho "abc".toUpperAscii\n';
+  for (const asset of ['**/compilers/fflate.js', '**/assets/share-v1-*.js']) {
+    test('Share preserves the URL for reload when the browser cannot load ' + asset, async (t) => {
+      const first = await open(t);
+      await setSource(first, 'echo "draft"');
+      await first.click('#projects');
+      const page = await first.context().newPage();
+      await page.route(asset, (route) => route.abort());
+      await page.goto(first.url() + compact);
+      await page.getByRole('alert').waitFor();
+      assert.equal(new URL(page.url()).hash, compact);
+      assert.ok(await page.isDisabled('#share'));
+      assert.match(await page.getByRole('alert').textContent(), /reload/i);
+      await page.unroute(asset);
+      await reload(page);
+      assert.equal(await source(page), sample);
+      await reload(first);
+      assert.equal(await source(first), 'echo "draft"');
+    });
+  }
+
+  test('Share keeps the previous draft when going Back after a missing codec', async (t) => {
     const page = await open(t);
     await page.route('**/compilers/fflate.js', (route) => route.abort());
-    await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
-    const text = 'echo "offline"\n'.repeat(100);
+    await setSource(page, 'echo "pending"');
+    await page.goto(page.url() + compact);
+    await page.getByRole('alert').waitFor();
+    await page.goBack();
+    await page.waitForSelector('#share:enabled');
+    assert.ok(await page.getByRole('alert').isHidden());
+    assert.equal(await source(page), 'echo "pending"');
+    await reload(page);
+    assert.equal(await source(page), 'echo "pending"');
+  });
+
+  test('Share works without URLSearchParams.size', async (t) => {
+    const first = await open(t);
+    const page = await first.context().newPage();
+    await page.addInitScript(() => {
+      delete URLSearchParams.prototype.size;
+    });
+    await page.goto(first.url() + compact);
+    await page.waitForSelector('#run:enabled');
+    assert.equal(new URL(page.url()).hash, compact);
+    assert.equal(await source(page), sample);
+  });
+
+  test('Share compresses large projects in a worker and restores the original text', async (t) => {
+    const page = await open(t);
+    const text = 'echo "hello!"\n'.repeat(22000);
     await setSource(page, text);
+    await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+    const worker = page.waitForEvent('worker');
     await page.click('#share');
+    await worker;
     await page.getByText('Link copied', { exact: true }).waitFor();
     const link = new URL(await page.evaluate(() => navigator.clipboard.readText()));
-    assert.ok(link.hash.startsWith('#z='));
-    assert.equal(await source(await open(t, link.hash)), text);
+    assert.ok(link.hash.startsWith('#c=1.'));
+    const project = await sharedProject(link);
+    assert.ok(project.files.get('main.nim') === text);
   });
+
+  for (const blocked of ['codec', 'worker']) {
+    test('Share falls back to gzip when the browser blocks the ' + blocked, async (t) => {
+      const page = await open(t);
+      if (blocked === 'codec') await page.route('**/compilers/fflate.js', (route) => route.abort());
+      else
+        await page.evaluate(() => {
+          delete window.Worker;
+        });
+      await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+      const text = 'echo "offline"\n'.repeat(blocked === 'worker' ? 10000 : 100);
+      await setSource(page, text);
+      await page.click('#share');
+      await page.waitForSelector('#notice:not([hidden])');
+      assert.equal(await page.textContent('#notice'), 'Link copied');
+      const link = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+      assert.ok(link.hash.startsWith('#z='));
+      assert.ok((await source(await open(t, link.hash))) === text);
+    });
+  }
 
   test('Share compresses project data and restores it without fetching external code', async (t) => {
     const page = await open(t);

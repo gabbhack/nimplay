@@ -20,8 +20,9 @@ export class Workspace {
   revision = $state(0);
   batch = $state.raw<AbortController | null>(null);
   failure = $state('');
-  // Undefined until the first draft lookup. Later navigation keeps the current editor usable.
+  // Keep the editor inert during startup and while a failed share load awaits retry.
   restored = $state<boolean>();
+  shareUnavailable = $state(false);
   ready = $derived(this.compilers.length > 0);
 
   // Only external job and cache events need a subscription. Coalesce network chunks per frame.
