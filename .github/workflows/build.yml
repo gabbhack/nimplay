@@ -15,6 +15,10 @@ concurrency:
   group: nimplay-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  EMSCRIPTEN_VERSION: 4.0.22
+  ASTRO_TELEMETRY_DISABLED: 1
+
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -32,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        series: ['1.6', '2.0', '2.2', '2.4', nimony, devel, nimony-head]
+        series: ['1.6', '2.0', '2.2', '2.4', nimony, devel, nimony-head, formatter]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,15 +53,34 @@ jobs:
           [[ $sha =~ ^[0-9a-f]{40}$ ]]
           echo "Building $ref at $sha"
           echo "revision=$sha" >> "$GITHUB_OUTPUT"
+      - name: Hash the matching Nim distribution and bridge inputs
+        id: inputs
+        env:
+          SERIES: ${{ matrix.series }}
+        run: |
+          case "$SERIES" in
+            nimony*) inputs=(src/webparse.nim tools/nimony.py) ;;
+            formatter) inputs=(src/webpretty.nim tools/formatter.py) ;;
+            *) inputs=(src/webnim.nim) ;;
+          esac
+          case "$SERIES" in
+            devel|nimony*|formatter) release=2.4.4- ;;
+            *) release="$SERIES." ;;
+          esac
+          digest=$({
+            grep -F "  nim-$release" tools/nim.sha256
+            sha256sum tools/{build-series.sh,build.py,common.py} nim.cfg src/no_spawn.c "${inputs[@]}"
+          } | sha256sum)
+          echo "hash=${digest%% *}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         id: packages
         with:
           path: public/compilers
-          key: wasm-${{ matrix.series }}-${{ steps.upstream.outputs.revision }}-${{ hashFiles('tools/**', 'src/**', 'nim.cfg', '.github/workflows/build.yml') }}
+          key: wasm-${{ matrix.series }}-${{ env.EMSCRIPTEN_VERSION }}-${{ steps.upstream.outputs.revision }}-${{ steps.inputs.outputs.hash }}
       - uses: mymindstorm/setup-emsdk@v14
         if: steps.packages.outputs.cache-hit != 'true'
         with:
-          version: 4.0.22
+          version: ${{ env.EMSCRIPTEN_VERSION }}
       - name: Build compiler packages
         if: steps.packages.outputs.cache-hit != 'true'
         env:
@@ -96,11 +119,21 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: build/linux
-          key: linux-sdk-${{ hashFiles('tools/linux*.sha256', 'tools/linux_notices.py') }}
+          # Only verified upstream archives are cached. Bundle the current JS and protocol every run.
+          key: linux-archives-${{ hashFiles('tools/linux*.sha256', 'tools/linux_notices.py') }}
       - run: python3 tools/build.py index
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm test
+      - name: Restore the last published site for the upgrade and rollback check
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: build/previous
+          persist-credentials: false
+      - run: npm run test:upgrade
+        env:
+          NIMPLAY_PREVIOUS_SITE: build/previous
       - uses: actions/upload-artifact@v4
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         with:

@@ -20,7 +20,7 @@ async function checkCompilers(t, linux) {
   for (const pkg of packages) {
     if (linux && !pkg.linux) continue;
     const result = await page.evaluate(async ({ id, linux }) => {
-      const { catalog } = await import(window.workspace || './assets/compilers.js');
+      const { catalog } = await import(window.workspace);
       const compiler = (await catalog(() => {})).find(item => item.id === id);
       const valid = await compiler.start(`import std/strutils
 when declared(NimVersion):
@@ -105,7 +105,7 @@ test('generate the main module with every advertised backend without running it'
     if (seen.has(series)) continue;
     seen.add(series);
     const generated = await page.evaluate(async ({ id, formats }) => {
-      const { catalog } = await import(window.workspace || './assets/compilers.js');
+      const { catalog } = await import(window.workspace);
       const compiler = (await catalog(() => {})).find(item => item.id === id);
       const stages = new Set();
       compiler.update = () => stages.add(compiler.stage);
@@ -521,7 +521,7 @@ test('flags: Nim switches reach the compiler and Clang, including later override
   const page = await open(t, '#v=' + nim.id);
   // Check Clang's own macros, not just what Nim reports via compileOption.
   const results = await page.evaluate(async () => {
-    const { catalog } = await import(window.workspace || './assets/compilers.js');
+    const { catalog } = await import(window.workspace);
     const compiler = (await catalog(() => {})).find(c => c.engine === 'Nim');
     const results = [];
     for (const flags of ['-d:release', '--opt:size --checks:off', '-d:danger --opt:none --boundChecks:on']) {
@@ -581,8 +581,8 @@ test('flags: normalize Danger like Nim but imply release only on Nim', async t =
 test('flags: optimize Nimony and apply defines to generated code on both engines', async t => {
   const page = await open(t);
   const results = await page.evaluate(async () => {
-    const { catalog } = await import(window.workspace || './assets/compilers.js');
-    const { examples } = await import(window.workspace || './assets/examples.js');
+    const { catalog } = await import(window.workspace);
+    const { examples } = await import(window.workspace);
     const compilers = await catalog(() => {});
     const results = [];
     for (const engine of ['Nim', 'Nimony']) {
@@ -728,7 +728,7 @@ for (const [interruption, rejectLookup] of [['cancel', false], ['quota', false],
     const pkg = packages[0];
     const page = await open(t, '#v=' + pkg.id);
     const result = await page.evaluate(async ({ interruption, rejectLookup }) => {
-      const { catalog, refreshCache } = await import(window.workspace || './assets/compilers.js');
+      const { catalog, refreshCache } = await import(window.workspace);
       const [compiler] = await catalog(() => {});
       await compiler.install();
       const cache = await caches.open('nimplay-compilers-v1');
@@ -788,7 +788,7 @@ test('an unreadable cached response downloads only the affected component', asyn
   const wasm = Object.keys(pkg.files).find(name => name.endsWith('.wasm'));
   const requested = trackPackageDownloads(page);
   const result = await page.evaluate(async name => {
-    const { catalog } = await import(window.workspace || './assets/compilers.js');
+    const { catalog } = await import(window.workspace);
     const [compiler] = await catalog(() => {});
     const match = Cache.prototype.match;
     Cache.prototype.match = async function (url) {
@@ -809,7 +809,7 @@ test('cache access lost after startup falls back to one download and in-memory r
   const page = await open(t, '#v=' + pkg.id);
   const requested = trackPackageDownloads(page);
   const result = await page.evaluate(async () => {
-    const { catalog } = await import(window.workspace || './assets/compilers.js');
+    const { catalog } = await import(window.workspace);
     const [compiler] = await catalog(() => {});
     const unavailable = async () => { throw new DOMException('Unavailable', 'InvalidStateError'); };
     Cache.prototype.match = Cache.prototype.put = Cache.prototype.keys = unavailable;
@@ -997,7 +997,7 @@ test('Nim: run the linked program, keep compile output separate and propagate qu
   { skip: !nim }, async t => {
     const page = await open(t);
     const results = await page.evaluate(async () => {
-      const { catalog } = await import(window.workspace || './assets/compilers.js');
+      const { catalog } = await import(window.workspace);
       const compiler = (await catalog(() => {})).find(p => p.engine === 'Nim');
       const stages = new Set();
       compiler.update = () => stages.add(compiler.stage);
@@ -1027,7 +1027,7 @@ else:
 test('Nimony: generic instantiation, generated WASM and semantic errors', { skip: !nimony }, async t => {
   const page = await open(t);
   const results = await page.evaluate(async () => {
-    const { catalog } = await import(window.workspace || './assets/compilers.js');
+    const { catalog } = await import(window.workspace);
     const compiler = (await catalog(() => {})).find(p => p.engine === 'Nimony');
     const stages = new Set();
     compiler.update = () => stages.add(compiler.stage);
@@ -1197,7 +1197,7 @@ test('output limit counts UTF-8 bytes including newlines in both engines', async
   const page = await open(t);
   for (const pkg of [nim, nimony].filter(Boolean)) {
     const results = await page.evaluate(async id => {
-      const { catalog } = await import(window.workspace || './assets/compilers.js');
+      const { catalog } = await import(window.workspace);
       const compiler = (await catalog(() => {})).find(p => p.id === id);
       const results = [];
       for (const expr of ['"x".repeat(262143)', '"x".repeat(262144)', '"é".repeat(135000)']) {
@@ -1222,7 +1222,7 @@ test('Nim counts compile-time NUL bytes and stops before running an over-budget 
   { skip: !nim }, async t => {
     const page = await open(t);
     const { valid, overflow, stages } = await page.evaluate(async () => {
-      const { catalog } = await import(window.workspace || './assets/compilers.js');
+      const { catalog } = await import(window.workspace);
       const compiler = (await catalog(() => {})).find(p => p.engine === 'Nim');
       const valid = await compiler.start('static: echo "a\\0b"\necho "c\\0d"');
       const stages = [];
@@ -1242,7 +1242,7 @@ test('Nim counts compile-time NUL bytes and stops before running an over-budget 
 test('stdout preserves NUL bytes and excludes stderr and compiler traces', async t => {
   const page = await open(t);
   const results = await page.evaluate(async () => {
-    const { catalog } = await import(window.workspace || './assets/compilers.js');
+    const { catalog } = await import(window.workspace);
     const compilers = await catalog(() => {});
     const results = {};
     for (const engine of ['Nim', 'Nimony']) {
@@ -1320,7 +1320,7 @@ test('download manager bypasses cached modules from the pre-retry deployment', a
   const previous = ['app.js?v=10', 'compilers.js?v=8', 'editor.js?v=10', 'examples.js?v=8',
     'linux.js', 'navigation.js?v=2', 'regression.js?v=2'];
   assert.deepEqual(assets.filter(asset => previous.includes(asset)), []);
-  assert.equal(assets.filter(asset => /^(compilers\.js|workspace\..+\.js)/.test(asset)).length, 1);
+  assert.equal(assets.filter(asset => /^workspace\..+\.js$/.test(asset)).length, 1);
   await page.click('#manage');
   await page.locator('#inventory .entry').first().getByText('Download', { exact: true }).waitFor();
 });
@@ -1483,7 +1483,7 @@ async function cachedFiles(page) {
 // with stale tab-local state, not just BroadcastChannel's fast path.
 async function ignoreCacheUpdates(...pages) {
   await Promise.all(pages.map(page => page.evaluate(async () => {
-    const { cacheChanges } = await import(window.workspace || './assets/compilers.js?v=13');
+    const { cacheChanges } = await import(window.workspace);
     if (cacheChanges) cacheChanges.onmessage = null;
   })));
 }

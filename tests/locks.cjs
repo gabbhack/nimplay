@@ -6,9 +6,9 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
   const headers = { 'access-control-allow-origin': '*' };
   const row = (page, name) => page.locator('#package-list .entry').filter({ has: page.getByText(name, { exact: true }) });
   const select = (page, locks = pins) => page.evaluate(async locks =>
-    (await import(window.workspace || './assets/package-manager.js?v=11')).selectPackages(['greeting'], locks), locks);
+    (await import(window.workspace)).selectPackages(['greeting'], locks), locks);
   const state = page => page.evaluate(async () => {
-    const { packageLocks, packageNames, packageSnapshot } = await import(window.workspace || './assets/package-manager.js?v=11');
+    const { packageLocks, packageNames, packageSnapshot } = await import(window.workspace);
     return { locks: packageLocks(), names: packageNames(), mounted: packageSnapshot().map(pkg => pkg.name) };
   });
 
@@ -104,7 +104,7 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     await row(page, 'greeting').getByText('Download').click();
     await row(page, 'greeting').getByText('Remove').waitFor();
     const locks = { greeting: previous, OldCommon: pins.common };
-    await page.evaluate(async locks => (await import(window.workspace || './assets/package-manager.js?v=11'))
+    await page.evaluate(async locks => (await import(window.workspace))
       .selectPackages(['greeting', 'OldCommon'], locks), locks);
     await page.click('#packages');
     await row(page, 'OldCommon').getByText('Omit').click();
@@ -456,7 +456,7 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     for (const bad of [null, [], { '../bad': previous }, { greeting: 'HEAD' }, { greeting: [previous] }, { greeting: 'cdn-' + previous },
       Object.fromEntries(Array.from({ length: 129 }, (_, i) => ['lib' + i, previous]))]) {
       await assert.rejects(page.evaluate(async locks =>
-        (await import(window.workspace || './assets/package-manager.js?v=11')).validateLocks(locks), bad), /Invalid package revisions/);
+        (await import(window.workspace)).validateLocks(locks), bad), /Invalid package revisions/);
     }
     await page.click('#packages');
     const url = tree('greeting', pins.greeting);

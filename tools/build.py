@@ -70,17 +70,39 @@ def describe(folder, engine, version, files, formats, revision=None):
     (folder / 'package.json').write_text(json.dumps(entry, indent=2) + '\n')
 
 
+def stdlib_index(folder, lib):
+    # Emscripten packs every file in destination order. Verify the actual
+    # archive, including gaps between modules, before publishing any offsets.
+    paths = sorted(path.relative_to(lib).as_posix() for path in lib.rglob('*') if path.is_file())
+    modules = []
+    with (folder / 'nim.data').open('rb') as archive:
+        for name in paths:
+            data = (lib / name).read_bytes()
+            start = archive.tell()
+            if archive.read(len(data)) != data:
+                raise ValueError(f'{folder.name}: nim.data differs from {name} at byte {start}')
+            if name.endswith('.nim'):
+                modules.append((name, start, archive.tell()))
+        if archive.read(1):
+            raise ValueError(f'{folder.name}: unexpected trailing bytes in nim.data')
+    missing = {'system.nim', 'pure/strutils.nim'} - {name for name, _, _ in modules}
+    if missing:
+        raise ValueError(f'{folder.name}: missing standard library modules: {sorted(missing)}')
+    (folder / 'stdlib.json').write_text(json.dumps(modules, separators=(',', ':')) + '\n')
+
+
 def nim_compiler(revision=None):
     version, lib = nim_info()
     folder = PACKAGES / ('devel' if revision else version)
     compile_wasm(ROOT / 'src/webnim.nim', folder / 'nim.js', lib=lib)
+    stdlib_index(folder, Path(lib))
     license_file = Path(lib).parent / 'copying.txt'
     if license_file.exists():
         shutil.copy(license_file, folder)
     formats = ['c', 'cpp', 'js', 'check', 'macro', 'arc', 'ast', 'typed']
     if tuple(map(int, version.split('.'))) >= (2, 4, 0):
         formats.insert(2, 'nif')
-    describe(folder, 'Nim', version, ['nim.js', 'nim.data', 'nim.wasm'], formats, revision)
+    describe(folder, 'Nim', version, ['nim.js', 'nim.data', 'nim.wasm', 'stdlib.json'], formats, revision)
 
 
 def offline(site):

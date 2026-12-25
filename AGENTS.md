@@ -44,7 +44,7 @@ node --test --test-name-pattern='^(Packages:|Locks:)' tests/browser.cjs
 npm test
 ```
 
-Run `npm run check` for TypeScript, Astro and Svelte. Run `npm run test:unit` without browser or catalog. Run `npm run build` after generating the catalog and after every frontend change. Browser checks serve `dist/` unless `NIMPLAY_SITE` points to a different build. Use `node --test tests/measure.cjs` for cold editor and Linux SDL2 timings with Nim 2.4.4.
+Run `npm run check` for TypeScript, Astro and Svelte. Run `npm run test:unit` without browser or catalog. Run `npm run build` after generating the catalog and after every frontend change. Use `nimble frontend` for both steps. Check upgrades with `NIMPLAY_PREVIOUS_SITE=build/previous npm run test:upgrade` using a complete saved release. Browser checks serve `dist/` unless `NIMPLAY_SITE` points to a different build. Use `node --test tests/measure.cjs` for cold editor and Linux SDL2 timings with Nim 2.4.4.
 
 Use local fixtures. Run `NIMPLAY_LIVE_PACKAGES=1` only when explicitly requested. Check `package.json` before assuming new migration scripts exist.
 

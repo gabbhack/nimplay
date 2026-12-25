@@ -15,8 +15,8 @@ const nimony = packages.find(p => p.engine === 'Nimony');
 let server, browser, url;
 
 before(async () => {
-  server = spawn('python3', ['-u', '-m', 'http.server', '0', '--bind', '127.0.0.1'], {
-    cwd: root, stdio: ['ignore', 'pipe', 'ignore'],
+  server = spawn('python3', ['-u', '-m', 'http.server', '0', '--bind', '127.0.0.1', '--directory', root], {
+    stdio: ['ignore', 'pipe', 'ignore'],
   });
   const [message] = await Promise.race([
     once(server.stdout, 'data'),

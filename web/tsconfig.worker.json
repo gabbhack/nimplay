@@ -4,6 +4,6 @@
     "lib": ["ESNext", "WebWorker"],
     "types": []
   },
-  "include": ["src/workers/**/*", "../public/assets/*worker.js"],
+  "include": ["src/workers/**/*"],
   "exclude": []
 }
