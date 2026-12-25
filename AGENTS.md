@@ -9,7 +9,7 @@ Read [MIGRATION_PLAN.md](MIGRATION_PLAN.md) for the task order and acceptance cr
 - `public/index.html`, `public/assets/app.js`: entry point, panes, commands and navigation.
 - `public/assets/`: `project.js` manages documents, `projects.js` handles persistence and archives.
 - `web/src/domain/` owns project snapshots, flags, package resolution and Nimble literals. `web/src/infrastructure/` owns share links, schemas, HTTP and package storage. `web/src/application/packages.ts` coordinates installation for `package-manager.js`.
-- `compilers.js` owns downloads, scheduling and jobs. `worker.js` runs the compiler pipeline. Both live in `public/assets/`.
+- `web/src/application/{run-job,scheduler}.ts` own FIFO jobs. `web/src/infrastructure/{compiler-cache,worker-client}.ts` own shared downloads and worker lifetimes. Protocol and classic workers live in `web/src/workers/`.
 - `src/webnim.nim`, `src/webparse.nim`: compiler bridges. `src/{wasi,linux,display}.js`: runtime adapters. `tools/`: Python builds and SDK inputs.
 - `tests/browser.cjs` registers the Playwright suites. `tests/fixtures.cjs` starts the server and browser.
 

@@ -1,40 +1,36 @@
-let cancel;
+import * as Effect from 'effect/Effect';
+import { runtime } from '../../web/src/application/runtime.ts';
+import { WorkerClient } from '../../web/src/infrastructure/worker-client.ts';
 
-export function formatDocument(editor, notice) {
-  cancel?.();
+let request;
+
+export async function formatDocument(editor, notice) {
+  request?.abort();
   const doc = editor.getDoc(), source = doc.getValue();
   if (!source.trim()) return notice('Nothing to format.');
   // Nim stops at NUL and UTF-8 encoding replaces unpaired surrogates.
   if (/[\0\ud800-\udfff]/u.test(source)) return notice('Cannot format NUL or invalid Unicode.');
   const generation = doc.changeGeneration();
-  let worker, timer;
-  function finish(message) {
-    clearTimeout(timer);
-    worker?.terminate();
-    cancel = null;
-    if (message) notice(message);
-  }
-
+  const current = request = new AbortController();
+  notice('Formatting…');
   try {
-    worker = new Worker(new URL('./format-worker.js', import.meta.url));
-    cancel = finish;
-    timer = setTimeout(() => finish('Formatting timed out.'), 30000);
-    worker.onerror = () => finish('Formatter unavailable.');
-    worker.onmessage = ({ data }) => {
-      if (editor.getDoc() !== doc || !doc.isClean(generation)) return finish('Module changed. Formatting skipped.');
-      if (data?.error) return finish(data.error);
-      if (typeof data?.output !== 'string' || !data.output.trim()) return finish('No output from nimpretty.');
-      if (data.output === source) return finish('Already formatted.');
-      editor.operation(() => {
-        const selections = doc.listSelections();
-        doc.replaceRange(data.output, { line: 0, ch: 0 }, { line: doc.lastLine() }, 'format');
-        doc.setSelections(selections);
-      });
-      finish('Formatted with nimpretty.');
-    };
-    notice('Formatting…');
-    worker.postMessage(source);
+    const result = await runtime.runPromise(Effect.either(Effect.scoped(WorkerClient.format(source))),
+      { signal: current.signal });
+    if (current.signal.aborted) return;
+    if (editor.getDoc() !== doc || !doc.isClean(generation)) return notice('Module changed. Formatting skipped.');
+    if (result._tag === 'Left') return notice(result.left.message);
+    const output = result.right;
+    if (!output.trim()) return notice('No output from nimpretty.');
+    if (output === source) return notice('Already formatted.');
+    editor.operation(() => {
+      const selections = doc.listSelections();
+      doc.replaceRange(output, { line: 0, ch: 0 }, { line: doc.lastLine() }, 'format');
+      doc.setSelections(selections);
+    });
+    notice('Formatted with nimpretty.');
   } catch {
-    finish('Formatter unavailable.');
+    if (!current.signal.aborted) notice('Formatter unavailable.');
+  } finally {
+    if (request === current) request = null;
   }
 }
