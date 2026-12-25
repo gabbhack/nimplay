@@ -1,7 +1,7 @@
 # NimPlay
 
-Run a Nim project in a browser and compare its output or generated code
-across compiler versions. Forked from [PMunch's playground](https://github.com/PMunch/nim-playground-frontend/).
+Run Nim and Nimony in your browser. Compare output and generated code across
+compiler versions. NimPlay was inspired by [PMunch's Nim Playground](https://github.com/PMunch/nim-playground-frontend/).
 
 [Open NimPlay](https://nimplay.eu.org/), choose **Examples → Linux · Paint**
 and press **Run** to draw next to the code that creates the canvas.
@@ -12,8 +12,11 @@ The site is static: a compiler download contains no user code. The program and
 its output stay on the device. **Share** puts every project file, the selected
 package names, requested versions and resolved revisions, inputs, flags, compilers
 and formats (including per-pane Linux settings) in the URL fragment.
-Anyone with the link can read them. Opening a shared link in the same
-tab asks before discarding source or flag edits, including edits in inactive files.
+Anyone with the link can read them. Editing, **Share**, **Projects** and local
+**Commands** become available once the initial project is restored, even if the
+compiler catalog cannot load. Opening a link
+in the same tab asks before discarding edits to files, flags, inputs, package
+selections, pins or pane settings. Reverting those edits clears the prompt.
 
 ## Using the playground
 
@@ -24,6 +27,9 @@ tab asks before discarding source or flag edits, including edits in inactive fil
   compile without running it. **Compare** adds a pane (up to six). Use
   **Duplicate pane** to keep the same version, format, runtime and flag settings.
   Each pane can be stopped independently, even during a shared download.
+  Switching compilers keeps the selected output format. If the compiler or
+  format is unavailable, choose a supported one in that pane or remove the
+  pane before starting a batch.
 - Ctrl/Cmd+Enter or the main button processes the same snapshot in every pane,
   using each pane's selection. Individual and batch jobs share one queue per
   tab. Two jobs can proceed at once, or just one if the browser reports at most
@@ -48,6 +54,9 @@ tab asks before discarding source or flag edits, including edits in inactive fil
   counts only what this project needs. Linux layers have their own removal
   controls and stay cached across Nim versions. Generating C, C++, JS or NIF
   and Nim Check only download the Nim frontend. Nimony remains independent.
+  Nim only fetches the library index on **Download**, **Verify** or
+  **Browse standard library → Load sources**. After **Run**, the compiler
+  may show **Partial · Library index missing** and still run offline.
   HTTPS or localhost enables SHA-256 verification and Cache Storage.
   The cache is best-effort: the browser may evict packages under storage
   pressure. **Partial** packages count toward the cached total but are not
@@ -83,10 +92,11 @@ the stable releases. The version and short commit in each development pane
 link to the exact upstream source. Nim devel follows the newest stable release
 in **Find regression**. Stable compilers remain the defaults.
 
-Share links and project files record the commit used by each development
-pane. If that moving target has advanced, the pane shows the saved and current
-revisions. Running uses the build in the current catalog. Historical snapshots
-are not automatically fetched. Use the saved commit to rebuild one locally.
+When the catalog advances, the pane shows both the saved and current revisions.
+Duplicating a pane, saving a draft, exporting a project or sharing it preserves
+the requested revision until you switch compilers. **Run** uses the current
+catalog build and leaves the saved revision intact. Use the saved commit to
+rebuild a historical version locally.
 
 ## Workspace tools
 
@@ -112,6 +122,9 @@ and its current catalog. Download each compiler you intend to run and install
 any required packages before disconnecting. Use the formatter once online
 to cache it. An installable app can also be added to the home screen in
 supporting browsers. Close other NimPlay tabs to let an updated copy activate.
+An update or rollback can change individual compiler or SDK files. If a run
+needs new files while offline, reconnect and choose **Run** again. NimPlay
+checks cached files and downloads only missing or damaged components.
 Disabling offline mode removes the saved app and keeps the compiler cache.
 Browser storage limits and eviction still apply.
 
@@ -151,10 +164,11 @@ proc greeting*(): string = "Hello, " & who
 - **Run** and **Generate** use one snapshot of all files and packages, even
   for queued panes. Changing any module marks earlier results outdated.
   The editor supports up to 64 `.nim` files with simple relative module paths.
-- **Projects** saves a local draft by default. Turn off autosave to disable
-  both automatic saving and restoration. Older drafts remain in the list until
-  deleted. A shared link has its own draft in that history entry. Save a named
-  copy to keep a snapshot. All local copies depend on browser storage.
+- **Projects** saves a local draft by default. Turning off autosave disables
+  automatic saving and restoration across tabs. Older drafts remain in the list until
+  deleted. Back, Forward and Reload restore each history entry’s own draft.
+  Opening the same shared link in a new tab starts with the shared code.
+  Save a named copy to keep a snapshot. All local copies depend on browser storage.
 - Drop a folder or ZIP with `main.nim` at its root, or open it in **Projects**.
   Only UTF-8 Nim sources and `nimplay.json` are read. ZIPs can have a single
   enclosing folder. Imports allow 4,096 entries, 8 MiB of sources and 4 MiB of settings.
@@ -220,18 +234,31 @@ echo initBigInt(2).pow(100)
   selects extra extensions. Without it, NimPlay includes `.h`, `.inc`, `.c`,
   `.ttf`, `.otf`, `.z`, `.bin`, `.dat`, `.png`, `.jpg`, `.jpeg`, `.svg`,
   `.txt` and `.json`. These are **not** installed as runtime data files.
+  Resource paths preserve case and can include spaces and Unicode letters.
   Use a package-relative path (e.g. `currentSourcePath.parentDir / "lib.h"`)
-  for C headers. On Linux, only `.c` units selected by Nim's `{.compile.}`
-  are compiled; custom compiler options and linker directives aren't forwarded.
+  for C headers. Both targets accept `.h` and `.inc` in any case. Linux
+  compiles only lowercase `.c` units selected by Nim's `{.compile.}` and
+  preserves neighboring C files for textual includes. Keep TinyCC paths within
+  1,023 UTF-8 bytes including `/packages/<name>/`. Linux rejects longer selected
+  C paths and ambiguous includes that would open a different file after truncation.
+  If an older Nim bridge cannot report selected C files, NimPlay warns that
+  `{.compile.}` may be skipped. Rebuild the compiler or choose a newer build.
+  The package list
+  explains skipped paths and unsupported extensions such as `.C`. Custom
+  compiler options and linker directives aren't forwarded.
   Reinstall packages cached before resource support to fetch missing assets.
 - **Cancel** discards unfinished downloads. Complete installations are cached
   in IndexedDB if available, or kept in memory for this tab. **Remove** also
   removes dependencies unless the project explicitly selects them or another
   package still needs them. Installs that depend on tab-only sources stay in the
-  same tab. Each write uses the latest cache shared across tabs. If removal
-  fails, use **Retry removal**; the package stays installed until the change is
-  saved. To update a package, remove and download it again. The combined limit
-  is 128 packages, 4,096 files and 64 MiB total. If a recipient's cached
+  same tab. Each write uses the latest cache shared across tabs.
+  Packages with legacy names over 128 characters and their dependents stay
+  cached for older releases. Other packages remain available. If a record is
+  invalid or a dependency is missing, **Packages** explains why writes are
+  blocked. Restore the cache and reload to resume changes.
+  If removal fails, use **Retry removal**. The package stays installed until
+  the change is saved. To update a package, remove and download it again.
+  The combined limit is 128 packages, 4,096 files and 64 MiB total. If a recipient's cached
   dependencies and unresolved pins exceed the package limit, the project
   keeps its original pins and pauses package use. Choose **Omit** to narrow
   the selection without uninstalling anything.
@@ -242,8 +269,8 @@ echo initBigInt(2).pow(100)
 flags and dependencies. Read the **Lesson** for an explanation, expected output
 and a challenge. The **Nim vs Nimony** series compares language behavior side
 by side. Project lessons ask before discarding edits. Their Markdown supports
-paragraphs, inline code and bold text. Add examples under `public/examples/`
-and list them in `public/examples/index.js`.
+paragraphs, inline code and bold text. Add examples under `web/src/examples/`
+and list them in `web/src/examples/index.ts`.
 
 Try **Examples → Cellular automaton**, then set `-d:rule=90` in **Flags** and
 run again to see a different pattern. Other shared examples include an ASCII
@@ -468,41 +495,73 @@ code such as Nim `static` blocks, but never runs the generated program.
 ## Local build
 
 Use an official [Nim Linux x64 distribution](https://nim-lang.org/install_unix.html)
-with compiler sources, Python 3, `curl` and [Emscripten 4.0.22](https://emscripten.org/docs/getting_started/downloads.html)
-(`emcc` on PATH). The catalog build uses Node 24.20+ and npm for the pinned
+with compiler sources, Python 3.10+, `curl` and [Emscripten 4.0.22](https://emscripten.org/docs/getting_started/downloads.html)
+(`emcc` on PATH). The catalog build uses Node 24.20.0 and npm 11.19.0 for the pinned
 Clang/LLD binaries, WASI shim, WABT, unkernel, wland and bundler. For the
 Linux SDK install GNU tar, `readelf`, `bsdtar` and native Clang/LLD (on Ubuntu:
 `sudo apt-get install binutils libarchive-tools clang lld`). The first build downloads the
 ARM64 packages in `tools/linux.sha256` and the upstream archives for license
 notices and corresponding source (~310 MiB, cached in `build/linux/sources`).
 These checksummed archives are build inputs, not browser runtime downloads.
-Rebuild old Nim frontend packages to enable Linux and package C compilation.
+The catalog warns about older Nim frontend builds missing the current
+`bridgeVersion` or `packageC` capability. Rebuild the listed compilers to
+enable package C compilation.
 Building Nimony also needs `tar`, a native C compiler and Nim 2.4.4.
 
 ```sh
-npm ci
+npm ci --include=dev --ignore-scripts --no-audit
+npm audit signatures
+npm audit --include=dev --audit-level=high
 python3 tools/build.py nim      # or: nimble wasm
 python3 tools/build.py nimony   # or: nimble nimony
 python3 tools/formatter.py      # full Nim 2.4.4 distribution
-python3 -m http.server 8000 --bind 127.0.0.1 --directory public
+npm run build
+python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
 Open <http://127.0.0.1:8000/>. Either compiler can be built independently.
-Rebuild old Nim compiler packages to enable compiler inspection.
+Rebuild old Nim packages to generate `stdlib.json`. Its offsets are checked against
+`nim.data` before the library browser can use the index.
 Switch the `nim` on PATH and repeat the Nim build to add a version. Each
 build writes `public/compilers/<id>/package.json` and updates the catalog. To
-regenerate the catalog and the offline worker after editing the frontend or
-changing packages, run `python3 tools/build.py index` (or `nimble frontend`).
-Deploy the entire `public/` directory. Serve `.js` as JavaScript and enable HTTP compression for
+refresh the catalog after changing packages, run `python3 tools/build.py index`.
+Run `npm run build` after updating the frontend or catalog. Use `nimble frontend`
+to build both the catalog and the static site. Vite builds the HTML, Svelte app and classic workers.
+The site step adds compiler assets, licenses and corresponding sources, then
+builds `dist/sw.js` from the final file digests.
+Deploy the entire `dist/` directory. Serve `.js` as JavaScript and enable HTTP compression for
 `.js`, `.wasm` and `.data`. Serve all `.gz` files **without** the
 `Content-Encoding: gzip` header. The worker uses `DecompressionStream`.
 
 `tools/nim.sha256` pins the official releases. On Linux, `tools/build-series.sh 2.4`
-reproduces one CI job. Other choices include `1.6`, `2.0`, `2.2` and `nimony`.
+reproduces one CI job. Other choices include `1.6`, `2.0`, `2.2`, `nimony`
+and `formatter`. The formatter is built separately using Nim 2.4.4.
 CI uses `--no-index` to build the series in parallel, assembles the shared
 files once in `tools/build.py index` and tests the combined catalog before deploying
 `master` to `gh-pages`. Generated files under `build/` and `public/compilers/`
-and the offline worker `public/sw.js` are ignored. The compiler download is not part of the initial page load.
+and the static site `dist/` are ignored. The compiler download is not part of the initial page load.
+
+### Release and rollback
+
+CI exercises the built `dist/` and uploads that same directory for publication.
+Before replacing a site, keep its complete release. The previous `gh-pages`
+commit contains the exact site, including the service worker and the catalog.
+To rehearse the upgrade and rollback locally, supply a saved release directory.
+Include Nim 2.4.4 in both builds for the offline run and repair check.
+
+```sh
+git fetch origin gh-pages
+previous=$(mktemp -d)
+git archive origin/gh-pages | tar -xf - -C "$previous"
+NIMPLAY_PREVIOUS_SITE="$previous" npm run test:upgrade
+```
+
+To roll back, republish the entire saved directory, replacing all files from
+the failed release. Keep its HTML, worker, offline manifest, sources and catalog
+together. Ensure that `sw.js` gets a fresh ETag or Last-Modified date on rollback.
+Open offline tabs keep their current shell until they close. The next
+visit activates the waiting release. Local projects and package caches retain
+their existing storage formats.
 
 ### Building the development compilers
 
@@ -516,6 +575,7 @@ nimony_revision=$(gh api repos/nim-lang/nimony/commits/HEAD --jq .sha)
 tools/build-series.sh devel --no-index
 tools/build-series.sh nimony --no-index --revision "$nimony_revision"
 python3 tools/build.py index
+npm run build
 ```
 
 GitHub Actions resolves the commits for every build, including a daily
@@ -551,8 +611,9 @@ a build leaves the previous deployment in place.
   ARM64 with ARC. The guest receives generated C, `nimbase.h` and installed
   package headers and C files. `src/linux.js` runs TinyCC and the resulting
   ELF in a fresh [unkernel](https://github.com/pithings/unkernel) guest in the
-  compiler worker. It uses 96 MiB, or 256 MiB for C inputs over 8 MiB. Test
-  cases share the compiled binary but not mutable guest state.
+  compiler worker. It uses 96 MiB, or 256 MiB for C inputs over 8 MiB.
+  Run deletes build inputs before starting the program. Each test case
+  starts in a fresh guest with only the linked program copied over (up to 16 MiB).
   `src/display.js` connects an optional [wland](https://github.com/pithings/wland)
   compositor. Old versions assume TinyCC implies x86; only the temporary
   Linux copy of the atomics library is adjusted, not the downloaded sources.
@@ -568,7 +629,7 @@ a build leaves the previous deployment in place.
   update `tools/linux_notices.py` for changes to the hosted source set.
 - **Nimony** is a separate, experimental wasm32 target. The stable version
   is pinned in `tools/nimony.py`. At build time, the native driver prepares standard modules
-  for the standalone target. In the browser `public/assets/worker.js` passes user
+  for the standalone target. In the browser `web/src/workers/worker.ts` passes user
   input through real WASM tools: `webparse` (Nifler) → `nimsem` (type checking)
   → `shoggoth` (lowering and dead-code elimination) → `jorogumo` (WASM emission).
   The worker routes writes to stdout and stderr separately. This is not a
@@ -587,14 +648,66 @@ a build leaves the previous deployment in place.
   measured in UTF-8 bytes including newlines.
   A downloaded package is independent of a running instance.
 
+### npm updates
+
+Use exact direct versions. Before installing a proposed lock, run
+`node tools/npm-policy.mjs origin/master` with the actual base branch and
+`node --test tests/npm-policy.test.mjs`. CI checks the merge result using the
+base branch's policy and compares releases with the merge base. Review workflow
+and policy changes separately, including the first installation of the gate.
+Keep repository permissions read-only outside deployment.
+
+Dependabot checks weekly. Each new public release must be at least seven full
+days old, even when a frozen lock lets `npm ci` install it. When changing npm,
+recheck resolution with an old version, a one-day-old exact pin and a lock
+already containing that pin. Test a conflicting peer too. An urgent fix requires
+a separate maintainer-approved change to the trusted policy recording the
+advisory, exact package, version, integrity and expiry. Review source and
+regression results, then remove the exception. Never exempt a whole scope.
+
+CI checks advisories on PRs and daily. High and critical findings block
+deployment. Record a disposition for lower findings and retry inconclusive
+registry checks. Signature verification covers installed packages and verifies
+available attestations. Optional packages for other platforms may be absent.
+The CycloneDX artifact named for the build SHA inventories the lock outside
+the site. Compiler and SDK archives keep their independent checksum checks.
+
+## Code quality
+
+Install the Node dependencies with `npm ci`. In a Python virtual environment,
+run `python3 -m pip install -r requirements-dev.txt` for the pinned Ruff version.
+The fast CI job runs these checks without a compiler catalog or browser.
+
+```sh
+npm run lint
+npm run format:check
+npm run check
+npm run test:unit
+ruff check tools
+ruff format --check tools
+```
+
+ESLint checks the application, workers and tests with zero warnings allowed.
+All application code in `web/src/` uses strict TypeScript, including Svelte
+scripts and both classic workers. The browser and workers have separate type
+environments. ESLint applies type-aware rules and rejects JavaScript source
+files and untyped Svelte scripts there. Prettier handles HTML, Svelte,
+JavaScript, TypeScript, CSS and JSON. Run `npm run format` and `ruff format tools`
+to apply formatting. Generated files and vendored CodeMirror are excluded.
+
 ## Browser tests
 
 Build at least one package first. Build Nim and Nimony to include comparisons.
-Tests use Node 24.20+ and start their own loopback server.
+Tests use Node 24.20.0 with npm 11.19.0 and start their own loopback server.
 
 ```sh
-npm ci
-npx playwright install chromium  # or set CHROMIUM to a local Chromium executable
+npm ci --include=dev --ignore-scripts --no-audit
+npm audit signatures
+npm audit --include=dev --audit-level=high
+npm run check
+npm run test:unit
+npm run build
+node_modules/.bin/playwright install chromium  # or set CHROMIUM to a local Chromium executable
 npm test
 ```
 
@@ -606,3 +719,21 @@ these network-dependent checks are not part of CI.
 ```sh
 NIMPLAY_LIVE_PACKAGES=1 node --test --test-name-pattern='Live packages:' tests/browser.cjs
 ```
+
+### Measuring cold startup
+
+On an idle host run `node tests/startup.cjs path/to/baseline path/to/control dist`.
+Each directory must contain a complete build with the same compiler catalog.
+The script prints one JSON record per fresh 1280 × 720 Chromium context.
+It disables HTTP caching and excludes the warm-up. It measures ten local
+uncompressed loads and twelve gzip level 9 loads with 80 ms latency and
+625,000 bytes/s download per build. Compare median and range for both the
+editor and the enabled Run button. Use `node --test tests/measure.cjs` to
+include a separate Linux SDL2 first frame measurement on Nim 2.4.4.
+
+## License
+
+NimPlay is available under the [MIT License](LICENSE). Third-party components,
+including CodeMirror, the compilers and the Linux and WASI toolchains, retain
+their own licenses. The site build includes `LICENSE` and generates
+`THIRD-PARTY-NOTICES.md` for dependencies bundled into the frontend.

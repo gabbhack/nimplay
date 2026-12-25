@@ -1,4 +1,5 @@
 """Package the shared wasm32-wasi C toolchain. npm ci pins the binary assets."""
+
 import shutil
 import subprocess
 import tarfile
@@ -18,12 +19,21 @@ def licenses(folder):
     shutil.copy(CLANG / 'LICENSE', folder / 'LICENSE-clang-wasm')
     shutil.copy(SHIM / 'LICENSE-MIT', folder / 'LICENSE-browser-wasi-shim')
     archive = BUILD / 'wasi-libc.tar.gz'
-    fetch(f'https://codeload.github.com/WebAssembly/wasi-libc/tar.gz/{LIBC}', archive,
-          '3bc20d349e6f9fbc4602fb29c80706a25b2875569c3320b11f7f4cf291903f9c')
+    fetch(
+        f'https://codeload.github.com/WebAssembly/wasi-libc/tar.gz/{LIBC}',
+        archive,
+        '3bc20d349e6f9fbc4602fb29c80706a25b2875569c3320b11f7f4cf291903f9c',
+    )
     with tarfile.open(archive) as src:
-        for name in ['LICENSE', 'LICENSE-MIT', 'LICENSE-APACHE', 'LICENSE-APACHE-LLVM',
-                     'fts/musl-fts/COPYING', 'libc-bottom-half/cloudlibc/LICENSE',
-                     'libc-top-half/musl/COPYRIGHT']:
+        for name in [
+            'LICENSE',
+            'LICENSE-MIT',
+            'LICENSE-APACHE',
+            'LICENSE-APACHE-LLVM',
+            'fts/musl-fts/COPYING',
+            'libc-bottom-half/cloudlibc/LICENSE',
+            'libc-top-half/musl/COPYRIGHT',
+        ]:
             dest = folder / 'wasi-libc' / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(src.extractfile(f'wasi-libc-{LIBC}/{name}').read())
@@ -41,17 +51,33 @@ def build(folder):
     BUILD.mkdir(exist_ok=True)
     folder.mkdir(exist_ok=True)
     licenses(folder)
-    subprocess.run([MODULES / '.bin/esbuild', 'src/wasi.js', '--bundle', '--log-level=warning',
-                    '--global-name=nimWasi', f'--outfile={folder}/wasi.js'], cwd=ROOT, check=True)
+    subprocess.run(
+        [
+            MODULES / '.bin/esbuild',
+            'src/wasi.js',
+            '--bundle',
+            '--log-level=warning',
+            '--global-name=nimWasi',
+            f'--outfile={folder}/wasi.js',
+        ],
+        cwd=ROOT,
+        check=True,
+    )
     shutil.copy(ROOT / 'src/wasi_main.c', folder)
     assets = CLANG / 'assets/bin'
     for name in ['clang.wasm.gz', 'lld.wasm.gz']:
         shutil.copy(assets / name, folder)
     # Only C headers, startup objects, libc and compiler-rt. No C++ or SDK JS.
     with tarfile.open(assets / 'sysroot.tar.gz') as src:
-        files = {f.name: src.extractfile(f).read() for f in src if f.isfile() and (
-            f.name.startswith(('include/wasm32-wasi/', 'lib/clang/22/')) or
-            f.name in ('lib/wasm32-wasi/crt1.o', 'lib/wasm32-wasi/libc.a', 'lib/wasm32-wasi/libm.a'))}
+        files = {
+            f.name: src.extractfile(f).read()
+            for f in src
+            if f.isfile()
+            and (
+                f.name.startswith(('include/wasm32-wasi/', 'lib/clang/22/'))
+                or f.name in ('lib/wasm32-wasi/crt1.o', 'lib/wasm32-wasi/libc.a', 'lib/wasm32-wasi/libm.a')
+            )
+        }
     files['include/wasm32-wasi/sys/syscall.h'] = (ROOT / 'src/wasi_syscall.h').read_bytes()
     pack(files, folder / 'sysroot.gz')
     return ['wasi.js', 'wasi_main.c', 'clang.wasm.gz', 'lld.wasm.gz', 'sysroot.gz']

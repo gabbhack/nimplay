@@ -1,8 +1,66 @@
-module.exports = ({ test, assert, open, run, source, setSource, packages, nimony, corruptFile, trackPackageDownloads, denyNextCompilerLock }) => {
-  const nim = packages.find(p => p.linux && p.id === '2.4.4');
+module.exports = ({
+  test,
+  assert,
+  open,
+  run,
+  source,
+  setSource,
+  packages,
+  nimony,
+  corruptFile,
+  trackPackageDownloads,
+  denyNextCompilerLock,
+}) => {
+  const nim = packages.find((p) => p.linux && p.id === '2.4.4');
   if (!nim) return;
 
-  test('Linux: the manager links to packaged notices and corresponding source', async t => {
+  test('Linux: switching through WASI remembers display and audio only in that pane', async (t) => {
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.getByLabel('SDL2 / SDL3 / X11').check();
+    await page.getByLabel('ALSA audio').check();
+    await page.selectOption('.runtime', 'wasi');
+    await page.getByRole('button', { name: 'Duplicate pane' }).click();
+    for (const runtime of await page.locator('.runtime').all()) await runtime.selectOption('linux');
+    const boxes = page.locator('.linux-options input');
+    assert.deepEqual(await boxes.evaluateAll((nodes) => nodes.map((node) => node.checked)), [
+      true,
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  test('Linux: switching compilers remembers display and audio in the same pane', async (t) => {
+    if (!nimony) return t.skip('requires Nimony');
+    const page = await open(t, '#v=' + nim.id);
+    await page.selectOption('.runtime', 'linux');
+    await page.getByLabel('SDL2 / SDL3 / X11').check();
+    await page.getByLabel('ALSA audio').check();
+    await page.selectOption('.compiler', nimony.id);
+    await page.selectOption('.compiler', nim.id);
+    await page.selectOption('.runtime', 'linux');
+    assert.ok(await page.getByLabel('SDL2 / SDL3 / X11').isChecked());
+    assert.ok(await page.getByLabel('ALSA audio').isChecked());
+  });
+
+  test('Linux: Duplicate preserves an explicit mode even on an unsupported compiler', async (t) => {
+    if (!packages.some((c) => c.id === '2.2.16')) return t.skip('requires Nim 2.2.16');
+    const options = [{ linux: { mode: 'threads', display: true, audio: false } }];
+    const page = await open(
+      t,
+      '#b=&v=2.2.16&o=' + Buffer.from(JSON.stringify(options)).toString('base64url'),
+    );
+    await page.getByRole('button', { name: 'Duplicate pane' }).click();
+    const modes = page.getByRole('combobox', { name: 'Linux CPU and threads' });
+    await modes.nth(1).waitFor();
+    assert.deepEqual(await modes.evaluateAll((nodes) => nodes.map((node) => node.value)), [
+      'threads',
+      'threads',
+    ]);
+  });
+
+  test('Linux: the manager links to packaged notices and corresponding source', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.click('#manage');
     const link = page.getByRole('link', { name: 'Linux licenses and source' });
@@ -11,7 +69,7 @@ module.exports = ({ test, assert, open, run, source, setSource, packages, nimony
     const notices = await page.request.get(new URL('THIRD-PARTY-NOTICES.txt', page.url()).href);
     assert.ok(notices.ok());
     const text = await notices.text();
-    const section = name => text.split(`=== ${name}@`)[1]?.split('\n=== ')[0];
+    const section = (name) => text.split(`=== ${name}@`)[1]?.split('\n=== ')[0];
     assert.match(section('libbsd'), /Redistribution and use in source and binary forms/i);
     assert.match(section('libx11'), /Permission is hereby granted/i);
     assert.match(section('alsa-lib'), /GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1/);
@@ -25,36 +83,49 @@ module.exports = ({ test, assert, open, run, source, setSource, packages, nimony
     }
     const links = await page.locator('a[download]').allTextContents();
     for (const component of ['alsa-lib', 'tcc', 'aports', 'busybox', 'linux', 'unkernel', 'wland']) {
-      assert.ok(links.some(name => name.startsWith(component + '-')), component);
+      assert.ok(
+        links.some((name) => name.startsWith(component + '-')),
+        component,
+      );
     }
   });
 
-  test('Linux: mixed targets share the frontend and survive sharing and format changes', async t => {
+  test('Linux: mixed targets share the frontend and survive sharing and format changes', async (t) => {
     const page = await open(t);
     await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
     const requests = [];
-    page.on('request', r => requests.push(new URL(r.url()).pathname));
+    page.on('request', (r) => requests.push(new URL(r.url()).pathname));
     await page.selectOption('#examples', 'linux-layout');
     const targets = page.locator('.runtime');
-    assert.deepEqual(await targets.evaluateAll(all => all.map(el => el.value)), ['wasi', 'linux']);
-    assert.deepEqual(requests.filter(path => path.includes('/compilers/')), []);
+    assert.deepEqual(await targets.evaluateAll((all) => all.map((el) => el.value)), ['wasi', 'linux']);
+    assert.deepEqual(
+      requests.filter((path) => path.includes('/compilers/')),
+      [],
+    );
     await run(page);
-    assert.deepEqual(await page.locator('.result').allTextContents(), ['wasm32: 32-bit int\n', 'arm64: 64-bit int\n']);
+    assert.deepEqual(await page.locator('.result').allTextContents(), [
+      'wasm32: 32-bit int\n',
+      'arm64: 64-bit int\n',
+    ]);
     assert.equal(await page.locator('.download-wasm').count(), 1);
     for (const [name, meta] of Object.entries(nim.files)) {
-      assert.equal(requests.filter(p => p === `/compilers/${meta.folder || nim.id}/${name}`).length, 1, name);
+      assert.equal(
+        requests.filter((p) => p === `/compilers/${meta.folder || nim.id}/${name}`).length,
+        name === 'stdlib.json' ? 0 : 1,
+        name,
+      );
     }
     for (const [name, meta] of Object.entries(nim.linux)) {
       assert.equal(requests.includes('/compilers/linux/' + name), meta.layer === 'core', name);
     }
-    assert.ok(!requests.some(p => p.includes('/sources/') || p.includes('NOTICES')));
+    assert.ok(!requests.some((p) => p.includes('/sources/') || p.includes('NOTICES')));
     await page.click('#share');
     await page.getByText('Link copied', { exact: true }).waitFor();
     const link = await page.evaluate(() => navigator.clipboard.readText());
     await page.goto('about:blank');
     await page.goto(link);
     await targets.last().waitFor();
-    assert.deepEqual(await targets.evaluateAll(all => all.map(el => el.value)), ['wasi', 'linux']);
+    assert.deepEqual(await targets.evaluateAll((all) => all.map((el) => el.value)), ['wasi', 'linux']);
     const formats = page.locator('.format');
     await formats.last().selectOption('wasm');
     assert.ok(await targets.last().isHidden());
@@ -62,7 +133,7 @@ module.exports = ({ test, assert, open, run, source, setSource, packages, nimony
     assert.equal(await targets.last().inputValue(), 'linux');
   });
 
-  test('Linux: Compare in C view does not copy Linux options into Nimony', { skip: !nimony }, async t => {
+  test('Linux: Compare in C view does not copy Linux options into Nimony', { skip: !nimony }, async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
     await page.selectOption('.format', 'c');
@@ -76,7 +147,7 @@ module.exports = ({ test, assert, open, run, source, setSource, packages, nimony
     assert.equal(await page.locator('.runtime').first().inputValue(), 'linux');
   });
 
-  test('Linux: WASI quick example temporarily replaces the runtime and restores its options', async t => {
+  test('Linux: WASI quick example temporarily replaces the runtime and restores its options', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
     await page.selectOption('.linux-options select', 'threads');
@@ -92,14 +163,14 @@ module.exports = ({ test, assert, open, run, source, setSource, packages, nimony
     assert.ok(await display.isChecked());
   });
 
-  test('Linux: Retry belongs only to the failed layer and does not download WASI', async t => {
+  test('Linux: Retry belongs only to the failed layer and does not download WASI', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
     await page.click('.duplicate');
     await page.locator('.linux-options').last().locator('input').first().check();
     const errors = page.locator('.load-error');
     for (const [i, file] of ['kernel.gz', 'display.tar.gz'].entries()) {
-      await page.route(`**/${file}?*`, route => route.fulfill({ status: 503 }), { times: 1 });
+      await page.route(`**/${file}?*`, (route) => route.fulfill({ status: 503 }), { times: 1 });
       await page.locator('.single').nth(i).click();
       await errors.nth(i).getByText(`${file}: HTTP 503`).waitFor();
     }
@@ -114,7 +185,12 @@ module.exports = ({ test, assert, open, run, source, setSource, packages, nimony
     const requested = trackPackageDownloads(page);
     await core.getByText('Retry').click();
     await core.getByText(/Downloaded/).waitFor();
-    assert.deepEqual(requested.sort(), Object.keys(nim.linux).filter(f => nim.linux[f].layer === 'core').sort());
+    assert.deepEqual(
+      requested.sort(),
+      Object.keys(nim.linux)
+        .filter((f) => nim.linux[f].layer === 'core')
+        .sort(),
+    );
     assert.equal(await errors.first().textContent(), '');
     assert.match(await errors.last().textContent(), /display.tar.gz: HTTP 503/);
     await display.getByText('Retry').click();
@@ -122,12 +198,15 @@ module.exports = ({ test, assert, open, run, source, setSource, packages, nimony
     assert.equal(await errors.last().textContent(), '');
   });
 
-  for (const [file, status] of [['kernel.gz', 'Downloaded'], ['nim.wasm', 'Partial']]) {
-    test(`Linux: another pane repairs ${file} without reviving Retry on removal`, async t => {
+  for (const [file, status] of [
+    ['kernel.gz', 'Downloaded'],
+    ['nim.wasm', 'Partial'],
+  ]) {
+    test(`Linux: another pane repairs ${file} without reviving Retry on removal`, async (t) => {
       const page = await open(t, '#v=' + nim.id);
       await page.selectOption('.runtime', 'linux');
       await page.click('.duplicate');
-      await page.route(`**/${file}?*`, route => route.fulfill({ status: 503 }), { times: 1 });
+      await page.route(`**/${file}?*`, (route) => route.fulfill({ status: 503 }), { times: 1 });
       await page.locator('.single').first().click();
       const error = page.locator('.load-error').first();
       await error.getByText(`${file}: HTTP 503`).waitFor();
@@ -139,11 +218,16 @@ module.exports = ({ test, assert, open, run, source, setSource, packages, nimony
       assert.match(await row.innerText(), new RegExp(status));
       assert.doesNotMatch(await row.innerText(), /503|Retry/);
       if (file === 'nim.wasm') {
-        // Download must now install the missing SDK, not retry just the frontend.
+        // Download now installs the missing SDK and library index.
         const requested = trackPackageDownloads(page);
         await row.getByText('Download', { exact: true }).click();
         await row.getByText(/Downloaded/).waitFor();
-        assert.deepEqual(requested.sort(), Object.keys(nim.files).filter(f => nim.files[f].folder).sort());
+        assert.deepEqual(
+          requested.sort(),
+          Object.keys(nim.files)
+            .filter((f) => nim.files[f].folder || f === 'stdlib.json')
+            .sort(),
+        );
       }
       const remove = row.getByText('Remove', { exact: true });
       await remove.click();
@@ -154,11 +238,11 @@ module.exports = ({ test, assert, open, run, source, setSource, packages, nimony
     });
   }
 
-  test('Linux: loading the frontend does not resolve a failed WASI component', async t => {
+  test('Linux: loading the frontend does not resolve a failed WASI component', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.click('.duplicate');
     await page.locator('.runtime').last().selectOption('linux');
-    await page.route('**/clang.wasm.gz?*', route => route.fulfill({ status: 503 }), { times: 1 });
+    await page.route('**/clang.wasm.gz?*', (route) => route.fulfill({ status: 503 }), { times: 1 });
     await page.locator('.single').first().click();
     const error = page.locator('.load-error').first();
     await error.getByText('clang.wasm.gz: HTTP 503').waitFor();
@@ -174,10 +258,10 @@ module.exports = ({ test, assert, open, run, source, setSource, packages, nimony
     assert.equal(await error.textContent(), 'clang.wasm.gz: HTTP 503');
   });
 
-  test('Linux: retrying the frontend does not install the WASI SDK', async t => {
+  test('Linux: retrying the frontend does not install the WASI SDK', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
-    await page.route('**/nim.wasm?*', route => route.fulfill({ status: 503 }), { times: 1 });
+    await page.route('**/nim.wasm?*', (route) => route.fulfill({ status: 503 }), { times: 1 });
     await page.click('#run');
     await page.locator('.load-error').getByText('nim.wasm: HTTP 503').waitFor();
     await page.click('#manage');
@@ -186,15 +270,20 @@ module.exports = ({ test, assert, open, run, source, setSource, packages, nimony
     const requested = trackPackageDownloads(page);
     await rows.first().getByText('Retry', { exact: true }).click();
     await rows.first().getByText('Remove', { exact: true }).waitFor();
-    assert.deepEqual(requested.sort(), Object.keys(nim.files).filter(f => !nim.files[f].folder).sort());
+    assert.deepEqual(
+      requested.sort(),
+      Object.keys(nim.files)
+        .filter((f) => !nim.files[f].folder && f !== 'stdlib.json')
+        .sort(),
+    );
     assert.match(await rows.first().innerText(), /Partial/);
     assert.equal(await page.textContent('.load-error'), '');
   });
 
-  test('Linux: a denied manager Retry expires once the requested frontend is loaded', async t => {
+  test('Linux: a denied manager Retry expires once the requested frontend is loaded', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
-    await page.route('**/nim.wasm?*', route => route.fulfill({ status: 503 }), { times: 1 });
+    await page.route('**/nim.wasm?*', (route) => route.fulfill({ status: 503 }), { times: 1 });
     await page.click('#run');
     await page.locator('.load-error').getByText('nim.wasm: HTTP 503').waitFor();
     await page.click('#manage');
@@ -210,53 +299,68 @@ module.exports = ({ test, assert, open, run, source, setSource, packages, nimony
     const requested = trackPackageDownloads(page);
     await row.getByText('Download', { exact: true }).click();
     await row.getByText(/^Downloaded/).waitFor();
-    assert.deepEqual(requested.sort(), Object.keys(nim.files).filter(f => nim.files[f].folder).sort());
+    assert.deepEqual(
+      requested.sort(),
+      Object.keys(nim.files)
+        .filter((f) => nim.files[f].folder || f === 'stdlib.json')
+        .sort(),
+    );
   });
 
-  test('Linux: an earlier frontend Retry cannot clear a newer WASI failure', async t => {
+  test('Linux: an earlier frontend Retry cannot clear a newer WASI failure', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
-    await page.route('**/nim.wasm?*', route => route.fulfill({ status: 503 }), { times: 1 });
+    await page.route('**/nim.wasm?*', (route) => route.fulfill({ status: 503 }), { times: 1 });
     await page.click('#run');
     const error = page.locator('.load-error');
     await error.getByText('nim.wasm: HTTP 503').waitFor();
     await page.click('#manage');
     const row = page.locator('#inventory .entry').first();
     let release;
-    const block = new Promise(resolve => { release = resolve; });
-    await page.route('**/nim.wasm?*', async route => { await block; await route.continue(); });
+    const block = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/nim.wasm?*', async (route) => {
+      await block;
+      await route.continue();
+    });
     const retry = page.waitForRequest('**/nim.wasm?*');
     await row.getByText('Retry', { exact: true }).click();
     await retry;
     await page.click('#dismiss');
     try {
       await page.selectOption('.runtime', 'wasi');
-      await page.route('**/clang.wasm.gz?*', route => route.fulfill({ status: 503 }), { times: 1 });
+      await page.route('**/clang.wasm.gz?*', (route) => route.fulfill({ status: 503 }), { times: 1 });
       await page.click('#run');
       await error.getByText('clang.wasm.gz: HTTP 503').waitFor();
-    } finally { release(); }
+    } finally {
+      release();
+    }
     await page.click('#manage');
     await row.getByText('Remove', { exact: true }).waitFor();
     assert.equal(await error.textContent(), 'clang.wasm.gz: HTTP 503');
     assert.match(await row.innerText(), /clang\.wasm\.gz: HTTP 503/);
     await row.getByText('Retry', { exact: true }).click();
-    await row.getByText(/^Downloaded/).waitFor();
+    await row.getByText(/Library index missing/).waitFor();
     assert.equal(await error.textContent(), '');
   });
 
-  test('Linux: another tab retires a frontend Retry only after verified recovery', async t => {
+  test('Linux: another tab retires a frontend Retry only after verified recovery', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
     const request = page.waitForRequest('**/nim.wasm?*');
-    await page.route('**/nim.wasm?*', route => route.fulfill({ status: 503 }));
+    await page.route('**/nim.wasm?*', (route) => route.fulfill({ status: 503 }));
     await page.click('#run');
     const error = page.locator('.load-error');
     await error.getByText('nim.wasm: HTTP 503').waitFor();
     // The right URL and length are not proof that the frontend was repaired.
-    await page.evaluate(async ({ url, size }) => {
-      const cache = await caches.open('nimplay-compilers-v1');
-      await cache.put(url, new Response(new Uint8Array(size)));
-    }, { url: (await request).url(), size: nim.files['nim.wasm'].size });
+    await page.evaluate(
+      async ({ url, size }) => {
+        const cache = await caches.open('nimplay-compilers-v1');
+        await cache.put(url, new Response(new Uint8Array(size)));
+      },
+      { url: (await request).url(), size: nim.files['nim.wasm'].size },
+    );
     await page.click('#manage');
     const rows = page.locator('#inventory .entry');
     const row = rows.first();
@@ -270,7 +374,10 @@ module.exports = ({ test, assert, open, run, source, setSource, packages, nimony
     const requested = trackPackageDownloads(page);
     await run(other);
     // Wait for the cross-tab notification, not a local dialog refresh.
-    await rows.filter({ hasText: 'Linux ARM64' }).getByText(/Not verified/).waitFor();
+    await rows
+      .filter({ hasText: 'Linux ARM64' })
+      .getByText(/Not verified/)
+      .waitFor();
     assert.match(await row.innerText(), /Partial/);
     assert.doesNotMatch(await row.innerText(), /503|Retry/);
     assert.deepEqual(await row.locator('button').allTextContents(), ['Download', 'Remove']);
@@ -278,11 +385,14 @@ module.exports = ({ test, assert, open, run, source, setSource, packages, nimony
     assert.deepEqual(requested, []);
   });
 
-  test('Linux: one expected-output case starts without compiler scratch files', async t => {
+  test('Linux: one expected-output case starts without compiler scratch files', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
-    await setSource(page, `import std/os
-echo fileExists("/tmp/1.c"), " ", fileExists("/tmp/nimbase.h")`);
+    await setSource(
+      page,
+      `import std/os
+echo fileExists("/tmp/1.c"), " ", fileExists("/tmp/nimbase.h")`,
+    );
     await page.click('#input');
     await page.check('#test-mode');
     await page.locator('#inputs textarea').nth(1).fill('false false');
@@ -290,11 +400,13 @@ echo fileExists("/tmp/1.c"), " ", fileExists("/tmp/nimbase.h")`);
     assert.equal(await page.locator('.case-results .pass').count(), 1, await page.textContent('.result'));
   });
 
-  test('Linux: guest loopback and filesystem isolated across panes and stdin cases', async t => {
-    const older = packages.find(p => p.linux && p.id === '1.6.0') || nim;
+  test('Linux: guest loopback and filesystem isolated across panes and stdin cases', async (t) => {
+    const older = packages.find((p) => p.linux && p.id === '1.6.0') || nim;
     const page = await open(t, `#v=${nim.id},${older.id}`, { memory: 8 });
     for (const target of await page.locator('.runtime').all()) await target.selectOption('linux');
-    await setSource(page, `import std/[net, os]
+    await setSource(
+      page,
+      `import std/[net, os]
 echo fileExists("/tmp/1.c"), " ", fileExists("/tmp/nimbase.h")
 doAssert not fileExists("/tmp/marker")
 writeFile("/tmp/marker", stdin.readLine())
@@ -303,32 +415,49 @@ server.bindAddr(Port(19643), "127.0.0.1")
 server.listen()
 sleep(100)
 echo readFile("/tmp/marker")
-server.close()`);
+server.close()`,
+    );
     await page.click('#input');
     await page.check('#test-mode');
     await page.click('#add-case');
     for (const [i, text] of ['first', 'second'].entries()) {
-      await page.locator('#inputs textarea').nth(i * 2).fill(text);
-      await page.locator('#inputs textarea').nth(i * 2 + 1).fill('false false\n' + text);
+      await page
+        .locator('#inputs textarea')
+        .nth(i * 2)
+        .fill(text);
+      await page
+        .locator('#inputs textarea')
+        .nth(i * 2 + 1)
+        .fill('false false\n' + text);
     }
     const requests = [];
-    page.on('request', r => requests.push(new URL(r.url()).pathname));
+    page.on('request', (r) => requests.push(new URL(r.url()).pathname));
     await run(page);
-    assert.equal(await page.locator('.case-results .pass').count(), 4, await page.locator('.result').allTextContents());
-    assert.equal(requests.filter(p => p.endsWith('/linux/kernel.gz')).length, 1);
-    assert.ok(!requests.some(p => p.includes('/wasi/')));
+    assert.equal(
+      await page.locator('.case-results .pass').count(),
+      4,
+      await page.locator('.result').allTextContents(),
+    );
+    assert.equal(requests.filter((p) => p.endsWith('/linux/kernel.gz')).length, 1);
+    assert.ok(!requests.some((p) => p.includes('/wasi/')));
   });
 
   async function isolate(page) {
-    await page.route('**/*', async route => {
+    await page.route('**/*', async (route) => {
       const response = await route.fetch();
-      await route.fulfill({ response, headers: { ...response.headers(),
-        'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' } });
+      await route.fulfill({
+        response,
+        headers: {
+          ...response.headers(),
+          'cross-origin-opener-policy': 'same-origin',
+          'cross-origin-embedder-policy': 'require-corp',
+        },
+      });
     });
     await page.reload();
   }
 
-  test('Linux: threads on one CPU and opt-in SMP on isolated origins only', async t => {
+  test('Linux: threads on one CPU and opt-in SMP on isolated origins only', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     const mode = page.locator('.linux-options select');
     const program = `import std/cpuinfo
@@ -350,11 +479,14 @@ echo countProcessors(), " ", resultValue`;
   });
 
   async function waitForPixel(page, x, y, color) {
-    await page.waitForFunction(([x, y, color]) => {
-      const ctx = document.querySelector('.output canvas').getContext('2d');
-      const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
-      return (r << 16 | g << 8 | b) === color;
-    }, [x, y, color]);
+    await page.waitForFunction(
+      ([x, y, color]) => {
+        const ctx = document.querySelector('.output canvas').getContext('2d');
+        const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
+        return ((r << 16) | (g << 8) | b) === color;
+      },
+      [x, y, color],
+    );
   }
 
   async function runDisplay(page, color = 0x3096d2, x = 100, y = 100) {
@@ -367,7 +499,7 @@ echo countProcessors(), " ", resultValue`;
     return canvas;
   }
 
-  test('Linux: SDL2 paints the real display and accepts keyboard input', async t => {
+  test('Linux: SDL2 paints the real display and accepts keyboard input', async (t) => {
     const page = await open(t);
     await page.selectOption('#examples', 'linux-sdl');
     const canvas = await runDisplay(page);
@@ -376,11 +508,13 @@ echo countProcessors(), " ", resultValue`;
     assert.equal(await page.textContent('.result'), 'Window closed\n');
   });
 
-  test('Linux: SDL3, TTF and Image load together and a click reaches the window', async t => {
+  test('Linux: SDL3, TTF and Image load together and a click reaches the window', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
     await page.check('.linux-display');
-    await setSource(page, `
+    await setSource(
+      page,
+      `
 proc TTF_Init(): bool {.cdecl, importc, dynlib: "libSDL3_ttf.so.0".}
 proc IMG_Version(): cint {.cdecl, importc, dynlib: "libSDL3_image.so.0".}
 {.push cdecl, importc, dynlib: "libSDL3.so.0".}
@@ -402,7 +536,8 @@ var event: array[16, uint64]
 while SDL_WaitEventTimeout(addr event, 10000):
   if uint32(event[0]) == 0x401: # SDL_EVENT_MOUSE_BUTTON_DOWN
     echo "Hello"
-    break`);
+    break`,
+    );
     const canvas = await runDisplay(page, 0x3096d2, 400, 225);
     await canvas.click();
     await page.locator('.state').filter({ hasText: 'Exit 0' }).waitFor();
@@ -415,7 +550,7 @@ while SDL_WaitEventTimeout(addr event, 10000):
     assert.equal(await state.innerText(), 'Exit 0', await page.textContent('.output'));
     assert.equal(await page.textContent('.result'), expected + '\n');
     assert.ok(await canvas.isVisible());
-    const corner = await canvas.evaluate(c => [...c.getContext('2d').getImageData(0, 0, 1, 1).data]);
+    const corner = await canvas.evaluate((c) => [...c.getContext('2d').getImageData(0, 0, 1, 1).data]);
     assert.deepEqual(corner, [16, 22, 41, 255], 'the header must survive SDL shutdown');
   }
 
@@ -427,15 +562,17 @@ while SDL_WaitEventTimeout(addr event, 10000):
     assert.equal(await page.inputValue('.runtime'), 'linux');
     assert.equal(await page.inputValue('.linux-options select'), mode);
     assert.ok(await page.isChecked('.linux-display'));
-    assert.ok(!await page.isChecked('.linux-audio'));
+    assert.ok(!(await page.isChecked('.linux-audio')));
     const expected = await page.textContent('#lesson pre');
     const canvas = await runDisplay(page, 0x101629, 0, 0);
     await canvas.scrollIntoViewIfNeeded();
     const box = await canvas.boundingBox();
     // Input is in CSS pixels, but sample the actual 800x450 guest output.
-    const point = (x, y) => [box.x + x * box.width / 800, box.y + y * box.height / 450];
+    const point = (x, y) => [box.x + (x * box.width) / 800, box.y + (y * box.height) / 450];
     return {
-      canvas, mouse: page.mouse, point,
+      canvas,
+      mouse: page.mouse,
+      point,
       pixel: (x, y, color) => waitForPixel(page, x, y, color),
       click: (x, y, button = 'left') => page.mouse.click(...point(x, y), { button }),
       async finish() {
@@ -445,11 +582,11 @@ while SDL_WaitEventTimeout(addr event, 10000):
     };
   }
 
-  test('Linux: Paint still accepts input after 30 seconds and preserves the drawing on Esc', async t => {
+  test('Linux: Paint still accepts input after 30 seconds and preserves the drawing on Esc', async (t) => {
     const page = await open(t);
     await page.selectOption('#examples', 'linux-paint');
     // Let the compositor sample the exposed desktop for several frames after SDL_Quit.
-    await setSource(page, await source(page) + '\nimport std/os\nsleep(250)');
+    await setSource(page, (await source(page)) + '\nimport std/os\nsleep(250)');
     const canvas = await runDisplay(page, 0x101629, 0, 0);
     // The guest SDL clock is independent of Playwright's page clock. Cross
     // both the old 20 s example limit and the 30 s worker deadline in real time.
@@ -457,18 +594,20 @@ while SDL_WaitEventTimeout(addr event, 10000):
     assert.match(await page.innerText('.state'), /Running/, await page.textContent('.output'));
     await canvas.click();
     await waitForPixel(page, 400, 225, 0x5564db);
-    const drawing = await canvas.evaluate(c => c.toDataURL());
+    const drawing = await canvas.evaluate((c) => c.toDataURL());
     await canvas.press('Escape');
     await checkStudioExit(page, canvas, 'Paint closed');
-    assert.ok(await canvas.evaluate((c, before) => c.toDataURL() === before, drawing),
-      'the final drawing must still include the new brush stroke');
+    assert.ok(
+      await canvas.evaluate((c, before) => c.toDataURL() === before, drawing),
+      'the final drawing must still include the new brush stroke',
+    );
   });
 
-  test('Linux: the display startup deadline includes loading the worker', async t => {
+  test('Linux: the display startup deadline includes loading the worker', async (t) => {
     const page = await open(t);
     await page.selectOption('#examples', 'linux-sdl');
     await page.clock.install();
-    await page.route('**/assets/worker.js?*', async route => {
+    await page.route(/\/worker(?:-[\w-]+)?\.js(?:\?|$)/, async (route) => {
       await page.clock.fastForward(31000);
       await route.continue();
     });
@@ -478,7 +617,7 @@ while SDL_WaitEventTimeout(addr event, 10000):
     assert.ok(await page.locator('.output canvas').isHidden());
   });
 
-  test('Linux: the display startup deadline stays active until Xwayland reports Running', async t => {
+  test('Linux: the display startup deadline stays active until Xwayland reports Running', async (t) => {
     const page = await open(t);
     await page.selectOption('#examples', 'linux-sdl');
     await page.clock.install();
@@ -488,7 +627,7 @@ while SDL_WaitEventTimeout(addr event, 10000):
       window.Worker = class extends Worker {
         constructor(...args) {
           super(...args);
-          this.addEventListener('message', event => {
+          this.addEventListener('message', (event) => {
             if (event.data.stage === 'Running') event.stopImmediatePropagation();
           });
         }
@@ -502,7 +641,7 @@ while SDL_WaitEventTimeout(addr event, 10000):
     assert.ok(await canvas.isHidden());
   });
 
-  test('Linux: Stop releases the only slot after an unlimited display run with stdin', async t => {
+  test('Linux: Stop releases the only slot after an unlimited display run with stdin', async (t) => {
     const page = await open(t, '', { memory: 2 });
     await page.selectOption('#examples', 'linux-sdl');
     await page.click('#input');
@@ -525,7 +664,7 @@ while SDL_WaitEventTimeout(addr event, 10000):
     assert.match(await page.textContent('.output'), /Execution timed out/);
   });
 
-  test('Linux: display test cases share one execution deadline across guests and frames', async t => {
+  test('Linux: display test cases share one execution deadline across guests and frames', async (t) => {
     const page = await open(t);
     await page.selectOption('#examples', 'linux-paint');
     await page.click('#input');
@@ -545,7 +684,7 @@ while SDL_WaitEventTimeout(addr event, 10000):
     assert.ok(await canvas.isHidden());
   });
 
-  test('Linux: Paint draws a continuous stroke with the selected brush and erases it', async t => {
+  test('Linux: Paint draws a continuous stroke with the selected brush and erases it', async (t) => {
     const { click, pixel, point, mouse, finish } = await studio(t, 'paint');
     await pixel(799, 449, 0x101629); // the full desktop fits in the output
     await pixel(400, 200, 0x00ac93); // rainbow
@@ -563,7 +702,7 @@ while SDL_WaitEventTimeout(addr event, 10000):
     await finish();
   });
 
-  test('Linux: Bouncing Balls pauses, accepts a new ball and resumes motion', async t => {
+  test('Linux: Bouncing Balls pauses, accepts a new ball and resumes motion', async (t) => {
     const { click, pixel, canvas, finish } = await studio(t, 'balls');
     await canvas.press('Space');
     await click(722, 32); // reset to known positions while paused
@@ -574,7 +713,7 @@ while SDL_WaitEventTimeout(addr event, 10000):
     await finish();
   });
 
-  test('Linux: Game of Life toggles a cell and steps a blinker', async t => {
+  test('Linux: Game of Life toggles a cell and steps a blinker', async (t) => {
     const { click, pixel, finish } = await studio(t, 'life');
     await click(722, 32); // reset and pause
     await click(40, 93);
@@ -586,7 +725,7 @@ while SDL_WaitEventTimeout(addr event, 10000):
     await finish();
   });
 
-  test('Linux: Calculator recovers from division by zero and computes 7 * 6', async t => {
+  test('Linux: Calculator recovers from division by zero and computes 7 * 6', async (t) => {
     const { click, pixel, canvas, finish } = await studio(t, 'calculator');
     for (const key of ['1', '/', '0', 'Enter']) await canvas.press(key);
     await pixel(46, 230, 0xff796d); // DIVIDE BY 0
@@ -598,14 +737,14 @@ while SDL_WaitEventTimeout(addr event, 10000):
     await finish(); // checks Display: 42
   });
 
-  test('Linux: Calculator accepts digits, multiplication and Enter from the numeric keypad', async t => {
+  test('Linux: Calculator accepts digits, multiplication and Enter from the numeric keypad', async (t) => {
     const { canvas, finish } = await studio(t, 'calculator');
     for (const key of ['Numpad7', 'NumpadMultiply', 'Numpad6', 'NumpadEnter']) await canvas.press(key);
     await finish(); // checks Display: 42
   });
 
   for (const mode of ['threads', 'smp']) {
-    test(`Linux: Mandelbrot zooms and resets both thread stripes (${mode})`, async t => {
+    test(`Linux: Mandelbrot zooms and resets both thread stripes (${mode})`, async (t) => {
       const { click, pixel, finish } = await studio(t, 'mandelbrot', mode);
       async function stripes(color) {
         await pixel(650, 236, color);
@@ -620,11 +759,13 @@ while SDL_WaitEventTimeout(addr event, 10000):
     });
   }
 
-  test('Linux: SDL2 releases overlapping mouse buttons in press order', async t => {
+  test('Linux: SDL2 releases overlapping mouse buttons in press order', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
     await page.check('.linux-display');
-    await setSource(page, `{.push dynlib: "libSDL2-2.0.so.0", importc, cdecl.}
+    await setSource(
+      page,
+      `{.push dynlib: "libSDL2-2.0.so.0", importc, cdecl.}
 proc SDL_Init(flags: uint32): cint
 proc SDL_CreateWindowAndRenderer(w, h, flags: cint; window, renderer: ptr pointer): cint
 proc SDL_SetRenderDrawColor(renderer: pointer; r, g, b, a: uint8): cint
@@ -648,7 +789,8 @@ while SDL_WaitEvent(addr event) != 0:
   of 0x300: break # SDL_KEYDOWN after the last release
   else: discard
 echo "mask ", SDL_GetMouseState(nil, nil)
-SDL_Quit()`);
+SDL_Quit()`,
+    );
     const canvas = await runDisplay(page);
     await canvas.hover();
     for (const button of ['left', 'right']) await page.mouse.down({ button });
@@ -658,15 +800,21 @@ SDL_Quit()`);
     assert.equal(await page.textContent('.result'), 'down 1\ndown 3\nup 1\nup 3\nmask 0\n');
   });
 
-  test('Linux: interrupted drags release held buttons before the next physical mouseup', async t => {
+  test('Linux: interrupted drags release held buttons before the next physical mouseup', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     const canvas = page.locator('.output canvas');
-    await canvas.evaluate(async el => {
-      const { devices } = await import('./assets/linux.js');
+    await canvas.evaluate(async (el) => {
+      const { devices } = await import(window.workspace);
       const io = devices(el.parentElement, { display: true });
       window.changes = [];
-      io.connect({ postMessage({ button, down }) { if (button) changes.push([button, down]); } });
-      el.addEventListener('pointerdown', event => { window.pointerId = event.pointerId; });
+      io.connect({
+        postMessage({ button, down }) {
+          if (button) window.changes.push([button, down]);
+        },
+      });
+      el.addEventListener('pointerdown', (event) => {
+        window.pointerId = event.pointerId;
+      });
       el.hidden = false;
     });
     await canvas.hover();
@@ -674,47 +822,62 @@ SDL_Quit()`);
       await page.mouse.down({ button: 'middle' });
       const changes = await canvas.evaluate((el, type) => {
         if (type === 'blur') window.dispatchEvent(new Event('blur'));
-        else el.dispatchEvent(new PointerEvent(type, { pointerId }));
+        else el.dispatchEvent(new PointerEvent(type, { pointerId: window.pointerId }));
         return window.changes.splice(0);
       }, type);
-      assert.deepEqual(changes, [['middle', true], ['middle', false]], type);
+      assert.deepEqual(
+        changes,
+        [
+          ['middle', true],
+          ['middle', false],
+        ],
+        type,
+      );
       await page.mouse.up({ button: 'middle' });
     }
     assert.deepEqual(await page.evaluate(() => window.changes), []);
   });
 
-  test('Linux: a cancelled program releases its worker and the verified SDK works offline', async t => {
+  test('Linux: a cancelled program releases its worker and the verified SDK works offline', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
     const requests = [];
-    page.on('request', r => requests.push(new URL(r.url()).pathname));
-    await setSource(page, `import std/os
+    page.on('request', (r) => requests.push(new URL(r.url()).pathname));
+    await setSource(
+      page,
+      `import std/os
 writeFile("/tmp/marker", "old")
-while true: sleep(100)`);
+while true: sleep(100)`,
+    );
     await page.click('#run');
     await page.locator('.state').filter({ hasText: 'Running' }).waitFor();
     await page.click('#run');
     await page.waitForFunction(() => document.querySelector('#run span').textContent !== 'Stop');
     await page.context().setOffline(true);
-    await setSource(page, `import std/os
+    await setSource(
+      page,
+      `import std/os
 doAssert not fileExists("/tmp/marker")
 echo "ready"
-quit(7)`);
+quit(7)`,
+    );
     await run(page, 7);
     assert.equal(await page.textContent('.result'), 'ready\n');
-    assert.equal(requests.filter(path => path.endsWith('/linux/kernel.gz')).length, 1);
-    assert.ok(!requests.some(path => path.includes('/wasi/')));
+    assert.equal(requests.filter((path) => path.endsWith('/linux/kernel.gz')).length, 1);
+    assert.ok(!requests.some((path) => path.includes('/wasi/')));
     await page.click('#manage');
     const core = page.locator('#inventory .entry').filter({ hasText: 'Linux ARM64' });
     await core.getByRole('button', { name: 'Remove' }).click();
     await core.getByRole('button', { name: 'Download' }).waitFor();
-    assert.ok(await page.evaluate(async () => {
-      const keys = await (await caches.open('nimplay-compilers-v1')).keys();
-      return keys.some(k => k.url.includes('/nim.wasm')) && !keys.some(k => k.url.includes('/linux/'));
-    }));
+    assert.ok(
+      await page.evaluate(async () => {
+        const keys = await (await caches.open('nimplay-compilers-v1')).keys();
+        return keys.some((k) => k.url.includes('/nim.wasm')) && !keys.some((k) => k.url.includes('/linux/'));
+      }),
+    );
   });
 
-  test('Linux: failed offline repair invalidates only the damaged installation', async t => {
+  test('Linux: failed offline repair invalidates only the damaged installation', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     const rows = page.locator('#inventory .entry');
     const frontend = rows.filter({ hasText: 'Nim ' + nim.version });
@@ -741,15 +904,40 @@ quit(7)`);
     assert.deepEqual(requested, ['kernel.gz']);
   });
 
-  test('Linux: enforce the combined output limit even in a set of test cases', async t => {
+  test('Linux: oversized executables report the test case copy limit before execution', async (t) => {
+    const page = await open(t, '#v=' + nim.id);
+    const result = await page.evaluate(async (id) => {
+      const { catalog } = await import(window.workspace);
+      const compiler = (await catalog(() => {})).find((p) => p.id === id);
+      const source = '{.emit: "unsigned char container[17*1024*1024] = {1};".}\necho 42';
+      return compiler.start(source, 'run', '', {
+        linux: { mode: 'single' },
+        cases: [{ input: '', expected: '42\n' }],
+      });
+    }, nim.id);
+    assert.equal(result.code, 1);
+    assert.equal(result.stderr, 'Linux executable exceeds the 16 MiB test case limit.\n');
+    assert.equal(result.output, '');
+    assert.equal(result.cases, undefined);
+    assert.ok(!result.truncated);
+  });
+
+  test('Linux: enforce the combined output limit even in a set of test cases', async (t) => {
     const page = await open(t);
-    const results = await page.evaluate(async id => {
-      const { catalog } = await import('./assets/compilers.js');
-      const compiler = (await catalog(() => {})).find(p => p.id === id);
-      const linux = { mode: 'single' }, cases = [{ input: '', expected: '' }, { input: '', expected: '' }];
+    const results = await page.evaluate(async (id) => {
+      const { catalog } = await import(window.workspace);
+      const compiler = (await catalog(() => {})).find((p) => p.id === id);
+      const linux = { mode: 'single' },
+        cases = [
+          { input: '', expected: '' },
+          { input: '', expected: '' },
+        ];
       const results = [];
       for (const n of [150000, 270000]) {
-        const result = await compiler.start(`import std/strutils\necho "x".repeat(${n})`, 'run', '', { linux, cases });
+        const result = await compiler.start(`import std/strutils\necho "x".repeat(${n})`, 'run', '', {
+          linux,
+          cases,
+        });
         results.push([result.code, result.output.length, result.stderr]);
       }
       return results;
@@ -757,7 +945,7 @@ quit(7)`);
     for (const result of results) assert.deepEqual(result, [1, 0, 'Output limit reached (256 KiB)\n']);
   });
 
-  test('Linux: ALSA delivers stereo frames to Web Audio without a display', async t => {
+  test('Linux: ALSA delivers stereo frames to Web Audio without a display', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     // Observe real scheduled buffers. Write only silence; no speaker required.
     await page.evaluate(() => {
@@ -770,7 +958,9 @@ quit(7)`);
     });
     await page.selectOption('.runtime', 'linux');
     await page.check('.linux-audio');
-    await setSource(page, `{.push dynlib: "libasound.so.2", cdecl, importc.}
+    await setSource(
+      page,
+      `{.push dynlib: "libasound.so.2", cdecl, importc.}
 proc snd_pcm_open(p: ptr pointer, name: cstring, stream, mode: cint): cint
 proc snd_pcm_set_params(p: pointer, fmt, access: cint, ch, rate: cuint, resample: cint, latency: cuint): cint
 proc snd_pcm_writei(p, data: pointer, frames: culong): clong
@@ -783,7 +973,8 @@ doAssert snd_pcm_open(addr pcm, "hw:0,0", 0, 0) == 0
 doAssert snd_pcm_set_params(pcm, 2, 3, 2, 48000, 1, 100000) == 0
 doAssert snd_pcm_writei(pcm, addr samples[0], 24000) == 24000
 doAssert snd_pcm_drain(pcm) == 0
-discard snd_pcm_close(pcm)`);
+discard snd_pcm_close(pcm)`,
+    );
     await run(page);
     assert.ok(await page.evaluate(() => window.stereoFrames > 0));
     assert.ok(await page.locator('.output canvas').isHidden());

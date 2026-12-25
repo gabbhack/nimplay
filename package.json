@@ -1,16 +1,40 @@
 {
   "name": "nimplay-browser-tests",
+  "version": "0.0.0-private",
+  "license": "MIT",
   "private": true,
+  "type": "module",
   "scripts": {
-    "test": "node --test tests/browser.cjs"
+    "test": "node --test tests/browser.cjs",
+    "test:upgrade": "node --test tests/upgrade.cjs",
+    "build": "vite build web && python3 tools/build.py site",
+    "check": "tsc --noEmit -p web && tsc --noEmit -p web/tsconfig.worker.json && tsc --noEmit -p tests && svelte-check --workspace web --tsconfig ./tsconfig.json",
+    "test:unit": "node --test --test-isolation=none tests/unit/*.test.ts",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
     "@bjorn3/browser_wasi_shim": "0.4.2",
+    "@eslint/js": "10.0.1",
     "@live-codes/clang-wasm": "0.3.0",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@types/codemirror": "5.60.18",
+    "@types/node": "24.19.5",
     "esbuild-wasm": "0.28.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-svelte": "3.24.1",
     "fflate": "0.8.3",
+    "globals": "17.15.1",
     "playwright": "1.57.0",
+    "prettier": "3.10.3",
+    "prettier-plugin-svelte": "4.2.0",
+    "svelte": "5.63.0",
+    "svelte-check": "4.8.2",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0",
     "unkernel": "0.3.0-261211-8c60aa6",
+    "vite": "8.4.6",
     "wabt": "1.0.39",
     "wland": "0.1.0-261208-e72f4c9"
   }

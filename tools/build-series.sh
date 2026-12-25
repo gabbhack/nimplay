@@ -2,7 +2,7 @@
 # Build one Linux x64 CI shard. tools/nim.sha256 is the release list.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-series=${1:?Specify a Nim series (e.g. 2.4), devel or nimony}
+series=${1:?Specify a Nim series (e.g. 2.4), devel, nimony or formatter}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -22,7 +22,7 @@ built=false
 while read -r sha archive; do
   version=${archive#nim-}
   version=${version%-linux_x64.tar.xz}
-  if [[ $series == nimony || $series == devel ]]; then
+  if [[ $series == nimony || $series == devel || $series == formatter ]]; then
     [[ $version == 2.4.4 ]] || continue
     target=$series
   else
@@ -49,9 +49,10 @@ while read -r sha archive; do
     PATH="$src/bin:$PATH" python3 tools/build.py nim "${@:2}" --revision "$revision"
     exit 0
   fi
-  PATH="$work/nim-$version/bin:$PATH" python3 tools/build.py "$target" "${@:2}"
-  if [[ $series == 2.4 && $version == 2.4.4 ]]; then
+  if [[ $series == formatter ]]; then
     PATH="$work/nim-$version/bin:$PATH" python3 tools/formatter.py
+  else
+    PATH="$work/nim-$version/bin:$PATH" python3 tools/build.py "$target" "${@:2}"
   fi
   built=true
 done < tools/nim.sha256

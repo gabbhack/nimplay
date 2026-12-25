@@ -15,15 +15,75 @@ concurrency:
   group: nimplay-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  EMSCRIPTEN_VERSION: 4.0.22
+
 jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.20.0'
+      - run: test "$(node --version)" = v24.20.0 && test "$(npm --version)" = 11.19.0
+      - name: Check the merge result with the base branch policy
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.sha }}
+          TIP: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [[ "$(git rev-parse "$BASE^{tree}")" == 1cb1a2b6f0f2e99e953fa9537b01f46d58ea0640 ]]; then
+            # One-time bootstrap. Only the private root gains a version.
+            git show "$BASE:package-lock.json" | jq 'del(.version, .packages[""].version)' > "$RUNNER_TEMP/base.json"
+            jq 'del(.version, .packages[""].version)' package-lock.json | diff "$RUNNER_TEMP/base.json" -
+            cp tools/npm-policy.mjs "$RUNNER_TEMP/policy.mjs"
+          else
+            git show "$BASE:tools/npm-policy.mjs" > "$RUNNER_TEMP/policy.mjs"
+          fi
+          node "$RUNNER_TEMP/policy.mjs" "$BASE" "$TIP"
+      - run: npm ci --include=dev --ignore-scripts --no-audit
+      - run: git diff --exit-code -- package.json package-lock.json
+      - run: npm audit signatures
+      - run: npm sbom --package-lock-only --include=dev --sbom-format=cyclonedx > "$RUNNER_TEMP/sbom.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sbom-${{ github.sha }}
+          path: ${{ runner.temp }}/sbom.json
+          if-no-files-found: error
+      - run: node --test tests/npm-policy.test.mjs
+      - run: python3 -m pip install -r requirements-dev.txt
+      - run: ruff check tools
+      - run: ruff format --check tools
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run check
+      - run: npm run test:unit
+
+  advisories:
+    needs: check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.20.0'
+      - run: test "$(node --version)" = v24.20.0 && test "$(npm --version)" = 11.19.0
+      - run: npm audit --include=dev --audit-level=high
+
   compilers:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        series: ['1.6', '2.0', '2.2', '2.4', nimony, devel, nimony-head]
+        series: ['1.6', '2.0', '2.2', '2.4', nimony, devel, nimony-head, formatter]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Resolve development compiler before looking up its cache
@@ -38,15 +98,34 @@ jobs:
           [[ $sha =~ ^[0-9a-f]{40}$ ]]
           echo "Building $ref at $sha"
           echo "revision=$sha" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - name: Hash the matching Nim distribution and bridge inputs
+        id: inputs
+        env:
+          SERIES: ${{ matrix.series }}
+        run: |
+          case "$SERIES" in
+            nimony*) inputs=(src/webparse.nim tools/nimony.py) ;;
+            formatter) inputs=(src/webpretty.nim tools/formatter.py) ;;
+            *) inputs=(src/webnim.nim) ;;
+          esac
+          case "$SERIES" in
+            devel|nimony*|formatter) release=2.4.4- ;;
+            *) release="$SERIES." ;;
+          esac
+          digest=$({
+            grep -F "  nim-$release" tools/nim.sha256
+            sha256sum tools/{build-series.sh,build.py,common.py} nim.cfg src/no_spawn.c "${inputs[@]}"
+          } | sha256sum)
+          echo "hash=${digest%% *}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         id: packages
         with:
           path: public/compilers
-          key: wasm-${{ matrix.series }}-${{ steps.upstream.outputs.revision }}-${{ hashFiles('tools/**', 'src/**', 'nim.cfg', '.github/workflows/build.yml') }}
-      - uses: mymindstorm/setup-emsdk@v14
+          key: wasm-${{ matrix.series }}-${{ env.EMSCRIPTEN_VERSION }}-${{ steps.upstream.outputs.revision }}-${{ steps.inputs.outputs.hash }}
+      - uses: mymindstorm/setup-emsdk@6ab9eb1bda2574c4ddb79809fc9247783eaf9021 # v14
         if: steps.packages.outputs.cache-hit != 'true'
         with:
-          version: 4.0.22
+          version: ${{ env.EMSCRIPTEN_VERSION }}
       - name: Build compiler packages
         if: steps.packages.outputs.cache-hit != 'true'
         env:
@@ -58,7 +137,7 @@ jobs:
             nimony-head) tools/build-series.sh nimony --no-index --revision "${REVISION:?}" ;;
             *) tools/build-series.sh "${{ matrix.series }}" --no-index ;;
           esac
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: compilers-${{ matrix.series }}
           path: |
@@ -68,46 +147,61 @@ jobs:
           retention-days: 1
 
   test:
-    needs: compilers
+    needs: [check, compilers]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: compilers-*
           merge-multiple: true
           path: public/compilers
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '24.x'
-      - run: npm ci
+          node-version: '24.20.0'
+      - run: test "$(node --version)" = v24.20.0 && test "$(npm --version)" = 11.19.0
+      - run: npm ci --include=dev --ignore-scripts --no-audit
+      - run: git diff --exit-code -- package.json package-lock.json
       - run: sudo apt-get update && sudo apt-get install -y libarchive-tools clang lld
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: build/linux
-          key: linux-sdk-${{ hashFiles('tools/linux*.sha256', 'tools/linux_notices.py') }}
+          # Only verified upstream archives are cached. Bundle the current JS and protocol every run.
+          key: linux-archives-${{ hashFiles('tools/linux*.sha256', 'tools/linux_notices.py') }}
       - run: python3 tools/build.py index
-      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: node_modules/.bin/playwright install --with-deps chromium
       - run: npm test
-      - uses: actions/upload-artifact@v4
+      - name: Restore the last published site for the upgrade and rollback check
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: gh-pages
+          path: build/previous
+          persist-credentials: false
+      - run: npm run test:upgrade
+        env:
+          NIMPLAY_PREVIOUS_SITE: build/previous
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         with:
           name: site
-          path: public
+          path: dist
           retention-days: 1
 
   deploy:
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-    needs: test
+    needs: [test, advisories]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: site
-          path: public
-      - uses: peaceiris/actions-gh-pages@v4
+          path: dist
+      - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./public
+          publish_dir: ./dist

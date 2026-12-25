@@ -1,15 +1,16 @@
 """Build the optional Linux ARM64 runtime. No target executables run on the host."""
-from concurrent.futures import ThreadPoolExecutor
+
 import gzip
 import io
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
-from common import BUILD, ROOT, fetch
 import linux_notices
+from common import BUILD, ROOT, fetch
 
 MODULES = ROOT / 'node_modules'
 PINS = ROOT / 'tools/linux.sha256'
@@ -19,10 +20,20 @@ CACHE = BUILD / 'linux'
 def bundle(entry, name):
     # All executable bytes come from the verified package, including wland's
     # WASM. Do not bundle the optional Vulkan or remote-client entry points.
-    return subprocess.check_output([
-        MODULES / '.bin/esbuild', entry, '--bundle', '--minify', '--log-level=warning',
-        '--global-name=' + name, '--define:import.meta.url=self.location.href',
-        '--external:./_chunks/vk-*.mjs', '--external:./client.mjs'], cwd=ROOT)
+    return subprocess.check_output(
+        [
+            MODULES / '.bin/esbuild',
+            entry,
+            '--bundle',
+            '--minify',
+            '--log-level=warning',
+            '--global-name=' + name,
+            '--define:import.meta.url=self.location.href',
+            '--external:./_chunks/vk-*.mjs',
+            '--external:./client.mjs',
+        ],
+        cwd=ROOT,
+    )
 
 
 def kernels(folder):
@@ -78,8 +89,9 @@ def sdl3(work, packages):
         dest = src / key.split('@')[0]
         dest.mkdir(parents=True)
         archive = linux_notices.source_archive(source)
-        subprocess.run(['bsdtar', '--no-same-owner', '--strip-components', '1',
-                        '-xf', archive, '-C', dest], check=True)
+        subprocess.run(
+            ['bsdtar', '--no-same-owner', '--strip-components', '1', '-xf', archive, '-C', dest], check=True
+        )
 
     sdk = work / 'linux'
     display = work / 'display/usr'
@@ -88,23 +100,59 @@ def sdl3(work, packages):
         folder = src / ('sdl3_' + name)
         soname = f'libSDL3_{name}.so.0'
         files = sorted(path for path in (folder / 'src').glob('*.c') if path.name != 'IMG_xxx.c')
-        extra = ([lib / 'libfreetype.so.6'] if name == 'ttf' else
-                 ['-DUSE_STBIMAGE', '-DLOAD_PNG', '-DLOAD_JPG', '-DLOAD_BMP', '-DSAVE_PNG=0', '-DSAVE_JPG=0'])
-        subprocess.run(['clang', '--target=aarch64-linux-musl', '--sysroot=' + str(sdk),
-                        '-fuse-ld=lld', '-nostdlib', '-shared', '-fPIC', '-Oz', '-fvisibility=hidden',
-                        '-s', f'-Wl,-soname,{soname},-z,defs', '-o', lib / soname,
-                        '-I', src / 'sdl3/include', '-I', folder / 'include', '-I', display / 'include/freetype2',
-                        *files, *extra, lib / 'libSDL3.so.0', sdk / 'lib/libc.musl-aarch64.so.1'], check=True)
+        extra = (
+            [lib / 'libfreetype.so.6']
+            if name == 'ttf'
+            else ['-DUSE_STBIMAGE', '-DLOAD_PNG', '-DLOAD_JPG', '-DLOAD_BMP', '-DSAVE_PNG=0', '-DSAVE_JPG=0']
+        )
+        subprocess.run(
+            [
+                'clang',
+                '--target=aarch64-linux-musl',
+                '--sysroot=' + str(sdk),
+                '-fuse-ld=lld',
+                '-nostdlib',
+                '-shared',
+                '-fPIC',
+                '-Oz',
+                '-fvisibility=hidden',
+                '-s',
+                f'-Wl,-soname,{soname},-z,defs',
+                '-o',
+                lib / soname,
+                '-I',
+                src / 'sdl3/include',
+                '-I',
+                folder / 'include',
+                '-I',
+                display / 'include/freetype2',
+                *files,
+                *extra,
+                lib / 'libSDL3.so.0',
+                sdk / 'lib/libc.musl-aarch64.so.1',
+            ],
+            check=True,
+        )
 
 
 def display(root):
     # Xwayland -shm needs GL loader libraries, but no GPU drivers. Keep
     # just the ELF dependencies and the X11 libraries SDL opens at runtime.
     lib = root / 'usr/lib'
-    pending = ['libSDL2-2.0.so.0', 'libSDL3_ttf.so.0', 'libSDL3_image.so.0',
-               'libX11.so.6', 'libXext.so.6', 'libXcursor.so.1',
-               'libXi.so.6', 'libXrandr.so.2', 'libXfixes.so.3', 'libXss.so.1',
-               'libXrender.so.1', 'libX11-xcb.so.1']
+    pending = [
+        'libSDL2-2.0.so.0',
+        'libSDL3_ttf.so.0',
+        'libSDL3_image.so.0',
+        'libX11.so.6',
+        'libXext.so.6',
+        'libXcursor.so.1',
+        'libXi.so.6',
+        'libXrandr.so.2',
+        'libXfixes.so.3',
+        'libXss.so.1',
+        'libXrender.so.1',
+        'libX11-xcb.so.1',
+    ]
     keep = set()
 
     def dependencies(path):
@@ -134,9 +182,17 @@ def display(root):
         if path.is_dir() and path.name not in ('C', 'iso8859-1', 'en_US.UTF-8'):
             shutil.rmtree(path)
     relay = root / 'usr/bin/wlandr'
-    relay.write_bytes(subprocess.check_output([
-        'node', '-e', 'process.stdout.write(require("node:zlib").brotliDecompressSync('
-        'require("node:fs").readFileSync(process.argv[1])))', MODULES / 'wland/dist/wlandr-linux-arm64.br']))
+    relay.write_bytes(
+        subprocess.check_output(
+            [
+                'node',
+                '-e',
+                'process.stdout.write(require("node:zlib").brotliDecompressSync('
+                'require("node:fs").readFileSync(process.argv[1])))',
+                MODULES / 'wland/dist/wlandr-linux-arm64.br',
+            ]
+        )
+    )
     relay.chmod(0o755)
     return ['usr/bin/wlandr', 'usr/bin/Xwayland', 'usr/bin/xkbcomp', 'usr/lib', 'usr/share/X11']
 
@@ -144,16 +200,27 @@ def display(root):
 def layer(group, root, folder):
     if group == 'linux':
         # Dynamic musl, including its stddef.h instead of TinyCC's.
-        for path in ['libc.a', 'tcc/include/stddef.h', 'tcc/bcheck.o', 'tcc/bt-exe.o',
-                     'tcc/bt-log.o', 'tcc/runmain.o']:
+        for path in [
+            'libc.a',
+            'tcc/include/stddef.h',
+            'tcc/bcheck.o',
+            'tcc/bt-exe.o',
+            'tcc/bt-log.o',
+            'tcc/runmain.o',
+        ]:
             (root / 'usr/lib' / path).unlink(missing_ok=True)
         files = ['lib', 'usr/lib', 'usr/include', 'usr/bin/tcc']
     elif group == 'audio':
-        files = ['usr/share/alsa', *sorted(p.relative_to(root) for p in (root / 'usr/lib').glob('libasound.so.*'))]
+        files = [
+            'usr/share/alsa',
+            *sorted(p.relative_to(root) for p in (root / 'usr/lib').glob('libasound.so.*')),
+        ]
     else:
         files = display(root)
-    tar = subprocess.check_output(['tar', '--format=gnu', '--sort=name', '--mtime=@0',
-                                   '--owner=0', '--group=0', '-cf', '-', *files], cwd=root)
+    tar = subprocess.check_output(
+        ['tar', '--format=gnu', '--sort=name', '--mtime=@0', '--owner=0', '--group=0', '-cf', '-', *files],
+        cwd=root,
+    )
     (folder / f'{group}.tar.gz').write_bytes(gzip.compress(tar, mtime=0))
 
 
@@ -164,7 +231,9 @@ def build(folder):
     kernels(folder)
     for name, source in [('linux', 'src/linux.js'), ('display', 'src/display.js')]:
         (folder / f'{name}.js.gz').write_bytes(gzip.compress(bundle(source, 'nim' + name.title()), mtime=0))
-    (folder / 'wland.gz').write_bytes(gzip.compress((MODULES / 'wland/dist/wland.wasm').read_bytes(), mtime=0))
+    (folder / 'wland.gz').write_bytes(
+        gzip.compress((MODULES / 'wland/dist/wland.wasm').read_bytes(), mtime=0)
+    )
     with tempfile.TemporaryDirectory() as work, ThreadPoolExecutor(6) as pool:
         for group, archive in pool.map(download, PINS.read_text().splitlines()):
             root = Path(work) / group
@@ -192,6 +261,9 @@ def build(folder):
             shutil.copy(MODULES / mod / name, folder / f'{mod}-{name}')
     shutil.copy(PINS, folder)
     linux_notices.publish(folder, packages)
-    return {'core': ['linux.js.gz', 'kernel.gz', 'linux.tar.gz'],
-            'display': ['display.js.gz', 'display.tar.gz', 'wland.gz'],
-            'audio': ['audio.tar.gz'], 'smp': ['smp.gz']}
+    return {
+        'core': ['linux.js.gz', 'kernel.gz', 'linux.tar.gz'],
+        'display': ['display.js.gz', 'display.tar.gz', 'wland.gz'],
+        'audio': ['audio.tar.gz'],
+        'smp': ['smp.gz'],
+    }
