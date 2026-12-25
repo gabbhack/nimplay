@@ -49,6 +49,30 @@ test('Release: distribute the project and bundled frontend licenses', async () =
   }
 });
 
+test('Release: hash the final editor and archive assets and preserve their notices', async () => {
+  const script = await readFile(resolve(root, 'sw.js'), 'utf8');
+  const files = JSON.parse(script.split('const files = ')[1].split(';')[0]);
+  for (const [file, hash] of Object.entries(files)) {
+    const bytes = await readFile(resolve(root, file));
+    assert.equal('sha256-' + createHash('sha256').update(bytes).digest('base64'), hash, file);
+  }
+  for (const file of [
+    'codemirror/lib/codemirror.js',
+    'codemirror/lib/codemirror.css',
+    'codemirror/mode/nim/nim.js',
+    'compilers/fflate.js',
+  ]) {
+    const source = await readFile(resolve('public', file), 'utf8');
+    const copy = await readFile(resolve(root, file), 'utf8');
+    assert.ok(files[file] && copy.length < source.length, file);
+    if (file.endsWith('/codemirror.js')) assert.ok(copy.startsWith(source.split('\n', 2).join('\n')));
+  }
+  assert.deepEqual(
+    await readFile(resolve(root, 'compilers/LICENSE-fflate')),
+    await readFile('node_modules/fflate/LICENSE'),
+  );
+});
+
 test('Release: an embedded playground loads below a path prefix', async (t) => {
   const page = await open(t);
   await installFirst(page);
