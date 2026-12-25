@@ -4,9 +4,7 @@ import type { initNavigation } from './navigation.ts';
 interface Commands {
   navigation: ReturnType<typeof initNavigation>;
   format: () => Promise<void>;
-  share: () => Promise<string>;
-  copy: (text: string, message: string) => Promise<void>;
-  notice: (message: string) => void;
+  embed: () => Promise<void>;
   view: (name: 'editor') => void;
   signal: AbortSignal;
 }
@@ -33,7 +31,14 @@ if (!theme && !embedded) {
 setTheme(theme);
 if (embedded) root.dataset.embed = '';
 
-export function initCommands({ navigation, format, share, copy, notice, view, signal }: Commands) {
+export function embedCode(link: string) {
+  const url = new URL(link);
+  url.search = new URLSearchParams({ embed: '1', theme: root.dataset.theme ?? 'dark' }).toString();
+  const src = url.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+  return `<iframe title="Nim Playground" src="${src}" width="100%" height="600" loading="lazy"></iframe>`;
+}
+
+export function initCommands({ navigation, format, embed, view, signal }: Commands) {
   const dialog = $('#command-palette', HTMLDialogElement),
     search = $('#command-search', HTMLInputElement),
     list = $('#command-list');
@@ -48,19 +53,6 @@ export function initCommands({ navigation, format, share, copy, notice, view, si
       } catch {
         /* For this page only. */
       }
-    }
-  }
-  async function embed() {
-    try {
-      const url = new URL(await share());
-      url.search = new URLSearchParams({ embed: '1', theme: root.dataset.theme ?? 'dark' }).toString();
-      const src = url.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
-      await copy(
-        `<iframe title="Nim Playground" src="${src}" width="100%" height="600" loading="lazy"></iframe>`,
-        'Embed code copied',
-      );
-    } catch (error) {
-      notice(error instanceof Error ? error.message : String(error));
     }
   }
 

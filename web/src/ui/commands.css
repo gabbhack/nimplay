@@ -152,7 +152,7 @@ kbd {
     background: var(--canvas);
     border-color: var(--line);
   }
-  #notice {
+  .notice {
     color: white;
   }
   #hints .active,

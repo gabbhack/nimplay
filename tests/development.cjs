@@ -1,4 +1,4 @@
-module.exports = ({ test, assert, open, packages, setSource }) => {
+module.exports = ({ sharedProject, test, assert, open, packages, setSource }) => {
   const tips = packages.filter((pkg) => pkg.revision);
   const stable = packages.find((pkg) => pkg.engine === 'Nim' && !pkg.revision);
   const devel = tips.find((pkg) => pkg.id === 'devel');
@@ -49,19 +49,24 @@ module.exports = ({ test, assert, open, packages, setSource }) => {
       }
       await page.evaluate(() => {
         navigator.clipboard.writeText = async (url) => {
-          window.link = url;
+          window.copiedURL = url;
         };
       });
       await page.click('#share');
-      await page.waitForFunction(() => window.link);
-      const url = new URL(await page.evaluate(() => window.link));
-      const params = new URLSearchParams(url.hash.slice(1));
-      const options = JSON.parse(Buffer.from(params.get('o'), 'base64url'));
+      await page.waitForFunction(() => window.copiedURL);
+      const url = new URL(await page.evaluate(() => window.copiedURL));
+      const { selected } = await sharedProject(url);
+      assert.deepEqual(
+        selected.map((p) => p.id),
+        ids,
+      );
+      const options = selected.map(({ revision }) => ({ revision }));
       assert.deepEqual(
         options.map((o) => o.revision),
         tips.map((pkg) => pkg.revision),
       );
       options[0].revision = 'b'.repeat(40);
+      const params = new URLSearchParams({ v: ids.join(',') });
       params.set('o', Buffer.from(JSON.stringify(options)).toString('base64url'));
       const other = await open(t, '#' + params);
       assert.match(await other.locator('.build').first().textContent(), /Saved with bbbbbbb/);
@@ -92,9 +97,9 @@ module.exports = ({ test, assert, open, packages, setSource }) => {
       await page.click('#share');
       await page.getByText('Link copied', { exact: true }).waitFor();
       const url = new URL(await page.evaluate(() => navigator.clipboard.readText()));
-      const saved = new URLSearchParams(url.hash.slice(1)).get('o');
+      const { selected } = await sharedProject(url);
       assert.deepEqual(
-        JSON.parse(Buffer.from(saved, 'base64url')).map((o) => o.revision),
+        selected.map((o) => o.revision),
         [revision, revision],
       );
     },

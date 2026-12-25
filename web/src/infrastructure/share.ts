@@ -1,3 +1,4 @@
+import { archiveTools } from './fflate.ts';
 import { denseArray, linuxMode, optionalBoolean, optionalString, record } from '../workers/requests.ts';
 import { readProject, validateInputs, type ProjectState, type Pane } from '../domain/project.ts';
 import { normalizeFlags } from '../domain/flags.ts';
@@ -73,10 +74,12 @@ function bytes(value: string) {
 function encode(data: Uint8Array) {
   let binary = '';
   for (let i = 0; i < data.length; i += 8192) binary += String.fromCharCode(...data.subarray(i, i + 8192));
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_');
+  return btoa(binary).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
 }
 
-const encodeJSON = (value: unknown) => encode(encoder.encode(JSON.stringify(value)));
+const jsonBytes = (value: unknown) => encoder.encode(JSON.stringify(value));
+const encodeJSON = (value: unknown) => encode(jsonBytes(value));
+const encodedLength = (data: Uint8Array) => Math.ceil((data.length * 4) / 3);
 const decodeJSON = (value: string | null, fallback: unknown = []): unknown =>
   value === null ? fallback : JSON.parse(decoder.decode(bytes(value)));
 
@@ -131,9 +134,41 @@ async function unpack(value: string): Promise<unknown> {
   return JSON.parse(decoder.decode(await new Blob(chunks).arrayBuffer()));
 }
 
-export async function readLink(hash: string, fallback: string) {
+// Keep the binary codec and its immutable dictionary out of initial navigation.
+function compactTools(signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const loading = Promise.all([import('./share-v1.ts'), archiveTools()]);
+  // Dynamic imports cannot be cancelled. Stop waiting so a draft or a legacy link can still be used.
+  return new Promise<Awaited<typeof loading> | undefined>((resolve) => {
+    const stop = () => finish();
+    const timer = setTimeout(stop, 10000);
+    function finish(tools?: Awaited<typeof loading>) {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
+      resolve(tools);
+    }
+    signal?.addEventListener('abort', stop, { once: true });
+    void loading.then(finish, stop);
+  });
+}
+
+export class ShareCodecUnavailable extends Error {}
+
+export async function readLink(hash: string, fallback: string, signal?: AbortSignal) {
   if (typeof hash !== 'string' || hash.length > linkLimit) throw Error('Invalid share link.');
   const params = new URLSearchParams(hash.slice(1));
+  const compact = params.get('c');
+  if (compact !== null) {
+    const [, extra] = params.keys();
+    if (extra !== undefined || !/^1\.[A-Za-z0-9_-]+$/.test(compact)) throw Error('Invalid compressed link.');
+    const data = bytes(compact.slice(2));
+    if (encode(data) !== compact.slice(2)) throw Error('Invalid compressed link.');
+    const ready = await compactTools(signal);
+    signal?.throwIfAborted();
+    if (!ready) throw new ShareCodecUnavailable();
+    const [codec, tools] = ready;
+    return validateState(codec.decompress(data, tools, payloadLimit));
+  }
   for (const key of ['b', 'z', 'files', 'i', 'v', 'f', 'o', 'flags', 'p', 'r']) {
     if (params.getAll(key).length > 1) throw Error('Conflicting project data.');
   }
@@ -175,49 +210,85 @@ export async function readLink(hash: string, fallback: string) {
   return state;
 }
 
-export async function shareURL(
-  { source, modules, selected, flags, packages, locks, inputs }: ProjectState,
-  base = location.href,
-) {
-  const url = new URL(base);
-  url.search = '';
-  // Keep short URLs compatible with the original fragment format. All user
-  // content stays after the hash, including in an embedded playground.
-  let payload;
-  if (typeof CompressionStream === 'function') {
-    const json = encoder.encode(JSON.stringify({ source, modules, inputs }));
-    if (json.length > payloadLimit) throw Error('Shared project exceeds 8 MiB.');
-    if (json.length > 1024) {
-      const compressed = new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
-      const data = new Uint8Array(await new Response(compressed).arrayBuffer());
-      if (data.length < json.length - 40) payload = 'z=' + encode(data);
-    }
-  }
-  if (!payload) {
-    payload = 'b=' + encode(encoder.encode(source));
-    if (modules.length) payload += '&files=' + encodeJSON(modules);
-    if (inputs.length) payload += '&i=' + encodeJSON(inputs);
-  }
-  const formats = selected.map((p) => p.format);
+function settings({ selected, flags, packages, locks }: ProjectState) {
+  let payload = '';
   if (selected.length) payload += '&v=' + selected.map((p) => p.id).join(',');
-  if (formats.some((f) => f !== 'run')) payload += '&f=' + formats.join(',');
-  if (selected.some((p) => p.flags || p.inherit === false || p.target || p.revision || p.linux)) {
-    payload +=
-      '&o=' +
-      encodeJSON(
-        selected.map(({ flags, inherit, target, revision, linux }) => ({
-          flags,
-          inherit,
-          target,
-          revision,
-          linux,
-        })),
-      );
-  }
+  const formats = selected.map((p) => p.format);
+  while (formats.at(-1) === 'run') formats.pop();
+  if (formats.length) payload += '&f=' + formats.join(',');
+  const options = selected.map(({ flags, inherit, target, revision, linux }) => ({
+    ...(flags && { flags }),
+    ...(inherit === false && { inherit }),
+    ...(target && { target }),
+    ...(revision && { revision }),
+    ...(linux && { linux }),
+  }));
+  while (options.length && !Object.keys(options.at(-1) ?? {}).length) options.pop();
+  if (options.length) payload += '&o=' + encodeJSON(options);
   if (flags) payload += '&flags=' + encodeURIComponent(flags);
   if (packages.length) payload += '&p=' + packages.join(',');
   if (Object.keys(locks).length) payload += '&r=' + encodeJSON(locks);
-  url.hash = payload;
+  return payload;
+}
+
+// In Unicode mode a matched surrogate is unpaired. TextEncoder would replace it with U+FFFD.
+const loneSurrogate = /[\uD800-\uDFFF]/u;
+
+export async function shareURL(
+  state: ProjectState,
+  base = location.href,
+  { legacy = false, signal }: { legacy?: boolean; signal?: AbortSignal } = {},
+) {
+  const url = new URL(base);
+  url.search = '';
+  const { source, modules, inputs } = state;
+  const rawSource = !loneSurrogate.test(source);
+  const binary =
+    !legacy &&
+    rawSource &&
+    !modules.some(([, body]) => loneSurrogate.test(body)) &&
+    !inputs.some(({ input, expected }) => loneSurrogate.test(input) || loneSurrogate.test(expected ?? '')) &&
+    !state.selected.some(({ target }) => loneSurrogate.test(target ?? ''));
+  const tools = binary ? compactTools(signal) : undefined;
+  const suffix = settings(state);
+  // Compare exact unpadded lengths before allocating any large base64 strings.
+  let parts: [string, Uint8Array][] = [];
+  let length = Infinity;
+  if (rawSource && source.length <= linkLimit) {
+    parts.push(['b=', encoder.encode(source)]);
+    if (modules.length) parts.push(['&files=', jsonBytes(modules)]);
+    if (inputs.length) parts.push(['&i=', jsonBytes(inputs)]);
+    length = parts.reduce((n, [key, data]) => n + key.length + encodedLength(data), 0);
+  }
+  const json = jsonBytes({ source, modules, ...(inputs.length && { inputs }) });
+  if (json.length <= payloadLimit && typeof CompressionStream === 'function') {
+    const stream = new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
+    const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
+    if (2 + encodedLength(compressed) < length) {
+      parts = [['z=', compressed]];
+      length = 2 + encodedLength(compressed);
+    }
+  }
+  const ready = await tools;
+  signal?.throwIfAborted();
+  let compact;
+  if (ready) {
+    const [codec, fflate] = ready;
+    try {
+      compact = await codec.compress(state, fflate, payloadLimit, signal);
+    } catch (error) {
+      // Some hosts block worker creation. Keep an available legacy link in that case.
+      if (signal?.aborted || length + suffix.length > linkLimit) throw error;
+    }
+  }
+  if (compact && 4 + encodedLength(compact) < length + suffix.length) {
+    url.hash = 'c=1.' + encode(compact);
+  } else {
+    if (json.length > payloadLimit && length > linkLimit) throw Error('Shared project exceeds 8 MiB.');
+    if (!rawSource && !parts.length) throw Error('Sharing this source requires gzip support.');
+    if (length + suffix.length > linkLimit) throw Error('Project is too large for a share link.');
+    url.hash = parts.map(([key, data]) => key + encode(data)).join('') + suffix;
+  }
   if (url.href.length > linkLimit) throw Error('Project is too large for a share link.');
   return url.href;
 }

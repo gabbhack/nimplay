@@ -116,9 +116,13 @@ export function createProject(editor: Editor) {
     refresh(main, false);
   }
 
-  function wouldDiscard(files: ReadonlyMap<string, string>) {
+  function wouldDiscard(files?: ReadonlyMap<string, string>) {
     if (!structureChanged && [...docs.values()].every((doc) => doc.isClean())) return false;
-    return files.size !== docs.size || [...docs].some(([name, doc]) => files.get(name) !== doc.getValue());
+    return (
+      !files ||
+      files.size !== docs.size ||
+      [...docs].some(([name, doc]) => files.get(name) !== doc.getValue())
+    );
   }
 
   function ask(rename: boolean) {

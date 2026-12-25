@@ -1,14 +1,15 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { asError } from '../application/run-job.ts';
+  import type { createEditor } from './editor.ts';
   import { createScan, estimate, type ScanCommands, type Row } from './regression.ts';
   import type { catalog } from '../infrastructure/compiler-cache.ts';
 
   type Compiler = Awaited<ReturnType<typeof catalog>>[number];
-  type Commands = ScanCommands & {
-    compilers: Compiler[];
-    copy: (text: string, message: string) => void;
-    notice: (message: string) => void;
-  };
+  type Commands = ScanCommands &
+    Pick<ReturnType<typeof createEditor>, 'copy'> & {
+      compilers: Compiler[];
+    };
   let commands: Commands;
   let dialog: HTMLDialogElement;
   let first: HTMLSelectElement;
@@ -95,17 +96,16 @@
     void scan.search();
   }
 
-  async function copyIssue() {
+  async function issue(signal: AbortSignal) {
     const current = scan;
     if (!current) return;
     try {
       const text = await current.issue();
-      if (scan === current) commands.copy(text, 'GitHub issue copied');
+      if (scan === current) return text;
     } catch (error) {
-      if (scan !== current) return;
-      const message = error instanceof Error ? error.message : String(error);
-      issueError = ' ' + message;
-      commands.notice(message);
+      if (scan !== current || signal.aborted) return;
+      issueError = ' ' + asError(error).message;
+      throw error;
     }
   }
 
@@ -194,7 +194,11 @@
   </div>
   <footer>
     <strong id="regression-status" role="status">{status}{issueError}</strong>
-    <button id="regression-copy" disabled={running || !rows.length} onclick={copyIssue}>
+    <button
+      id="regression-copy"
+      disabled={running || !rows.length}
+      onclick={() => commands.copy(issue, 'GitHub issue copied')}
+    >
       <svg><use href="#copy" /></svg>Copy GitHub issue
     </button>
     <button id="regression-start" class={{ running }} disabled={range.length < 2} onclick={toggle}>
