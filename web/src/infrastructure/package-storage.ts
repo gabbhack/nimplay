@@ -1,12 +1,16 @@
 import * as Schema from 'effect/Schema';
 import { PackageFailure, type InstalledGraph } from '../domain/packages.ts';
+import { packageNamePattern } from '../domain/selection.ts';
 
 export interface PackageStorage {
   initial: InstalledGraph;
-  commit: (mutate: (graph: InstalledGraph) => InstalledGraph) => Promise<InstalledGraph | null>;
+  commit: (
+    mutate: (graph: InstalledGraph) => InstalledGraph,
+    signal: AbortSignal,
+  ) => Promise<InstalledGraph | null>;
 }
 
-const packageName = Schema.String.pipe(Schema.pattern(/^\w[\w.-]{0,127}$/));
+const packageName = Schema.String.pipe(Schema.pattern(packageNamePattern));
 const entry = Schema.is(
   Schema.Struct({
     name: packageName,
@@ -40,11 +44,19 @@ function result<A>(request: IDBRequest<A>) {
 
 // Read, recheck and write in the same transaction. Only storage failures
 // permit a memory fallback. A graph conflict must reach the caller.
-function commit(db: IDBDatabase, mutate: (graph: InstalledGraph) => InstalledGraph) {
+function commit(db: IDBDatabase, mutate: (graph: InstalledGraph) => InstalledGraph, signal: AbortSignal) {
   return new Promise<InstalledGraph | null>((resolve, reject) => {
+    signal.throwIfAborted();
     let next: InstalledGraph;
     try {
       const tx = db.transaction('sources', 'readwrite');
+      signal.onabort = () => {
+        try {
+          tx.abort();
+        } catch {
+          // IndexedDB has already started committing.
+        }
+      };
       tx.oncomplete = () => resolve(next);
       tx.onabort = () => resolve(null);
       const store = tx.objectStore('sources');
@@ -65,6 +77,9 @@ function commit(db: IDBDatabase, mutate: (graph: InstalledGraph) => InstalledGra
     } catch {
       resolve(null);
     }
+  }).finally(() => {
+    signal.onabort = null;
+    signal.throwIfAborted();
   });
 }
 
@@ -78,7 +93,11 @@ export async function openPackageStorage(): Promise<PackageStorage & { close: ()
       await result(db.transaction('sources').objectStore('sources').get('installed')),
     );
     const connection = db;
-    return { initial, commit: (mutate) => commit(connection, mutate), close: () => connection.close() };
+    return {
+      initial,
+      commit: (mutate, signal) => commit(connection, mutate, signal),
+      close: () => connection.close(),
+    };
   } catch {
     db?.close();
     return { initial: new Map(), commit: () => Promise.resolve(null), close: () => {} };

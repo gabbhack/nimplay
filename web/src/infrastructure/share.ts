@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import { readProject, validateInputs, type ProjectState } from '../domain/project.ts';
 import { normalizeFlags } from '../domain/flags.ts';
-import { validateLocks, packageLimit, packageRef } from '../domain/selection.ts';
+import { validateLocks, packageLimit, packageNamePattern, packageRef } from '../domain/selection.ts';
 
 const Pane = Schema.Struct({
   id: Schema.String.pipe(Schema.pattern(/^[\w.-]{1,128}$/)),
@@ -72,7 +72,7 @@ export function validateState(value: unknown) {
   const refs = new Map<string, string | undefined>();
   for (const spec of packages) {
     const [name = '', ref, extra] = spec.split('@', 3);
-    if (!/^\w[\w.-]{0,127}$/.test(name) || extra !== undefined) throw Error('Invalid package selection.');
+    if (!packageNamePattern.test(name) || extra !== undefined) throw Error('Invalid package selection.');
     if (ref !== undefined && (ref.length > 128 || !packageRef.test(ref)))
       throw Error('Invalid package version.');
     const pin = Object.hasOwn(locks, name) ? locks[name] : undefined;

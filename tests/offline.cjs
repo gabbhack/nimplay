@@ -58,6 +58,42 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
     await page.waitForSelector('#run:enabled');
   });
 
+  test('Offline: a stale Enable button preserves a copy saved in another tab', async (t) => {
+    const page = await open(t);
+    const stale = await page.context().newPage();
+    await stale.goto(page.url());
+    await stale.waitForSelector('#run:enabled');
+    await stale.click('#manage');
+    await stale.waitForSelector('#offline:enabled');
+    await page.click('#manage');
+    await page.click('#offline');
+    await page.getByRole('button', { name: 'Disable offline' }).waitFor();
+    await page.context().route('**/*', (route) => route.abort('internetdisconnected'));
+    await page.context().setOffline(true);
+    await stale.click('#offline');
+    await stale.waitForSelector('#offline:enabled');
+    assert.equal(await stale.textContent('#offline'), 'Disable offline');
+    assert.ok(await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.active));
+    assert.ok((await stale.reload()).fromServiceWorker());
+  });
+
+  test('Offline: reopening the dialog retries an unavailable registration lookup', async (t) => {
+    const page = await open(t);
+    await page.evaluate(() => {
+      const service = navigator.serviceWorker;
+      const lookup = service.getRegistration;
+      service.getRegistration = () => {
+        service.getRegistration = lookup;
+        throw Error('Temporary failure');
+      };
+    });
+    await page.click('#manage');
+    await page.locator('#offline-status').filter({ hasText: 'requires service workers' }).waitFor();
+    await page.click('#dismiss');
+    await page.click('#manage');
+    await page.waitForSelector('#offline:enabled', { timeout: 2000 });
+  });
+
   test('Offline: a mixed release fails installation and allows a retry', async (t) => {
     const page = await open(t);
     await page.click('#manage');

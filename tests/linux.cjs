@@ -218,14 +218,14 @@ module.exports = ({
       assert.match(await row.innerText(), new RegExp(status));
       assert.doesNotMatch(await row.innerText(), /503|Retry/);
       if (file === 'nim.wasm') {
-        // Download must now install the missing SDK, not retry just the frontend.
+        // Download now installs the missing SDK and library index.
         const requested = trackPackageDownloads(page);
         await row.getByText('Download', { exact: true }).click();
         await row.getByText(/Downloaded/).waitFor();
         assert.deepEqual(
           requested.sort(),
           Object.keys(nim.files)
-            .filter((f) => nim.files[f].folder)
+            .filter((f) => nim.files[f].folder || f === 'stdlib.json')
             .sort(),
         );
       }
@@ -273,7 +273,7 @@ module.exports = ({
     assert.deepEqual(
       requested.sort(),
       Object.keys(nim.files)
-        .filter((f) => !nim.files[f].folder)
+        .filter((f) => !nim.files[f].folder && f !== 'stdlib.json')
         .sort(),
     );
     assert.match(await rows.first().innerText(), /Partial/);
@@ -302,7 +302,7 @@ module.exports = ({
     assert.deepEqual(
       requested.sort(),
       Object.keys(nim.files)
-        .filter((f) => nim.files[f].folder)
+        .filter((f) => nim.files[f].folder || f === 'stdlib.json')
         .sort(),
     );
   });
@@ -902,6 +902,24 @@ quit(7)`,
     await core.getByText('Verify', { exact: true }).click();
     await core.getByText(/Downloaded/).waitFor();
     assert.deepEqual(requested, ['kernel.gz']);
+  });
+
+  test('Linux: oversized executables report the test case copy limit before execution', async (t) => {
+    const page = await open(t, '#v=' + nim.id);
+    const result = await page.evaluate(async (id) => {
+      const { catalog } = await import(window.workspace);
+      const compiler = (await catalog(() => {})).find((p) => p.id === id);
+      const source = '{.emit: "unsigned char container[17*1024*1024] = {1};".}\necho 42';
+      return compiler.start(source, 'run', '', {
+        linux: { mode: 'single' },
+        cases: [{ input: '', expected: '42\n' }],
+      });
+    }, nim.id);
+    assert.equal(result.code, 1);
+    assert.equal(result.stderr, 'Linux executable exceeds the 16 MiB test case limit.\n');
+    assert.equal(result.output, '');
+    assert.equal(result.cases, undefined);
+    assert.ok(!result.truncated);
   });
 
   test('Linux: enforce the combined output limit even in a set of test cases', async (t) => {

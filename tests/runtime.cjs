@@ -20,6 +20,11 @@ module.exports = ({ test, assert, open, run, setSource, nim, nimony }) => {
       assert.doesNotMatch(await pane.locator('.wasm-bar span').textContent(), /Run/);
     }
     assert.ok(!requests.some((url) => url.includes('/wabt/')));
+    if (nimony) {
+      await page.click('#manage');
+      const row = page.locator('#inventory .entry').filter({ hasText: 'Nimony' }).first();
+      assert.match(await row.locator('span').textContent(), /^Downloaded · /);
+    }
   });
 
   test('WAT disassembles the downloadable module without starting it', async (t) => {

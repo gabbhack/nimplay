@@ -157,6 +157,19 @@ async function repositoryFiles(repo: string, signal: AbortSignal, revision?: str
   const key = `${repo}@${target}`;
   const cached = immutable && trees.get(key);
   if (cached) return cached;
+
+  async function fallback(reason: string) {
+    try {
+      return remember(repo, await cdnFiles(repo, signal, revision || ref));
+    } catch (error) {
+      signal.throwIfAborted();
+      throw new PackageFailure(
+        `${reason} jsDelivr fallback failed: ${error instanceof Error ? error.message : String(error)}`,
+        'Retry',
+      );
+    }
+  }
+
   let response;
   try {
     response = await get(
@@ -171,19 +184,16 @@ async function repositoryFiles(repo: string, signal: AbortSignal, revision?: str
       (error.status !== 403 && error.status !== 429)
     )
       throw error;
-    try {
-      return remember(repo, await cdnFiles(repo, signal, revision || ref));
-    } catch (fallback) {
-      signal.throwIfAborted();
-      throw new PackageFailure(
-        `${error.message} jsDelivr fallback failed: ${fallback instanceof Error ? fallback.message : String(fallback)}`,
-        'Retry',
-      );
-    }
+    return fallback(error.message);
   }
   const { tree, sha, truncated } = readTree(await response.json());
   if (truncated || !commit.test(sha)) throw Error('Incomplete Git tree.');
-  if (revision && sha !== revision) throw Error('GitHub returned a different revision.');
+  if (revision && sha !== revision) {
+    // A CDN commit pin may outlive its direct selection. Verify that exact commit.
+    const reason = 'GitHub returned a different revision.';
+    if (immutable && (!ref || revision === ref)) return fallback(reason);
+    throw Error(reason);
+  }
   const result = {
     base: `${raw}/${repo}/${sha}`,
     sha,

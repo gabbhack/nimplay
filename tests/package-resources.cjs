@@ -8,7 +8,7 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
   const listing = (ref) => `https://data.jsdelivr.com/v1/packages/gh/${repo}@${ref}?structure=flat`;
   const raw = (ref, path) => `https://raw.githubusercontent.com/${repo}/${ref}/${path}`;
   const headers = { 'access-control-allow-origin': '*' };
-  const index = ['kit', 'helper'].map((name) => ({
+  const index = ['kit', 'helper', 'extra'].map((name) => ({
     name,
     method: 'git',
     url: `https://github.com/example/${name}`,
@@ -23,7 +23,7 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
     const page = await open(t, fragment);
     const requests = [];
     responses.set(registry, { json: index });
-    await page.route(/^https:\/\//, (route) => {
+    await page.context().route(/^https:\/\//, (route) => {
       const url = route.request().url();
       requests.push(url);
       return route.fulfill({ headers, ...(responses.get(url) || { status: 404 }) });
@@ -36,12 +36,12 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
     return { page, requests, download, remove, error };
   }
 
-  function github(responses, name, files, ref = 'HEAD') {
+  function github(responses, name, files, ref = 'HEAD', revision = sha) {
     const tree = Object.entries(files).map(([path, body]) => {
-      responses.set(new URL(`https://raw.githubusercontent.com/${name}/${sha}/${path}`).href, { body });
+      responses.set(new URL(`https://raw.githubusercontent.com/${name}/${revision}/${path}`).href, { body });
       return { type: 'blob', path, size: Buffer.byteLength(body) };
     });
-    responses.set(api(name, ref), { json: { tree, sha } });
+    responses.set(api(name, ref), { json: { tree, sha: revision } });
     return tree;
   }
 
@@ -254,6 +254,95 @@ proc show*() =
     await page.locator('#package-status').filter({ hasText: '0 installed' }).waitFor();
   });
 
+  for (const [first, second] of [
+    ['Util', 'util'],
+    ['util', 'Util'],
+  ]) {
+    test(`Packages: an external ${first} pin survives installing ${second} through another root`, async (t) => {
+      const responses = new Map();
+      for (const [root, name] of Object.entries({ kit: first, helper: second })) {
+        const files = {
+          [root + '.nimble']: `requires "https://github.com/other/${name}"`,
+          [root + '.nim']: 'discard',
+        };
+        for (const ref of ['HEAD', sha]) {
+          github(responses, 'example/' + root, files, ref);
+          github(responses, 'other/' + name, { 'util.nim': 'discard' }, ref);
+        }
+      }
+      const { page, requests, download, remove } = await setup(t, '#b=', responses);
+      let approvals = 0;
+      page.on('dialog', (dialog) => {
+        approvals++;
+        return dialog.accept();
+      });
+      await download();
+      await remove.waitFor();
+      async function installHelper(target) {
+        const row = target.locator('#package-list .entry').filter({ hasText: 'example/helper' });
+        await row.getByText('Download', { exact: true }).click();
+        await row.getByText('Remove', { exact: true }).waitFor();
+      }
+      await installHelper(page);
+      assert.equal(approvals, 1);
+      assert.ok(!requests.includes(api('other/' + second)));
+      const state = await snapshot(page);
+      assert.deepEqual(state.names, ['kit', 'helper', first]);
+      assert.deepEqual(state.locks, { kit: sha, helper: sha, [first]: sha });
+
+      // On another device install the second root first, using only the saved pin.
+      const pins = Buffer.from(JSON.stringify(state.locks)).toString('base64url');
+      const fresh = await setup(t, '#b=&p=kit,helper&r=' + pins, responses);
+      fresh.page.once('dialog', (dialog) => dialog.accept());
+      await installHelper(fresh.page);
+      assert.ok(fresh.requests.includes(api('other/' + second, sha)));
+      assert.deepEqual((await snapshot(fresh.page)).locks, state.locks);
+    });
+  }
+
+  for (const action of ['Retry', 'Download', 'Remove']) {
+    test(`Packages: ${action} keeps the external pin when another tab cached a different spelling`, async (t) => {
+      const responses = new Map();
+      const pin = 'b'.repeat(40);
+      const kit = { 'kit.nimble': 'requires "https://github.com/other/Util"', 'kit.nim': 'discard' };
+      for (const ref of [sha, 'HEAD']) github(responses, repo, kit, ref);
+      github(responses, 'example/helper', {
+        'helper.nimble': 'requires "https://github.com/other/util"',
+        'helper.nim': 'discard',
+      });
+      github(responses, 'example/extra', { 'extra.nim': 'discard' });
+      github(responses, 'other/util', { 'util.nim': 'discard' });
+      github(responses, 'other/Util', { 'util.nim': 'echo 1' }, pin, pin);
+      const pins = Buffer.from(JSON.stringify({ kit: sha, Util: pin })).toString('base64url');
+      const { page, download, remove, error } = await setup(t, '#b=&p=kit&r=' + pins, responses);
+      const other = await page.context().newPage();
+      const row = (tab, name) => tab.locator('#package-list .entry').filter({ hasText: 'example/' + name });
+      async function install(tab, name) {
+        await row(tab, name).getByText('Download', { exact: true }).click();
+        await row(tab, name).getByText('Remove', { exact: true }).waitFor();
+      }
+      if (action === 'Remove') await install(page, 'extra');
+      await other.goto(page.url().split('#')[0] + '#b=');
+      await other.click('#packages');
+      other.once('dialog', (dialog) => dialog.accept());
+      await install(other, 'helper');
+      if (action === 'Retry') {
+        page.once('dialog', (dialog) => dialog.accept());
+        await download();
+        await error('installed in another tab');
+        await download();
+      } else {
+        await install(other, 'kit');
+        await row(page, 'extra').getByText(action, { exact: true }).click();
+      }
+      await remove.waitFor();
+      const state = await snapshot(page);
+      assert.equal(state.locks.util, pin);
+      assert.ok(!state.names.includes('util'));
+      await page.getByText('Replace', { exact: true }).waitFor();
+    });
+  }
+
   test('Packages: reject computed installExt and identify file and byte limits before downloading resources', async (t) => {
     const responses = new Map();
     github(responses, repo, { 'kit.nimble': 'installExt = @["nim"] & extras', 'kit.nim': 'discard' });
@@ -424,8 +513,35 @@ proc show*() =
       await download();
       await remove.waitFor();
       const { locks } = await snapshot(page);
-      if (ref === sha) assert.equal(locks.kit, sha);
-      else {
+      if (ref === sha) {
+        assert.equal(locks.kit, sha);
+        // A commit can point to a tree whose ID differs from the CDN's commit pin.
+        responses.set(api(repo, ref), { json: { sha: 'a'.repeat(40), tree: [] } });
+        const pin = Buffer.from(JSON.stringify(locks)).toString('base64url');
+        const fresh = await setup(t, `#b=&p=kit@${ref}&r=${pin}`, responses);
+        await fresh.download();
+        await fresh.remove.waitFor();
+        assert.deepEqual(await snapshot(fresh.page), { names: ['kit'], locks });
+        assert.ok(fresh.requests.includes(listing(ref)));
+        assert.ok(!fresh.requests.some((url) => url.includes('HEAD')));
+
+        // Removing the direct selection keeps the pin when a parent still needs kit.
+        github(
+          responses,
+          'example/helper',
+          { 'helper.nimble': 'requires "kit"', 'helper.nim': 'discard' },
+          sha,
+        );
+        const pins = { helper: sha, ...locks };
+        const shared = Buffer.from(JSON.stringify(pins)).toString('base64url');
+        const indirect = await setup(t, `#b=&p=helper&r=${shared}`, responses);
+        const helper = indirect.page.locator('#package-list .entry').filter({ hasText: 'example/helper' });
+        await helper.getByText('Download', { exact: true }).click();
+        await helper.getByText('Remove', { exact: true }).waitFor();
+        assert.deepEqual(await snapshot(indirect.page), { names: ['helper', 'kit'], locks: pins });
+        assert.ok(indirect.requests.includes(listing(ref)));
+        assert.ok(!indirect.requests.some((url) => url.includes('HEAD')));
+      } else {
         assert.match(locks.kit, /^tag-v1\.2\.3:[a-f0-9]{64}$/);
         await remove.click();
         await page.locator('#package-status').filter({ hasText: '0 installed' }).waitFor();

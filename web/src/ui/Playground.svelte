@@ -95,7 +95,11 @@
       });
       return actions.load();
     }
-    void import('../workspace.ts').then(launch);
+    void import('../workspace.ts').then(launch).catch(() => {
+      if (signal.aborted) return;
+      screen = { ...screen, failure: 'Could not load the workspace. Reload the page.' };
+      ui.view('results');
+    });
     return () => controller.abort();
   });
 </script>

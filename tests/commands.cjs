@@ -46,6 +46,23 @@ module.exports = ({ test, assert, open, run, source, setSource, packages }) => {
     assert.ok(await page.isVisible('#flag-settings'));
   });
 
+  test('Commands: the embed link opens the edited project when the catalog fails', async (t) => {
+    const page = await open(t);
+    const id = packages[0].id;
+    await page.route('**/compilers/index.json', (route) => route.fulfill({ status: 404 }));
+    await page.goto(page.url() + '?embed=1&theme=light#b=ZWNobyAyMg&v=' + id + '&flags=-d:demo');
+    await page.getByText('Compiler catalog unavailable.', { exact: false }).first().waitFor();
+    await setSource(page, 'echo "embed"');
+    const opened = page.context().waitForEvent('page');
+    await page.click('.brand');
+    const full = await opened;
+    await full.waitForSelector('#run:enabled');
+    assert.equal(new URL(full.url()).search, '');
+    assert.equal(await source(full), 'echo "embed"');
+    assert.equal(await full.inputValue('.compiler'), id);
+    assert.equal(await full.getAttribute('#flags', 'title'), '-d:demo');
+  });
+
   test('Commands: embed preserves a runnable project without reading or overwriting local drafts', async (t) => {
     const page = await open(t);
     const code = 'when not declared(echo): import std/syncio\necho "<Nim & WASM>"';
