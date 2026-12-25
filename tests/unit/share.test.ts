@@ -73,6 +73,35 @@ void test('tiny programs keep their shorter original fragment', async () => {
   assert.equal(await shareURL(state, base), 'https://test.invalid/prefix/#b=ZWNobyA0Mg&v=2.4.4');
 });
 
+void test('the binary and gzip payloads each have their own 8 MiB allowance', async () => {
+  const source = 'echo "hello!"\n'.repeat(500000);
+  const state = { ...project, source, modules: [], inputs: [] };
+  const compact = new URL(await shareURL(state, base));
+  assert.match(compact.hash, /^#c=1\./);
+  assert.ok((await readLink(compact.hash, '')).files.get('main.nim') === source);
+  await assert.rejects(shareURL(state, base, { legacy: true }), /8 MiB/);
+
+  const nearLimit = { ...state, source: 'a'.repeat(8 * 1024 * 1024 - 40) };
+  const gzip = new URL(await shareURL(nearLimit, base));
+  assert.match(gzip.hash, /^#z=/);
+  assert.ok((await readLink(gzip.hash, '')).files.get('main.nim') === nearLimit.source);
+  await assert.rejects(shareURL({ ...state, source: 'a'.repeat(8 * 1024 * 1024) }, base), /8 MiB/);
+});
+
+void test('unpaired UTF-16 surrogates survive sharing without replacement characters', async () => {
+  for (const change of [
+    { inputs: [{ input: 'a', expected: '\ud800' }] },
+    { inputs: [{ input: '\udfff' }] },
+    { modules: [['lib.nim', '\ud800!'] as [string, string]] },
+    { selected: [{ id: '2.4.4', format: 'macro', target: '\ud800' }] },
+    { source: '\udc00' },
+  ]) {
+    const state = { ...project, ...change };
+    const { hash } = new URL(await shareURL(state, base));
+    assert.deepEqual(await readLink(hash, ''), validateState(state));
+  }
+});
+
 void test('reject malformed, conflicting and unsupported compact links', async () => {
   const valid = new URL(await shareURL(project, base)).hash;
   for (const hash of [

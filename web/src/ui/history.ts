@@ -1,5 +1,5 @@
 import { examples } from '../examples/index.ts';
-import { readLink, validateState } from '../infrastructure/share.ts';
+import { readLink, ShareCodecUnavailable, validateState } from '../infrastructure/share.ts';
 import { historyEntry, type projectStorage } from '../infrastructure/projects.ts';
 import type { Workspace } from './workspace.svelte.ts';
 import type { createEditor } from './editor.ts';
@@ -79,6 +79,7 @@ export function projectHistory(
   }
 
   async function navigate(): Promise<void> {
+    workspace.shareUnavailable = false;
     // A cancelled Back/Forward returns to the current entry.
     const destination = location.href;
     const entry = historyEntry().nimplayPosition;
@@ -89,13 +90,22 @@ export function projectHistory(
     }
     if (currentUrl) workspace.restored = false;
     const next = typeof entry === 'number' ? entry : currentUrl ? position + 1 : 0;
-    let link;
+    let link,
+      unavailable = false;
     try {
       link = await readLink(location.hash, examples.squares);
-    } catch {
-      notice('Invalid share link');
+    } catch (error) {
+      unavailable = error instanceof ShareCodecUnavailable;
     }
     if (signal.aborted || location.href !== destination || historyEntry().nimplayPosition !== entry) return;
+    if (unavailable) {
+      // Keep the destination intact for reload. Never attach the old editor to this URL.
+      projects?.flush();
+      workspace.restored = undefined;
+      workspace.shareUnavailable = true;
+      return;
+    }
+    if (!link) notice('Invalid share link');
     if (!link && !currentUrl && location.hash) {
       history.replaceState(history.state, '', location.href.split('#')[0]);
       return navigate();

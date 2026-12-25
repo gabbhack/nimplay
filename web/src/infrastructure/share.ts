@@ -136,18 +136,23 @@ async function unpack(value: string): Promise<unknown> {
 
 // Keep the binary codec and its immutable dictionary out of initial navigation.
 function compactTools() {
-  return Promise.all([import('./share-v1.ts'), archiveTools()]);
+  return Promise.all([import('./share-v1.ts'), archiveTools()]).catch(() => undefined);
 }
+
+export class ShareCodecUnavailable extends Error {}
 
 export async function readLink(hash: string, fallback: string) {
   if (typeof hash !== 'string' || hash.length > linkLimit) throw Error('Invalid share link.');
   const params = new URLSearchParams(hash.slice(1));
   const compact = params.get('c');
   if (compact !== null) {
-    if (params.size !== 1 || !/^1\.[A-Za-z0-9_-]+$/.test(compact)) throw Error('Invalid compressed link.');
+    const [, extra] = params.keys();
+    if (extra !== undefined || !/^1\.[A-Za-z0-9_-]+$/.test(compact)) throw Error('Invalid compressed link.');
     const data = bytes(compact.slice(2));
     if (encode(data) !== compact.slice(2)) throw Error('Invalid compressed link.');
-    const [codec, tools] = await compactTools();
+    const ready = await compactTools();
+    if (!ready) throw new ShareCodecUnavailable();
+    const [codec, tools] = ready;
     return validateState(codec.decompress(data, tools, payloadLimit));
   }
   for (const key of ['b', 'z', 'files', 'i', 'v', 'f', 'o', 'flags', 'p', 'r']) {
@@ -212,22 +217,37 @@ function settings({ selected, flags, packages, locks }: ProjectState) {
   return payload;
 }
 
-export async function shareURL(state: ProjectState, base = location.href, { legacy = false } = {}) {
+// In Unicode mode a matched surrogate is unpaired. TextEncoder would replace it with U+FFFD.
+const loneSurrogate = /[\uD800-\uDFFF]/u;
+
+export async function shareURL(
+  state: ProjectState,
+  base = location.href,
+  { legacy = false, signal }: { legacy?: boolean; signal?: AbortSignal } = {},
+) {
   const url = new URL(base);
   url.search = '';
   const { source, modules, inputs } = state;
-  const json = jsonBytes({ source, modules, ...(inputs.length && { inputs }) });
-  if (json.length > payloadLimit) throw Error('Shared project exceeds 8 MiB.');
-
-  // A stale tab may have lost access to a lazy asset. Legacy sharing still works.
-  const tools = legacy ? null : compactTools().catch(() => null);
+  const rawSource = !loneSurrogate.test(source);
+  const binary =
+    !legacy &&
+    rawSource &&
+    !modules.some(([, body]) => loneSurrogate.test(body)) &&
+    !inputs.some(({ input, expected }) => loneSurrogate.test(input) || loneSurrogate.test(expected ?? '')) &&
+    !state.selected.some(({ target }) => loneSurrogate.test(target ?? ''));
+  const tools = binary ? compactTools() : undefined;
   const suffix = settings(state);
   // Compare exact unpadded lengths before allocating any large base64 strings.
-  let parts: [string, Uint8Array][] = [['b=', encoder.encode(source)]];
-  if (modules.length) parts.push(['&files=', jsonBytes(modules)]);
-  if (inputs.length) parts.push(['&i=', jsonBytes(inputs)]);
-  let length = parts.reduce((n, [key, data]) => n + key.length + encodedLength(data), 0);
-  if (typeof CompressionStream === 'function') {
+  let parts: [string, Uint8Array][] = [];
+  let length = Infinity;
+  if (rawSource && source.length <= linkLimit) {
+    parts.push(['b=', encoder.encode(source)]);
+    if (modules.length) parts.push(['&files=', jsonBytes(modules)]);
+    if (inputs.length) parts.push(['&i=', jsonBytes(inputs)]);
+    length = parts.reduce((n, [key, data]) => n + key.length + encodedLength(data), 0);
+  }
+  const json = jsonBytes({ source, modules, ...(inputs.length && { inputs }) });
+  if (json.length <= payloadLimit && typeof CompressionStream === 'function') {
     const stream = new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
     const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
     if (2 + encodedLength(compressed) < length) {
@@ -236,11 +256,25 @@ export async function shareURL(state: ProjectState, base = location.href, { lega
     }
   }
   const ready = await tools;
-  const compact = ready?.[0].compress(state, ready[1], payloadLimit);
-  url.hash =
-    compact && 4 + encodedLength(compact) < length + suffix.length
-      ? 'c=1.' + encode(compact)
-      : parts.map(([key, data]) => key + encode(data)).join('') + suffix;
+  signal?.throwIfAborted();
+  let compact;
+  if (ready) {
+    const [codec, fflate] = ready;
+    try {
+      compact = await codec.compress(state, fflate, payloadLimit, signal);
+    } catch (error) {
+      // Some hosts block worker creation. Keep an available legacy link in that case.
+      if (signal?.aborted || length + suffix.length > linkLimit) throw error;
+    }
+  }
+  if (compact && 4 + encodedLength(compact) < length + suffix.length) {
+    url.hash = 'c=1.' + encode(compact);
+  } else {
+    if (json.length > payloadLimit && length > linkLimit) throw Error('Shared project exceeds 8 MiB.');
+    if (!rawSource && !parts.length) throw Error('Sharing this source requires gzip support.');
+    if (length + suffix.length > linkLimit) throw Error('Project is too large for a share link.');
+    url.hash = parts.map(([key, data]) => key + encode(data)).join('') + suffix;
+  }
   if (url.href.length > linkLimit) throw Error('Project is too large for a share link.');
   return url.href;
 }

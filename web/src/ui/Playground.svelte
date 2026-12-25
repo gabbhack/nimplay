@@ -365,7 +365,12 @@
     </div>
   </form>
 </dialog>
-<div id="notice" role="status" hidden></div>
+{#if workspace.shareUnavailable}
+  <div class="notice" role="alert">
+    Could not load the shared project. <button onclick={() => location.reload()}>Reload to retry</button>
+  </div>
+{/if}
+<div id="notice" class="notice" role="status" hidden></div>
 
 <Packages bind:this={packagesView} />
 <Flags bind:this={flagDialog} save={actions?.applyFlags} />
