@@ -156,6 +156,105 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     });
   }
 
+  async function writeCache(page, packages) {
+    await page.evaluate(
+      (entries) =>
+        new Promise((resolve, reject) => {
+          const request = indexedDB.open('nimplay-packages');
+          request.onerror = reject;
+          request.onsuccess = () => {
+            const tx = request.result.transaction('sources', 'readwrite');
+            tx.objectStore('sources').put(new Map(entries.map((pkg) => [pkg.name, pkg])), 'installed');
+            tx.oncomplete = () => {
+              request.result.close();
+              resolve();
+            };
+            tx.onabort = reject;
+          };
+        }),
+      packages.map((pkg) => ({
+        sha: previous,
+        repo: 'example/' + pkg.name,
+        dependencies: [],
+        files: [],
+        size: 0,
+        ...pkg,
+      })),
+    );
+  }
+
+  for (const kind of ['legacy', 'invalid', 'missing']) {
+    test(`Locks: preserve unrelated roots and pins beside ${kind} cached dependencies`, async (t) => {
+      const first = await open(t, '#b=');
+      await repositories(first);
+      await first.click('#packages');
+      const legacy = kind === 'legacy';
+      const leaf = legacy ? 'x'.repeat(129) : 'leaf';
+      await writeCache(first, [
+        { name: 'greeting', sha: pins.greeting, direct: true, dependencies: ['common'] },
+        { name: 'common', sha: pins.common, dependencies: [leaf] },
+        ...(kind === 'missing'
+          ? []
+          : [{ name: leaf, files: legacy ? [] : [{ path: 'lib.nim', data: 'not a Blob' }] }]),
+        { name: 'extra', direct: true },
+      ]);
+      const other = await first.context().newPage();
+      const requests = await repositories(other);
+      const locks = { greeting: pins.greeting, common: pins.common, extra: previous };
+      await other.goto(
+        first.url() + '&p=greeting,extra&r=' + Buffer.from(JSON.stringify(locks)).toString('base64url'),
+      );
+      await other.waitForSelector('#run:enabled');
+      assert.deepEqual(await state(other), { names: ['greeting', 'extra'], locks, mounted: ['extra'] });
+      assert.deepEqual(requests, []);
+      await other.click('#packages');
+      const message = legacy ? /older release/ : /Invalid or incomplete/;
+      assert.match(await other.textContent('#package-manager'), message);
+      await row(first, 'greeting').getByText('Download').click();
+      await first.locator('#package-status.failed').filter({ hasText: message }).waitFor();
+      await other.reload();
+      await other.waitForSelector('#run:enabled');
+      assert.deepEqual(await state(other), { names: ['greeting', 'extra'], locks, mounted: ['extra'] });
+      await other.click('#packages');
+      assert.match(await other.textContent('#package-manager'), message);
+    });
+  }
+
+  test('Locks: legacy records count against limits before downloading source files', async (t) => {
+    const page = await open(t, '#b=');
+    const requests = await repositories(page);
+    await writeCache(page, [
+      { name: 'x'.repeat(129), direct: true },
+      ...Array.from({ length: 127 }, (_, i) => ({ name: 'kit' + i, direct: true })),
+    ]);
+    await page.reload();
+    await page.click('#packages');
+    await page.fill('#package-search', 'extra');
+    await row(page, 'extra').getByText('Download').click();
+    await page.locator('#package-status.failed').filter({ hasText: 'Package limit' }).waitFor();
+    assert.deepEqual(requests, [registry, tree('extra', 'HEAD')]);
+  });
+
+  test('Locks: an unrelated removal keeps dependencies of older cached packages', async (t) => {
+    const page = await open(t, '#b=&p=extra');
+    await repositories(page);
+    await writeCache(page, [
+      { name: 'x'.repeat(129), direct: true, dependencies: ['common'] },
+      { name: 'common', dependencies: ['leaf'] },
+      { name: 'leaf' },
+      { name: 'extra', direct: true },
+    ]);
+    await page.reload();
+    await page.click('#packages');
+    await row(page, 'extra').getByText('Remove').click();
+    await row(page, 'extra').getByText('Download').waitFor();
+    await page.reload();
+    await page.click('#packages');
+    await row(page, 'extra').getByText('Download').waitFor();
+    for (const name of ['common', 'leaf']) assert.ok(await row(page, name).getByText('Use').isVisible());
+    assert.match(await page.textContent('#package-manager'), /older release/);
+  });
+
   test('Locks: removing a package releases blobs loaded at startup', async (t) => {
     const page = await open(t, '#b=&p=common');
     await repositories(page);
@@ -454,30 +553,10 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
   test('Locks: account for cached files and reclaim orphan dependencies during Replace', async (t) => {
     const page = await open(t, '#b=&p=greeting@v2');
     const requests = await repositories(page);
-    await page.evaluate(
-      (previous) =>
-        new Promise((resolve, reject) => {
-          const request = indexedDB.open('nimplay-packages');
-          request.onerror = reject;
-          request.onsuccess = () => {
-            const tx = request.result.transaction('sources', 'readwrite');
-            const pkg = { sha: previous, repo: 'example/greeting', files: [], size: 0 };
-            tx.objectStore('sources').put(
-              new Map([
-                ['greeting', { ...pkg, name: 'greeting', direct: true, dependencies: ['common'] }],
-                ['common', { ...pkg, name: 'common', dependencies: [], size: 64 * 1024 * 1024 }],
-              ]),
-              'installed',
-            );
-            tx.oncomplete = () => {
-              request.result.close();
-              resolve();
-            };
-            tx.onabort = reject;
-          };
-        }),
-      previous,
-    );
+    await writeCache(page, [
+      { name: 'greeting', direct: true, dependencies: ['common'] },
+      { name: 'common', size: 64 * 1024 * 1024 },
+    ]);
     await page.reload();
     await page.click('#packages');
     await row(page, 'extra').getByText('Download').click();

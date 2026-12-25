@@ -3,6 +3,7 @@ import { runtime } from '../application/runtime.ts';
 import { initialPackages } from '../application/packages.ts';
 import {
   canonicalSelection,
+  compatiblePackages,
   packageKey,
   projectGraph,
   matchesRef,
@@ -17,9 +18,10 @@ export const limitMessage = `More than ${packageLimit} packages including unreso
 export const label = (name: string, ref?: string) => (ref ? `${name}@${ref}` : name);
 
 class PackageSelection {
+  storageWarning = $state('');
   stored = $state.raw<InstalledGraph>(new Map());
   temporary = $state.raw<InstalledGraph>(new Map());
-  installed = $derived(new Map([...this.temporary, ...this.stored]));
+  installed = $derived(compatiblePackages(new Map([...this.temporary, ...this.stored])));
   index = $state.raw<Registry>();
   roots = $state.raw<Roots>(new Map());
   locks = $state.raw<Pins>(new Map());
@@ -130,7 +132,7 @@ export const packageButton = {
 
 export async function initPackages(onChange: () => void) {
   selection.changed = onChange;
-  selection.stored = await runtime.runPromise(initialPackages);
+  Object.assign(selection, await runtime.runPromise(initialPackages));
   ready = true;
 }
 

@@ -1,5 +1,5 @@
 const { after } = require('node:test');
-const { mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync } = require('node:fs');
+const { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync } = require('node:fs');
 const { resolve, join } = require('node:path');
 const { tmpdir } = require('node:os');
 
@@ -112,3 +112,71 @@ test('Offline: upgrade and rollback preserve open tabs, drafts, saved projects a
     await context.setOffline(false);
   }
 });
+
+// Only the legacy registry can create an overlong name through Download.
+const legacyRegistry = existsSync(join(previous, 'assets/package-manager.js'));
+for (const mixed of legacyRegistry ? [false, true] : [false]) {
+  test(`Packages: upgrade and roll back a ${mixed ? 'mixed legacy' : 'regular'} cache`, async (t) => {
+    publish(previous);
+    const page = await open(t, '#b=');
+    const url = page.url().split('#')[0];
+    const context = page.context();
+    const legacy = 'x'.repeat(129);
+    const names = mixed ? ['kit', legacy] : ['kit'];
+    const registry = [];
+    const files = new Map();
+    const body = 'const value* = 42';
+    for (const [name, repo] of [
+      ['kit', 'kit'],
+      [legacy, 'big'],
+      ['other', 'other'],
+    ]) {
+      registry.push({ name, method: 'git', url: 'https://github.com/example/' + repo });
+      const sha = 'a'.repeat(40);
+      const path = repo + '.nim';
+      files.set(
+        `https://api.github.com/repos/example/${repo}/git/trees/HEAD?recursive=1`,
+        JSON.stringify({ sha, tree: [{ type: 'blob', path, size: body.length }] }),
+      );
+      files.set(`https://raw.githubusercontent.com/example/${repo}/${sha}/${path}`, body);
+    }
+    files.set(
+      'https://raw.githubusercontent.com/nim-lang/packages/master/packages.json',
+      JSON.stringify(registry),
+    );
+    await context.route(/^https:\/\//, (route) => {
+      const file = files.get(route.request().url());
+      return route.fulfill({
+        status: file ? 200 : 404,
+        headers: { 'access-control-allow-origin': '*' },
+        body: file ?? '',
+      });
+    });
+    const row = (tab, name) =>
+      tab.locator('#package-list .entry').filter({ has: tab.getByText(name, { exact: true }) });
+    async function install(tab, name) {
+      await row(tab, name).getByText('Download', { exact: true }).click();
+      await row(tab, name).getByText('Remove', { exact: true }).waitFor();
+      assert.match(await row(tab, name).textContent(), /Installed/);
+    }
+    await page.click('#packages');
+    for (const name of names) await install(page, name);
+
+    publish(current);
+    const upgraded = await context.newPage();
+    await upgraded.goto(url + '#b=&p=kit');
+    await upgraded.waitForSelector('#run:enabled');
+    assert.equal(await upgraded.textContent('#packages span'), '1');
+    await upgraded.click('#packages');
+    await install(upgraded, 'other');
+    assert.equal(await row(upgraded, legacy).count(), 0);
+    if (mixed) assert.match(await upgraded.textContent('#package-manager'), /older release/);
+
+    publish(previous);
+    const rollback = await context.newPage();
+    await rollback.goto(url + '#b=&p=kit,other');
+    await rollback.click('#packages');
+    for (const name of [...names, 'other'])
+      assert.match(await row(rollback, name).textContent(), /Installed/);
+  });
+}
