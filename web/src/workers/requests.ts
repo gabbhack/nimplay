@@ -13,9 +13,12 @@ const optionalBoolean = (value: unknown) => value === undefined || typeof value 
 // Check handles and structure here. Mounting still validates the actual paths.
 export function isJob(job: unknown): job is Job {
   if (!record(job)) return false;
-  const { engine, source, format, files, options, project } = job;
+  const { engine, bridgeVersion, packageC, source, format, files, options, project } = job;
   if (
     (engine !== 'Nim' && engine !== 'Nimony') ||
+    (bridgeVersion !== undefined &&
+      (typeof bridgeVersion !== 'number' || !Number.isSafeInteger(bridgeVersion) || bridgeVersion < 1)) ||
+    !optionalBoolean(packageC) ||
     typeof source !== 'string' ||
     typeof format !== 'string' ||
     !format ||

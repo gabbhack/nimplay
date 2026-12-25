@@ -1,3 +1,4 @@
+import type { CompilerSpec } from '../domain/compiler.ts';
 import type { parseFlags } from '../domain/flags.ts';
 import type { Pane, RunSnapshot } from '../domain/project.ts';
 
@@ -19,8 +20,7 @@ export type WorkerRequest =
   | {
       version: typeof protocol;
       type: 'compile';
-      payload: {
-        engine: 'Nim' | 'Nimony';
+      payload: Pick<CompilerSpec, 'engine' | 'bridgeVersion' | 'packageC'> & {
         source: string;
         format: string;
         files: Record<string, ArrayBuffer>;

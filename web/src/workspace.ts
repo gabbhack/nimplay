@@ -11,5 +11,5 @@ export {
 export { validateInputs } from './domain/project.ts';
 export { highlight } from './ui/highlight.ts';
 export { devices } from './ui/linux.ts';
-export { examples } from './ui/examples.ts';
+export { examples } from './examples/index.ts';
 export { basics } from './examples/basics/index.ts';

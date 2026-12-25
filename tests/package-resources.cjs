@@ -1,5 +1,7 @@
-module.exports = ({ test, assert, open, run, setSource, packages }) => {
+module.exports = ({ test, assert, open, run, setSource, packages, root }) => {
   const crypto = require('node:crypto');
+  const { readFileSync } = require('node:fs');
+  const { resolve } = require('node:path');
   const hash = (data) => crypto.createHash('sha256').update(data).digest('base64');
   const sha = '1'.repeat(40);
   const repo = 'example/kit';
@@ -84,6 +86,107 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
   }
 
   const linux = { skip: !packages.some((p) => p.linux && p.id === '2.4.4') };
+  test('Packages: Linux never truncates the selected C source path', linux, async (t) => {
+    const page = await open(t);
+    const path = ('a'.repeat(199) + '/').repeat(5) + 'fffffhi.c';
+    assert.equal(Buffer.byteLength('/packages/kit/' + path), 1023);
+    const compile = (selected, includeShort = true) =>
+      linuxRun(page, 'import kit\necho fromC()', {
+        'kit.nim': `{.compile: "${selected}".}\nproc fromC*(): cint {.importc.}`,
+        ...(includeShort ? { [path]: 'int fromC(void) { return 11; }' } : {}),
+        ...(selected === path ? {} : { [selected]: 'int fromC(void) { return 42; }' }),
+      });
+    const valid = await compile(path);
+    assert.equal(valid.output, '11\n', valid.stderr);
+    for (const includeShort of [true, false]) {
+      const long = await compile(path + '.c', includeShort);
+      assert.equal(long.code, 1, long.output);
+      assert.match(long.stderr, /1023 bytes/);
+    }
+  });
+
+  test('Packages: Linux rejects ambiguous header paths at the TinyCC limit', linux, async (t) => {
+    const page = await open(t);
+    const path = ('a'.repeat(199) + '/').repeat(5) + 'fffffhi.h';
+    const result = await linuxRun(
+      page,
+      `proc fromC(): cint {.importc, header: "/packages/kit/${path}.h".}\necho fromC()`,
+      {
+        [path]: 'static int fromC(void) { return 11; }',
+        [path + '.h']: 'static int fromC(void) { return 42; }',
+      },
+    );
+    assert.equal(result.code, 1, result.output);
+    assert.match(result.stderr, /1023 bytes/);
+  });
+
+  test('Packages: Linux explains a missing package C list on older Nim bridges', linux, async (t) => {
+    const page = await open(t);
+    const entries = structuredClone(packages);
+    const pkg = entries.find((p) => p.id === '2.4.4');
+    delete pkg.bridgeVersion;
+    pkg.packageC = false;
+    await page.route('**/compilers/index.json', (route) => route.fulfill({ json: entries }));
+    const source = 'import kit\necho fromC()';
+    const files = {
+      'kit.nim': '{.compile: "answer.c".}\nproc fromC*(): cint {.importc.}',
+      'answer.c': 'int fromC(void) { return 42; }',
+    };
+    // Some unversioned builds did report nonempty lists.
+    const supported = await linuxRun(page, source, files);
+    assert.equal(supported.output, '42\n', supported.stderr);
+    assert.equal(supported.bridgeWarning, undefined);
+
+    // Hide the report as in the older bridge, keeping the real Nim and TinyCC builds.
+    const js =
+      readFileSync(resolve(root, 'compilers/2.4.4/nim.js'), 'utf8') +
+      `
+const createNim = self.createTool;
+self.createTool = async (options) => {
+  const nim = await createNim(options);
+  const read = nim.FS.readdir;
+  nim.FS.readdir = (path) => read(path).filter((name) => name !== 'package-c');
+  return nim;
+};`;
+    pkg.files['nim.js'] = {
+      sha256: crypto.createHash('sha256').update(js).digest('hex'),
+      size: Buffer.byteLength(js),
+    };
+    await page.route('**/compilers/2.4.4/nim.js?*', (route) => route.fulfill({ body: js }));
+    const old = await linuxRun(page, source, files);
+    assert.equal(old.code, 1);
+    assert.match(old.stderr, /undefined symbol 'fromC'/);
+    assert.match(old.stderr, /Nim bridge.*\.compile.*rebuild/i);
+
+    const ambiguous = await linuxRun(page, 'proc missing(): cint {.importc.}\necho missing()', {
+      'unused.c': 'int unused(void) { return 1; }',
+    });
+    assert.match(ambiguous.stderr, /undefined symbol 'missing'/);
+    assert.match(ambiguous.stderr, /If your package uses/);
+
+    const header = await linuxRun(
+      page,
+      'proc answer(): cint {.importc, header: "/packages/kit/a.h".}\necho answer()',
+      {
+        ...files,
+        'a.h': 'static int answer(void) { return 7; }',
+      },
+    );
+    assert.equal(header.output, '7\n', header.stderr);
+    assert.equal(header.stderr, '');
+    assert.match(header.bridgeWarning, /If your package uses/);
+
+    const unrelated = await linuxRun(page, 'proc missing(): cint {.importc.}\necho missing()', {});
+    assert.match(unrelated.stderr, /undefined symbol 'missing'/);
+    assert.doesNotMatch(unrelated.stderr, /Nim bridge/);
+
+    pkg.bridgeVersion = 1;
+    pkg.packageC = true;
+    const broken = await linuxRun(page, source, files);
+    assert.match(broken.stderr, /Nim bridge.*missing.*package C list/i);
+    assert.doesNotMatch(broken.stderr, /undefined symbol/);
+  });
+
   test('Packages: Linux Run and test cases keep build inputs private', linux, async (t) => {
     const page = await open(t);
     const files = { 'kit.h': 'static int answer(void) { return 42; }' };
@@ -368,6 +471,7 @@ proc show*() =
     await remove.waitFor();
     await remove.click();
     await remove.waitFor({ state: 'hidden' });
+    page.once('dialog', (dialog) => dialog.accept());
     await page.goto(page.url().split('#')[0] + '#b=&v=2.4.4&p=kit@' + sha);
     await page.getByText('1 missing', { exact: true }).waitFor();
     await page.click('#packages');
@@ -545,6 +649,7 @@ proc show*() =
         assert.match(locks.kit, /^tag-v1\.2\.3:[a-f0-9]{64}$/);
         await remove.click();
         await page.locator('#package-status').filter({ hasText: '0 installed' }).waitFor();
+        page.once('dialog', (dialog) => dialog.accept());
         await page.goto(
           page.url().split('#')[0] +
             '#b=&p=kit&r=' +

@@ -1,38 +1,31 @@
 <script lang="ts">
-  import { flushSync, onMount } from 'svelte';
+  import { onMount } from 'svelte';
   import Packages from './Packages.svelte';
   import { packageButton } from './package-selection.svelte.ts';
-  import type { Actions, Controls, PlaygroundState } from './app.ts';
+  import type { Actions, Controls } from './app.ts';
   import Compilers from './Compilers.svelte';
   import Projects from './Projects.svelte';
   import Regression from './Regression.svelte';
   import Flags from './Flags.svelte';
   import Pane from './Pane.svelte';
+  import Inputs from './Inputs.svelte';
+  import ExamplePicker from './ExamplePicker.svelte';
+  import Lesson from './Lesson.svelte';
+  import { ProgramInputs } from './inputs.svelte.ts';
 
+  import { Workspace } from './workspace.svelte.ts';
+
+  const workspace = new Workspace();
+  const input = new ProgramInputs();
   type Dialog = { open(): void };
   let packagesView: Dialog,
-    compilersView: Controls['compilersView'],
+    compilersView: Dialog,
     projectsView: Controls['projectsView'] & Dialog,
     regressionView: Controls['regressionView'] & Dialog,
     flagDialog: Controls['flagDialog'],
     editorHost: HTMLElement;
   let actions = $state.raw<Actions>();
-  let screen = $state.raw<PlaygroundState>({
-    rows: [],
-    disabled: true,
-    label: 'Run',
-    flags: '',
-    groups: [],
-    limit: 0,
-    failure: '',
-    title: '',
-    running: false,
-    batch: false,
-    ready: false,
-    projectsReady: false,
-    compare: false,
-    diff: false,
-  });
+  $effect(() => actions?.drawOutputs());
   let view = $state('editor'),
     width = $state(55);
   let diff = $state(false),
@@ -51,12 +44,6 @@
     view(name) {
       document.body.dataset.view = name;
       view = name;
-    },
-    render(next) {
-      // Attach keyed output hosts before the renderer updates a result or canvas.
-      flushSync(() => {
-        screen = next;
-      });
     },
     changes(total, selected = 0) {
       count = total;
@@ -82,13 +69,14 @@
   onMount(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    function launch(workspace: typeof import('../workspace.ts')) {
+    function launch(client: typeof import('../workspace.ts')) {
       if (signal.aborted) return;
-      actions = workspace.start({
-        compilersView,
+      actions = client.start({
+        workspace,
         projectsView,
         regressionView,
         editorHost,
+        input,
         flagDialog,
         ui,
         signal,
@@ -97,7 +85,7 @@
     }
     void import('../workspace.ts').then(launch).catch(() => {
       if (signal.aborted) return;
-      screen = { ...screen, failure: 'Could not load the workspace. Reload the page.' };
+      workspace.failure = 'Could not load the workspace. Reload the page.';
       ui.view('results');
     });
     return () => controller.abort();
@@ -138,16 +126,30 @@
   >
     <svg viewBox="0 0 16 16"><path d="m2 3 5 5-5 5m6-1h6" /></svg><span>Commands</span><kbd>Ctrl K</kbd>
   </button>
-  <button id="manage" disabled={!actions} onclick={actions?.manage}>
+  <button
+    id="manage"
+    disabled={!actions}
+    onclick={() => {
+      compilersView.open();
+      actions?.refreshDownloads();
+    }}
+  >
     <svg><use href="#download" /></svg>Compilers
   </button>
-  <button id="share" disabled={!actions} onclick={actions?.share} title="Copy a link to this code">
+  <button id="share" disabled={!workspace.restored} onclick={actions?.share} title="Copy a link to this code">
     <svg><use href="#link" /></svg>Share
   </button>
   <a class="github" href="https://github.com/gabbhack/nimplay" target="_blank" rel="noopener">GitHub ↗</a>
   <div id="actions">
-    <button id="run" title={screen.title} disabled={screen.disabled} onclick={actions?.run}>
-      <svg><use href={screen.running ? '#stop' : '#play'} /></svg><span>{screen.label}</span>
+    <button
+      id="run"
+      title={workspace.toolbar.title}
+      disabled={workspace.toolbar.disabled}
+      onclick={actions?.run}
+    >
+      <svg><use href={workspace.toolbar.running ? '#stop' : '#play'} /></svg><span>
+        {workspace.toolbar.label}
+      </span>
     </button>
   </div>
 </header>
@@ -165,20 +167,10 @@
 <main style:--split={`${width}%`}>
   <section id="source" aria-label="Source code">
     <div class="toolbar">
-      <label class="picker">
-        Examples<svg><use href="#down" /></svg>
-        <select
-          id="examples"
-          disabled={!screen.ready || screen.running}
-          onchange={(e) => actions?.example(e.currentTarget)}
-          aria-label="Load an example"
-        >
-          <option value="" disabled selected>Examples</option>
-        </select>
-      </label>
+      <ExamplePicker {workspace} {actions} />
       <button
         id="projects"
-        disabled={!screen.projectsReady}
+        disabled={!workspace.restored || actions?.embedded}
         onclick={() => projectsView.open()}
         aria-haspopup="dialog"
       >
@@ -186,8 +178,9 @@
       </button>
       <button
         id="flags"
-        class={{ active: !!screen.flags }}
-        title={screen.flags || 'Compiler flags'}
+        disabled={!actions}
+        class={{ active: !!workspace.flags }}
+        title={workspace.flags || 'Compiler flags'}
         onclick={() => actions?.editFlags()}
         aria-haspopup="dialog"
       >
@@ -206,19 +199,34 @@
       <button id="smaller" title="Decrease font size" aria-label="Decrease font size">A−</button>
       <button id="larger" title="Increase font size" aria-label="Increase font size">A+</button>
     </div>
+    {#if workspace.lesson}
+      {#key workspace.lesson}
+        <Lesson item={workspace.lesson} compilers={workspace.compilers} open={workspace.lessonOpen} />
+      {/key}
+    {/if}
     <div id="files">
       <div id="file-tabs" role="group" aria-label="Project files"></div>
       <button id="add-file" aria-label="New file" title="New file" aria-haspopup="dialog">
         <svg><use href="#plus" /></svg>
       </button>
       <div class="spacer"></div>
-      <button id="input" aria-expanded="false" aria-controls="program-input">Input</button>
+      <button
+        id="input"
+        disabled={!actions}
+        class={{ active: input.active }}
+        aria-expanded={input.open}
+        aria-controls="program-input"
+        onclick={() => input.toggle()}
+      >
+        Input
+      </button>
       <button id="rename-file" hidden aria-haspopup="dialog">Rename</button>
       <button id="delete-file" hidden aria-label="Delete file" title="Delete file">
         <svg><use href="#close" /></svg>
       </button>
     </div>
     <div id="editor" bind:this={editorHost}></div>
+    <Inputs {input} />
     <div id="hints" hidden></div>
     <div id="diagnostic" hidden><span></span><button hidden title="Apply suggestion"></button></div>
   </section>
@@ -249,7 +257,7 @@
       <button
         id="regression"
         aria-haspopup="dialog"
-        disabled={!screen.ready}
+        disabled={!workspace.ready}
         onclick={() => regressionView.open()}
       >
         Find regression
@@ -257,16 +265,15 @@
       <button
         id="diff"
         aria-pressed={diff}
-        hidden={screen.rows.length < 2}
-        disabled={!screen.diff}
+        hidden={workspace.panes.length < 2}
+        disabled={!workspace.canDiff}
         onclick={() => {
           diff = !diff;
-          actions?.update();
         }}
       >
         Diff
       </button>
-      <button id="compare" disabled={!screen.compare} onclick={actions?.compare}>
+      <button id="compare" disabled={!workspace.compare} onclick={actions?.compare}>
         <svg><use href="#plus" /></svg>Compare
       </button>
     </div>
@@ -276,29 +283,20 @@
       </button>
       <label><input id="diff-sync" type="checkbox" bind:checked={sync} />Sync scroll</label>
       <label>
-        <input id="diff-hide" type="checkbox" bind:checked={hide} onchange={actions?.redraw} />Hide common
+        <input id="diff-hide" type="checkbox" bind:checked={hide} />Hide common
       </label>
       <label>
-        <input id="diff-spaces" type="checkbox" bind:checked={spaces} onchange={actions?.redraw} />Ignore
-        whitespace
+        <input id="diff-spaces" type="checkbox" bind:checked={spaces} />Ignore whitespace
       </label>
       <label>
-        <input id="diff-comments" type="checkbox" bind:checked={comments} onchange={actions?.redraw} />Ignore
-        compiler comments
+        <input id="diff-comments" type="checkbox" bind:checked={comments} />Ignore compiler comments
       </label>
     </div>
     <div id="panes" onscrollcapture={actions?.scroll}>
-      {#if screen.failure}{screen.failure}{/if}
+      {#if workspace.failure}{workspace.failure}{/if}
       {#if actions}
-        {#each screen.rows as row (row.pane)}
-          <Pane
-            {row}
-            {actions}
-            groups={screen.groups}
-            batch={screen.batch}
-            limit={screen.limit}
-            count={screen.rows.length}
-          />
+        {#each workspace.panes as pane (pane)}
+          <Pane {pane} {actions} />
         {/each}
       {/if}
     </div>
@@ -350,6 +348,6 @@
 
 <Packages bind:this={packagesView} />
 <Flags bind:this={flagDialog} save={actions?.applyFlags} />
-<Compilers bind:this={compilersView} />
+<Compilers {workspace} bind:this={compilersView} />
 <Projects bind:this={projectsView} />
 <Regression bind:this={regressionView} />

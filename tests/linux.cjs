@@ -111,7 +111,7 @@ module.exports = ({
     for (const [name, meta] of Object.entries(nim.files)) {
       assert.equal(
         requests.filter((p) => p === `/compilers/${meta.folder || nim.id}/${name}`).length,
-        1,
+        name === 'stdlib.json' ? 0 : 1,
         name,
       );
     }
@@ -341,7 +341,7 @@ module.exports = ({
     assert.equal(await error.textContent(), 'clang.wasm.gz: HTTP 503');
     assert.match(await row.innerText(), /clang\.wasm\.gz: HTTP 503/);
     await row.getByText('Retry', { exact: true }).click();
-    await row.getByText(/^Downloaded/).waitFor();
+    await row.getByText(/Library index missing/).waitFor();
     assert.equal(await error.textContent(), '');
   });
 

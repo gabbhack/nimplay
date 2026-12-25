@@ -74,6 +74,33 @@ module.exports = ({ test, assert, open, packages, setSource }) => {
   );
 
   test(
+    'Development compilers: duplicate, drafts and Share retain the requested revision',
+    { skip: !devel },
+    async (t) => {
+      const revision = 'a'.repeat(40);
+      const options = Buffer.from(JSON.stringify([{ revision }])).toString('base64url');
+      const page = await open(t, `#v=devel&o=${options}`);
+      await page.click('.duplicate');
+      const badges = page.locator('.build').filter({ hasText: 'Saved with aaaaaaa' });
+      assert.equal(await badges.count(), 2);
+      await setSource(page, 'echo 22');
+      await page.click('#projects');
+      await page.reload();
+      await page.waitForSelector('#run:enabled');
+      assert.equal(await badges.count(), 2);
+      await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+      await page.click('#share');
+      await page.getByText('Link copied', { exact: true }).waitFor();
+      const url = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+      const saved = new URLSearchParams(url.hash.slice(1)).get('o');
+      assert.deepEqual(
+        JSON.parse(Buffer.from(saved, 'base64url')).map((o) => o.revision),
+        [revision, revision],
+      );
+    },
+  );
+
+  test(
     'Development compilers: scan Nim devel after the newest stable release and record the commit',
     { skip: !devel || !stable },
     async (t) => {
