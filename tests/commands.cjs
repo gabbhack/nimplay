@@ -49,16 +49,19 @@ module.exports = ({ test, assert, open, run, source, setSource, packages }) => {
   test('Commands: the embed link opens the edited project when the catalog fails', async (t) => {
     const page = await open(t);
     const id = packages[0].id;
+    await setSource(page, 'echo 10');
+    await page.click('#projects');
     await page.route('**/compilers/index.json', (route) => route.fulfill({ status: 404 }));
     await page.goto(page.url() + '?embed=1&theme=light#b=ZWNobyAyMg&v=' + id + '&flags=-d:demo');
     await page.getByText('Compiler catalog unavailable.', { exact: false }).first().waitFor();
     await setSource(page, 'echo "embed"');
     const opened = page.context().waitForEvent('page');
-    await page.click('.brand');
+    await page.click('.brand', { button: 'middle' });
     const full = await opened;
     await full.waitForSelector('#run:enabled');
     assert.equal(new URL(full.url()).search, '');
     assert.equal(await source(full), 'echo "embed"');
+    assert.equal(await full.evaluate(() => window.opener), null);
     assert.equal(await full.inputValue('.compiler'), id);
     assert.equal(await full.getAttribute('#flags', 'title'), '-d:demo');
   });

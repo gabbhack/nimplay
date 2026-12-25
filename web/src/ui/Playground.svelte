@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { embedded } from './commands.ts';
   import Packages from './Packages.svelte';
   import { packageButton } from './package-selection.svelte.ts';
   import type { Actions, Controls } from './app.ts';
@@ -115,7 +116,22 @@
   <symbol id="down" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" /></symbol>
 </svg>
 <header>
-  <a class="brand" href="./" aria-label="Nim Playground"><img src="assets/logo.svg" alt="Nim" />Playground</a>
+  {#snippet brand()}<img src="assets/logo.svg" alt="Nim" />Playground{/snippet}
+  {#if embedded}
+    <button
+      class="brand"
+      title="Open this example in NimPlay"
+      disabled={!workspace.restored}
+      onclick={actions?.openExample}
+      onauxclick={(event) => {
+        if (event.button === 1) event.currentTarget.click();
+      }}
+    >
+      {@render brand()}
+    </button>
+  {:else}
+    <a class="brand" href="./" aria-label="Nim Playground">{@render brand()}</a>
+  {/if}
   <div class="spacer"></div>
   <button
     id="commands"
@@ -165,12 +181,12 @@
   </button>
 </nav>
 <main style:--split={`${width}%`}>
-  <section id="source" aria-label="Source code">
+  <section id="source" aria-label="Source code" inert={workspace.restored === undefined}>
     <div class="toolbar">
       <ExamplePicker {workspace} {actions} />
       <button
         id="projects"
-        disabled={!workspace.restored || actions?.embedded}
+        disabled={!workspace.restored || embedded}
         onclick={() => projectsView.open()}
         aria-haspopup="dialog"
       >

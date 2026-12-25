@@ -10,7 +10,7 @@ interface Commands {
   view: (name: 'editor') => void;
   signal: AbortSignal;
 }
-type Action = [string, string | (() => void | Promise<void>), string?];
+type Action = [string, string | (() => void | Promise<void>) | undefined, string?];
 
 const params = new URLSearchParams(location.search);
 const root = document.documentElement;
@@ -31,32 +31,7 @@ if (!theme && !embedded) {
   }
 }
 setTheme(theme);
-if (embedded) {
-  root.dataset.embed = '';
-  const brand = $('.brand', HTMLAnchorElement);
-  brand.target = '_blank';
-  brand.rel = 'noopener';
-  brand.title = 'Open this example in NimPlay';
-}
-
-export function initEmbed({ share, notice, signal }: Pick<Commands, 'share' | 'notice' | 'signal'>) {
-  async function openExample(event: Event) {
-    event.preventDefault();
-    const tab = window.open();
-    if (!tab) {
-      notice('Allow popups or use Share to copy a link.');
-      return;
-    }
-    tab.opener = null;
-    try {
-      tab.location.replace(await share());
-    } catch (error) {
-      tab.close();
-      notice(error instanceof Error ? error.message : String(error));
-    }
-  }
-  $('.brand').addEventListener('click', (event) => void openExample(event), { signal });
-}
+if (embedded) root.dataset.embed = '';
 
 export function initCommands({ navigation, format, share, copy, notice, view, signal }: Commands) {
   const dialog = $('#command-palette', HTMLDialogElement),
@@ -132,9 +107,10 @@ export function initCommands({ navigation, format, share, copy, notice, view, si
       [$('#run span').textContent, '#run', 'Ctrl Enter'],
     ];
     for (const [label, action, shortcut] of actions) {
-      if (!label.toLowerCase().includes(query)) continue;
-      const button = typeof action === 'string' && $(action, HTMLButtonElement);
-      if (button && (button.disabled || (embedded && action === '#projects'))) continue;
+      if (!action || !label.toLowerCase().includes(query)) continue;
+      const button =
+        typeof action === 'string' ? document.querySelector<HTMLButtonElement>(action) : undefined;
+      if (button === null || button?.disabled) continue;
       const option = document.createElement('div');
       option.id = `command-${list.children.length}`;
       option.setAttribute('role', 'option');
