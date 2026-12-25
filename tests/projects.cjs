@@ -14,7 +14,7 @@ async function download(page, selector) {
   return readFile(await (await saved).path());
 }
 
-module.exports = ({ test, assert, open, source, setSource, addFile }) => {
+module.exports = ({ test, assert, open, source, setSource, addFile, packages }) => {
   test('Projects: autosave on reload, named snapshots, cancelled replacements and opt-out', async t => {
     const page = await open(t);
     const original = await source(page);
@@ -100,6 +100,85 @@ module.exports = ({ test, assert, open, source, setSource, addFile }) => {
     await fresh.goto(base);
     await fresh.waitForSelector('#run:enabled');
     assert.equal(await source(fresh), 'echo "local"');
+  });
+
+  test('Projects: a malformed initial link falls back to local draft restoration and autosave', async t => {
+    const invalid = '#b=&p=pkg@invalid';
+    const page = await open(t, invalid);
+    assert.equal(new URL(page.url()).hash, '');
+    await setSource(page, 'echo "local"');
+    await page.click('#projects');
+    const fresh = await page.context().newPage();
+    await fresh.goto(page.url() + invalid);
+    await fresh.waitForSelector('#run:enabled');
+    assert.equal(await source(fresh), 'echo "local"');
+    await setSource(fresh, 'echo "edited"');
+    await reload(fresh);
+    assert.equal(await source(fresh), 'echo "edited"');
+  });
+
+  test('Projects: Back and Forward restore entry drafts across reload and tolerate deletion and opt-out', async t => {
+    const page = await open(t, '#b=ZWNobyAxMA');
+    const first = page.url(), second = first.split('#')[0] + '#b=ZWNobyAyMA';
+    const edit = async text => {
+      await setSource(page, text);
+      await page.waitForFunction(() => localStorage.getItem(history.state?.nimplayDraft));
+      await reload(page);
+      assert.equal(await source(page), text);
+      return page.evaluate(() => history.state.nimplayDraft);
+    };
+    const a = await edit('echo 11');
+    await page.goto(second);
+    await page.waitForFunction(() => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo 20');
+    const b = await edit('echo 22');
+    assert.notEqual(a, b);
+    await page.goBack();
+    await page.waitForURL(first);
+    assert.equal(await source(page), 'echo 11');
+    assert.equal(await page.evaluate(() => history.state.nimplayDraft), a);
+    await page.goForward();
+    await page.waitForURL(second);
+    assert.equal(await source(page), 'echo 22');
+    await page.evaluate(id => localStorage.removeItem(id), a);
+    await page.goBack();
+    assert.equal(await source(page), 'echo 10');
+    await page.click('#projects');
+    await page.uncheck('#autosave');
+    await page.click('#close-projects');
+    await page.goForward();
+    assert.equal(await source(page), 'echo 20');
+    assert.equal(await page.evaluate(id => JSON.parse(localStorage.getItem(id)).source, b), 'echo 22');
+  });
+
+  test('Projects: preserve unavailable compiler and format choices through autosave until resolved', async t => {
+    const page = await open(t);
+    const id = packages.find(p => p.id === '2.2.16')?.id || packages[0].id;
+    const format = id === '2.2.16' ? 'nif' : 'future';
+    const selected = [[id, format], ['missing', 'c']];
+    await page.goto(page.url() + `#v=${id},missing&f=${format},c`);
+    await page.waitForSelector('#run:disabled');
+    const compilers = page.locator('.compiler'), formats = page.locator('.format');
+    assert.equal(await formats.first().inputValue(), format);
+    assert.equal(await compilers.last().inputValue(), 'missing');
+    assert.ok(await page.isDisabled('#run'));
+    assert.equal(await page.locator('.single:disabled').count(), 2);
+    assert.match(await page.locator('.load-error').first().innerText(), /choose.*format/i);
+    assert.match(await page.locator('.load-error').last().innerText(), /missing.*choose.*compiler/i);
+    await setSource(page, 'echo 42');
+    await page.keyboard.press('Control+Enter');
+    await page.click('#projects');
+    const draft = await page.evaluate(() => JSON.parse(localStorage.getItem(history.state.nimplayDraft)));
+    assert.deepEqual(draft.selected.map(p => [p.id, p.format]), selected);
+    await page.reload();
+    await page.waitForSelector('.compiler');
+    assert.equal(await formats.first().inputValue(), format);
+    await compilers.last().selectOption(id);
+    assert.ok(await page.isDisabled('#run'));
+    assert.equal(await formats.last().inputValue(), 'c');
+    await formats.first().selectOption('js');
+    await page.waitForSelector('#run:enabled');
+    assert.deepEqual(await page.locator('.load-error').allTextContents(), ['', '']);
+    assert.equal(await page.locator('.single:enabled').count(), 2);
   });
 
   test('Projects: ZIP and JSON round-trip the files, package pins and compiler settings', async t => {

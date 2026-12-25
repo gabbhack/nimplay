@@ -24,6 +24,9 @@ tab asks before discarding source or flag edits, including edits in inactive fil
   compile without running it. **Compare** adds a pane (up to six). Use
   **Duplicate pane** to keep the same version, format, runtime and flag settings.
   Each pane can be stopped independently, even during a shared download.
+  If a saved compiler or format is unavailable, choose a supported one in
+  that pane or remove the pane before starting a batch. Opening or editing
+  the project preserves the original selection until you change it.
 - Ctrl/Cmd+Enter or the main button processes the same snapshot in every pane,
   using each pane's selection. Individual and batch jobs share one queue per
   tab. Two jobs can proceed at once, or just one if the browser reports at most
@@ -153,8 +156,9 @@ proc greeting*(): string = "Hello, " & who
   The editor supports up to 64 `.nim` files with simple relative module paths.
 - **Projects** saves a local draft by default. Turn off autosave to disable
   both automatic saving and restoration. Older drafts remain in the list until
-  deleted. A shared link has its own draft in that history entry. Save a named
-  copy to keep a snapshot. All local copies depend on browser storage.
+  deleted. Back, Forward and Reload restore each history entry’s own draft.
+  Opening the same shared link in a new tab starts with the shared code.
+  Save a named copy to keep a snapshot. All local copies depend on browser storage.
 - Drop a folder or ZIP with `main.nim` at its root, or open it in **Projects**.
   Only UTF-8 Nim sources and `nimplay.json` are read. ZIPs can have a single
   enclosing folder. Imports allow 4,096 entries, 8 MiB of sources and 4 MiB of settings.

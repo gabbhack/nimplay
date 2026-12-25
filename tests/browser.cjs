@@ -594,6 +594,38 @@ when not defined(release) or pilot != "Ada":
   for (const { engine, optimized } of results) assert.equal(optimized, engine === 'Nimony');
 });
 
+test('closed compiler inventory ignores editor changes and shows the latest progress on reopen', async t => {
+  const page = await open(t);
+  const changes = await page.evaluate(async () => {
+    let count = 0;
+    const observer = new MutationObserver(records => count += records.length);
+    observer.observe(document.querySelector('#inventory'), { childList: true, attributes: true, subtree: true });
+    const cm = document.querySelector('.CodeMirror').CodeMirror;
+    cm.replaceRange('x', { line: 0, ch: 0 }, { line: 0, ch: 1 });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    observer.disconnect();
+    return count;
+  });
+  assert.equal(changes, 0);
+  let release;
+  const block = new Promise(resolve => { release = resolve; });
+  await page.route(/\.wasm\?/, async route => { await block; await route.abort(); });
+  const row = page.locator('#inventory .entry').first();
+  try {
+    await page.locator('.single').first().click();
+    await page.locator('article progress:visible').first().waitFor();
+    await page.click('#manage');
+    assert.equal(await row.locator('button').first().textContent(), 'In use');
+    assert.ok(await row.locator('progress').isVisible());
+    await page.click('#dismiss');
+    await page.click('#run');
+    await page.locator('article progress:visible').first().waitFor({ state: 'hidden' });
+    await page.click('#manage');
+    assert.equal(await row.locator('button').first().textContent(), 'Download');
+    assert.ok(await row.locator('progress').isHidden());
+  } finally { release(); }
+});
+
 test('cancelled downloads do not install a partial compiler', async t => {
   const page = await open(t);
   let release;
@@ -1232,14 +1264,14 @@ test('cancelling Back and Forward keeps both share links, the draft and the hist
   const page = await open(t, '#b=ZWNobyAxMA');
   await page.goto(second);
   await page.waitForFunction(() => document.querySelector('.CodeMirror').CodeMirror.getValue() === 'echo 20');
-  for (const [move, from, to, expected] of [
-    ['goBack', second, first, 'echo 10'], ['goForward', first, second, 'echo 20'],
+  for (const [move, from, to, edit, expected] of [
+    ['goBack', second, first, 'echo 21', 'echo 10'], ['goForward', first, second, 'echo 11', 'echo 21'],
   ]) {
-    await setSource(page, 'echo 21');
+    await setSource(page, edit);
     page.once('dialog', dialog => dialog.dismiss());
     await page[move]();
     await page.waitForURL(from);
-    assert.equal(await source(page), 'echo 21');
+    assert.equal(await source(page), edit);
     page.once('dialog', dialog => dialog.accept());
     await page[move]();
     await page.waitForURL(to);
@@ -1252,16 +1284,17 @@ test('Back and Forward ask before discarding flag-only edits', async t => {
   const page = await open(t, '#flags=-d:pilot=First');
   await page.goto(second);
   await page.waitForFunction(() => document.querySelector('#flags').title === '-d:pilot=Second');
-  for (const [move, from, to, expected] of [
-    ['goBack', second, first, '-d:pilot=First'], ['goForward', first, second, '-d:pilot=Second'],
+  for (const [move, from, to, edit, expected] of [
+    ['goBack', second, first, '-d:pilot=B', '-d:pilot=First'],
+    ['goForward', first, second, '-d:pilot=A', '-d:pilot=B'],
   ]) {
     await page.click('#flags');
-    await page.fill('#compiler-flags', '-d:pilot=Changed');
+    await page.fill('#compiler-flags', edit);
     await page.click('#apply-flags');
     page.once('dialog', dialog => dialog.dismiss());
     await page[move]();
     await page.waitForURL(from);
-    assert.equal(await page.getAttribute('#flags', 'title'), '-d:pilot=Changed');
+    assert.equal(await page.getAttribute('#flags', 'title'), edit);
     page.once('dialog', dialog => dialog.accept());
     await page[move]();
     await page.waitForURL(to);
