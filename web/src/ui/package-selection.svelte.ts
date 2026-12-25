@@ -1,6 +1,5 @@
 import { SvelteMap } from 'svelte/reactivity';
-import { runtime } from '../application/runtime.ts';
-import { initialPackages } from '../application/packages.ts';
+import { openPackageStorage, type PackageStorage } from '../infrastructure/package-storage.ts';
 import {
   canonicalSelection,
   compatiblePackages,
@@ -18,6 +17,7 @@ export const limitMessage = `More than ${packageLimit} packages including unreso
 export const label = (name: string, ref?: string) => (ref ? `${name}@${ref}` : name);
 
 class PackageSelection {
+  commit = $state.raw<PackageStorage['commit']>();
   storageWarning = $state('');
   stored = $state.raw<InstalledGraph>(new Map());
   temporary = $state.raw<InstalledGraph>(new Map());
@@ -28,7 +28,7 @@ class PackageSelection {
   labels = $state.raw(new Map<string, string>());
   conflict = $state('');
   graph = $derived(projectGraph(this.installed, this.roots, this.locks, !!this.index));
-  changed?: () => void;
+  changed: (() => void) | undefined;
   resetDialog: (() => void) | undefined;
 
   resolve() {
@@ -75,7 +75,6 @@ class PackageSelection {
 }
 
 export const selection = new PackageSelection();
-let ready = $state(false);
 const badge = $derived.by(() => {
   const { roots, locks, installed, conflict, graph } = selection;
   const absent = [...roots.keys()].filter(
@@ -117,7 +116,7 @@ const badge = $derived.by(() => {
 
 export const packageButton = {
   get disabled() {
-    return !ready;
+    return !selection.commit;
   },
   get hidden() {
     return selection.roots.size === 0;
@@ -130,10 +129,27 @@ export const packageButton = {
   },
 };
 
-export async function initPackages(onChange: () => void) {
+export async function initPackages(onChange: () => void, signal: AbortSignal) {
+  const { initial, warning, commit, close } = await openPackageStorage();
+  if (signal.aborted) {
+    close();
+    return;
+  }
   selection.changed = onChange;
-  Object.assign(selection, await runtime.runPromise(initialPackages));
-  ready = true;
+  selection.stored = initial;
+  selection.storageWarning = warning ?? '';
+  selection.commit = commit;
+  signal.addEventListener(
+    'abort',
+    () => {
+      close();
+      selection.changed = undefined;
+      selection.commit = undefined;
+      selection.stored = new SvelteMap();
+      selection.temporary = new SvelteMap();
+    },
+    { once: true },
+  );
 }
 
 // Opening a link must never fetch, replace or delete package sources.
