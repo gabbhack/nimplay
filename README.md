@@ -12,8 +12,9 @@ The site is static: a compiler download contains no user code. The program and
 its output stay on the device. **Share** puts every project file, the selected
 package names, requested versions and resolved revisions, inputs, flags, compilers
 and formats (including per-pane Linux settings) in the URL fragment.
-Anyone with the link can read them. **Share** becomes available as soon as the
-project is restored, even if the compiler catalog cannot load. Opening a link
+Anyone with the link can read them. Editing, **Share**, **Projects** and local
+**Commands** become available once the initial project is restored, even if the
+compiler catalog cannot load. Opening a link
 in the same tab asks before discarding edits to files, flags, inputs, package
 selections, pins or pane settings. Reverting those edits clears the prompt.
 
