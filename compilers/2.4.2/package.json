@@ -23,9 +23,15 @@
       "sha256": "b1d8758e4a49101032cb0e308325b8cafc4e49f9e46a980115869fc46ba33abb"
     },
     "nim.wasm": {
-      "size": 6420954,
-      "sha256": "eb4270150b03e1cd871315e88e3f1ec1507edaf1f28f88a07f273bc1d54f620d"
+      "size": 6420937,
+      "sha256": "3897f9e5b278179c93961f4a9465e558dfafa7a1431303408581a6eb4ce190d8"
+    },
+    "stdlib.json": {
+      "size": 12785,
+      "sha256": "8b1d8d5a84da7b861c0b70aad253ff8405df9e67b73a442ffd3cf8958396fdbb"
     }
   },
-  "linux": true
+  "linux": true,
+  "bridgeVersion": 1,
+  "packageC": true
 }
