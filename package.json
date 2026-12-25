@@ -20,7 +20,7 @@
     "@live-codes/clang-wasm": "0.3.0",
     "@sveltejs/vite-plugin-svelte": "7.4.0",
     "@types/codemirror": "5.60.18",
-    "@types/node": "24.19.5",
+    "@types/node": "26.6.12",
     "esbuild-wasm": "0.28.2",
     "eslint": "10.17.0",
     "eslint-plugin-svelte": "3.24.1",
