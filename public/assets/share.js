@@ -1,6 +1,6 @@
 import { readProject } from './project.js';
 import { normalizeFlags } from './flags.js';
-import { validateLocks, packageLimit } from './package-manager.js?v=9';
+import { validateLocks, packageLimit } from './package-manager.js?v=10';
 import { validateInputs } from './runtime.js?v=2';
 import { packageRef } from './package-files.js?v=1';
 

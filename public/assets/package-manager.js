@@ -1,5 +1,8 @@
 import { packageRef } from './package-files.js?v=1';
-import { registry, download, install, remove, checkLimits, matchesRef, packageLimit } from './packages.js?v=9';
+import {
+  registry, canonicalSelection, projectGraph, resolvePackages, download, install, remove,
+  checkLimits, matchesRef, mismatch, packageLimit,
+} from './packages.js?v=10';
 
 const $ = selector => document.querySelector(selector);
 const button = $('#packages');
@@ -11,7 +14,7 @@ const list = $('#package-list');
 let stored = new Map(), temporary = new Map(), installed = new Map();
 let index, loading, request, error, db, changed, retryRemoval;
 const entries = new Map();
-let roots = new Map(), locks = new Map(), overLimit = false;
+let roots = new Map(), locks = new Map(), labels = new Map(), conflict = '';
 export { packageLimit };
 const limitMessage = `More than ${packageLimit} packages including unresolved pins. Omit a package to use this selection.`;
 
@@ -57,63 +60,43 @@ export function selectPackages(specs, revisions = {}) {
   request?.abort();
   dialog.close();
   error = '';
+  labels.clear();
   search.value = '';
   roots = new Map(specs?.map(spec => spec.split('@')) ??
     [...installed.values()].filter(pkg => pkg.direct).map(pkg => [pkg.name, pkg.ref]));
-  return updateCount();
+  return resolveSelection();
 }
 
 const label = (name, ref) => ref ? `${name}@${ref}` : name;
 export function packageNames() { return [...roots].map(([name, ref]) => label(name, ref)); }
-export function packageLocks() {
-  const resolved = packageSnapshot().filter(pkg => pkg.sha).map(pkg => [pkg.name, pkg.sha]);
-  return Object.fromEntries([...resolved, ...locks]);
-}
-function mismatch(pkg) {
-  return locks.has(pkg.name) ? locks.get(pkg.name) !== pkg.sha : !matchesRef(pkg, roots.get(pkg.name));
-}
+export function packageLocks() { return Object.fromEntries(locks); }
 
-function selectedPackages(selection = roots, graph = installed) {
-  const packages = [];
-  const needed = new Set(selection.keys());
-  for (const name of needed) {
-    const pkg = graph.get(name);
-    if (!pkg) continue;
-    packages.push(pkg);
-    if (mismatch(pkg)) continue; // Its dependencies may belong to a different revision.
-    for (const child of pkg.dependencies) needed.add(child);
+function resolveSelection() {
+  conflict = '';
+  if (index) {
+    try { ({ roots, locks, labels } = canonicalSelection(index, roots, locks)); }
+    catch (e) { conflict = e.message; }
   }
-  return packages;
-}
-
-function exceedsLimit(active) {
-  return new Set([...locks.keys(), ...active.map(pkg => pkg.name)]).size > packageLimit;
+  if (!conflict) locks = projectGraph(installed, roots, locks, !!index).pins;
+  return updateCount();
 }
 
 export function packageSnapshot() {
-  // A recipient can have cached dependencies the sender did not have.
-  // Keep the original pins and withhold the graph until the user narrows it.
-  return overLimit ? [] : selectedPackages().filter(pkg => !mismatch(pkg));
+  return conflict ? [] : projectGraph(installed, roots, locks, !!index).mounted;
 }
 
 function updateCount() {
   const badge = button.querySelector('span');
   const absent = [...roots.keys()].filter(name => !installed.has(name) ||
     (!locks.has(name) && !matchesRef(installed.get(name), roots.get(name))));
-  const active = selectedPackages();
-  // Keep the link's transitive pins until all manifests are known. Once
-  // resolved, share only the current closure, never the rest of the cache.
-  if (!absent.length && !active.some(mismatch)) {
-    for (const name of locks.keys()) if (!active.some(pkg => pkg.name === name)) locks.delete(name);
-  }
-  overLimit = exceedsLimit(active);
-  const conflicts = [...installed.values()].filter(pkg => locks.has(pkg.name) && mismatch(pkg)).map(pkg => pkg.name);
+  const { active, overLimit } = projectGraph(installed, roots, locks, !!index);
+  const conflicts = [...installed.values()].filter(pkg => locks.has(pkg.name) && pkg.sha !== locks.get(pkg.name)).map(pkg => pkg.name);
   badge.hidden = !roots.size;
-  badge.textContent = overLimit ? 'Over limit' : conflicts.length ? `${conflicts.length} mismatch${conflicts.length > 1 ? 'es' : ''}` :
+  badge.textContent = conflict ? 'Conflict' : overLimit ? 'Over limit' : conflicts.length ? `${conflicts.length} mismatch${conflicts.length > 1 ? 'es' : ''}` :
     absent.length ? `${absent.length} missing` : active.length || '';
-  button.title = overLimit ? limitMessage : [conflicts.length && `Revision mismatch: ${conflicts.join(', ')}`,
-    absent.length && `Not downloaded: ${absent.map(name => label(name, roots.get(name))).join(', ')}`].filter(Boolean).join('\n') || 'Manage Nim packages';
-  return absent.length + conflicts.length;
+  button.title = conflict || (overLimit ? limitMessage : [conflicts.length && `Revision mismatch: ${conflicts.join(', ')}`,
+    absent.length && `Not downloaded: ${absent.map(name => label(name, roots.get(name))).join(', ')}`].filter(Boolean).join('\n') || 'Manage Nim packages');
+  return conflict ? 1 : absent.length + conflicts.length;
 }
 
 function publish(graph, local) {
@@ -154,7 +137,14 @@ function commit(mutate) {
   });
 }
 
-async function save(name, additions, replace) {
+function checkPlan(graph, selected, revisions) {
+  checkLimits(graph);
+  const { overLimit, pins } = projectGraph(graph, selected, revisions, true);
+  if (overLimit) throw Error(`Package limit: ${packageLimit} packages including unresolved pins.`);
+  return pins;
+}
+
+async function save(name, additions, replace, plan) {
   const selected = roots, revisions = locks; // Navigation can replace the project during commit.
   const removing = !additions;
   const previous = installed.get(name);
@@ -171,7 +161,9 @@ async function save(name, additions, replace) {
       throw Error(`${name} changed in another tab. Check the installed revision.`);
     }
     const graph = removing ? remove(latest, name, selected) : install(latest, name, additions, replace, selected, revisions);
-    checkLimits(new Map([...local, ...graph]));
+    const combined = new Map([...local, ...graph]);
+    if (removing) checkLimits(combined);
+    else checkPlan(combined, plan.roots, plan.locks);
     return graph;
   });
   if (next) {
@@ -182,25 +174,13 @@ async function save(name, additions, replace) {
   } else {
     if (replace && stored.has(name)) throw Error(`Could not replace ${name} in storage. Retry replacement.`);
     const fallback = install(temporary, name, new Map([...installed, ...additions]), replace, selected, revisions);
-    checkLimits(new Map([...fallback, ...stored]));
+    checkPlan(new Map([...fallback, ...stored]), plan.roots, plan.locks);
     publish(stored, fallback);
   }
 }
 
-// A shared project can have unresolved pins outside the installation cache.
-// Check the next selection before publishing it so the draft can be reopened.
-function checkSelection(name, additions) {
-  const next = new Set([...roots.keys(), name]);
-  const graph = additions ? new Map([...installed, ...additions]) : installed;
-  const active = selectedPackages(next, graph);
-  if ([...next].every(key => graph.has(key)) && !active.some(mismatch)) return;
-  if (exceedsLimit(active)) {
-    throw Error(`Package limit: ${packageLimit} packages including unresolved pins.`);
-  }
-}
-
 async function change(item, replace) {
-  if (request) return;
+  if (request || conflict) return;
   const { name } = item;
   const cached = installed.get(name);
   request = new AbortController();
@@ -211,22 +191,36 @@ async function change(item, replace) {
     if (roots.has(name) && cached && !replace) {
       await save(name);
       retryRemoval = null;
-      if (!signal.aborted) roots.delete(name);
+      if (!signal.aborted) {
+        roots.delete(name);
+        labels.delete(name);
+        locks = projectGraph(installed, roots, locks, !!index).pins;
+      }
     } else {
       if (!replace && !roots.has(name) && roots.size >= packageLimit) throw Error(`Package limit: ${packageLimit} packages.`);
+      const selected = new Map(roots);
+      if (!replace && !selected.has(name)) selected.set(name, cached?.ref);
+      let pins;
       if (!cached || replace) {
         transfer.hidden = false;
         transfer.querySelector('button').onclick = () => request.abort();
-        const additions = await download(index, installed, item, signal, text => {
+        const progress = text => {
           if (!signal.aborted) transfer.querySelector('span').textContent = text;
-        }, roots, locks, (parent, repos) => confirm(
-          `${parent} requires GitHub repositories outside nim-lang/packages. Download these and their dependencies?\n\n${repos.join('\n')}`));
+        };
+        const { additions, downloads } = await resolvePackages(index, installed, item, signal, progress,
+          roots, locks, (parent, repos) => confirm(
+            `${parent} requires GitHub repositories outside nim-lang/packages. Download these and their dependencies?\n\n${repos.join('\n')}`));
+        signal.throwIfAborted();
+        pins = checkPlan(install(installed, name, additions, replace, roots, locks), selected, locks);
+        await download(downloads, progress);
         signal.throwIfAborted();
         transfer.hidden = true;
-        checkSelection(name, additions);
-        await save(name, additions, replace);
-      } else checkSelection(name);
-      if (!signal.aborted && !replace && !roots.has(name)) roots.set(name, installed.get(name).ref);
+        await save(name, additions, replace, { roots: selected, locks: pins });
+      } else pins = checkPlan(installed, selected, locks);
+      if (!signal.aborted) {
+        roots = selected;
+        locks = pins;
+      }
     }
     updateCount();
     if (!signal.aborted) changed();
@@ -246,15 +240,15 @@ function revisionLabel(sha) {
   return sha.startsWith('cdn-') ? 'jsDelivr ' + sha.slice(4, 11) : sha.slice(0, 7);
 }
 
-function row(item, active) {
+function row(item, active, overLimit) {
   const { name } = item;
   const pkg = installed.get(name);
   const used = active.includes(pkg);
-  const replace = pkg && mismatch(pkg);
+  const replace = pkg && mismatch(pkg, roots, locks);
   const source = replace && !pkg.external ? entries.get(name) : item;
   const repo = source?.repo;
   const el = $('#package-row').content.firstElementChild.cloneNode(true);
-  el.querySelector('strong').textContent = label(name, roots.get(name) || pkg?.ref);
+  el.querySelector('strong').textContent = label(labels.get(name) || name, roots.get(name) || pkg?.ref);
   const info = el.querySelector('span');
   const action = el.querySelector('button');
   const link = el.querySelector('a');
@@ -267,6 +261,7 @@ function row(item, active) {
     const parents = active.filter(p => p.dependencies.includes(name)).map(p => p.name);
     const via = parents.length ? ` · Required by ${parents.join(', ')}` : '';
     info.textContent = `${stored.has(name) ? 'Installed' : 'This tab only'} · ${Math.ceil(pkg.size / 1024)} KiB · ${revisionLabel(pkg.sha)}${via}`;
+    if (pkg.skipped?.length) info.append(' · ' + pkg.skipped.join(' · '));
     if (replace) {
       info.prepend('Revision mismatch · ' + (pkg.ref ? pkg.ref + ' · ' : ''));
       action.textContent = 'Replace';
@@ -276,7 +271,7 @@ function row(item, active) {
     action.textContent = repo ? 'Download' : 'Unsupported';
     if (roots.has(name)) info.prepend('From shared link · ');
   }
-  if (!pkg || replace || overLimit) {
+  if (!pkg || replace || overLimit || conflict) {
     const sha = locks.get(name);
     if (sha) {
       info.append(` · Pinned ${revisionLabel(sha)}`);
@@ -286,14 +281,27 @@ function row(item, active) {
       const skip = document.createElement('button');
       skip.textContent = 'Omit';
       skip.disabled = !!request;
-      skip.onclick = () => { roots.delete(name); updateCount(); changed(); render(); };
+      skip.onclick = () => {
+        roots.delete(name);
+        labels.delete(name);
+        if (conflict) {
+          locks.delete(name);
+          if (!roots.size) locks.clear();
+          resolveSelection();
+        } else {
+          locks = projectGraph(installed, roots, locks, !!index).pins;
+          updateCount();
+        }
+        changed();
+        render();
+      };
       el.append(skip);
     }
   }
   // Unregistered dependencies may be restored through their parent, never
   // selected as standalone registry packages in a share link.
   action.hidden = (overLimit && roots.has(name)) || (pkg?.external && !used && !replace);
-  action.disabled = overLimit || !!request || !repo || (required && !replace);
+  action.disabled = !!conflict || overLimit || !!request || !repo || (required && !replace);
   action.onclick = () => change(source, replace);
   return el;
 }
@@ -301,7 +309,7 @@ function row(item, active) {
 function render() {
   const query = search.value.trim().toLowerCase();
   const matches = item => !query || (entries.get(item.name)?.search || item.name.toLowerCase()).includes(query);
-  const active = selectedPackages();
+  const { active, overLimit } = projectGraph(installed, roots, locks, !!index);
   const requested = [...roots.keys()].filter(name => !installed.has(name))
     .map(name => entries.get(name) || { name, description: loading ? 'Loading…' : 'Not found' });
   const available = [...entries.values()].filter(item => !installed.has(item.name) && !roots.has(item.name) && matches(item));
@@ -310,10 +318,10 @@ function render() {
     available.sort((a, b) => rank(a) - rank(b));
   }
   const pinned = [...requested, ...installed.values()].filter(matches);
-  list.replaceChildren(...[...pinned, ...available.slice(0, 20)].map(item => row(item, active)));
-  status.classList.toggle('failed', overLimit || !!error);
-  status.textContent = overLimit ? limitMessage : error || (loading ? 'Loading nim-lang/packages…' : !list.childElementCount ? 'No matching packages.' :
-    `${installed.size} installed · ${available.length > 20 ? 'Showing first 20 of ' : ''}${available.length} available`);
+  list.replaceChildren(...[...pinned, ...available.slice(0, 20)].map(item => row(item, active, overLimit)));
+  status.classList.toggle('failed', !!conflict || overLimit || !!error);
+  status.textContent = conflict || (overLimit ? limitMessage : error || (loading ? 'Loading nim-lang/packages…' : !list.childElementCount ? 'No matching packages.' :
+    `${installed.size} installed · ${available.length > 20 ? 'Showing first 20 of ' : ''}${available.length} available`));
   if (!index && !loading) {
     const retry = document.createElement('button');
     retry.textContent = 'Retry';
@@ -330,6 +338,9 @@ async function load() {
   try {
     index = await registry(AbortSignal.timeout(30000));
     for (const item of index.values()) entries.set(item.name, item);
+    const original = locks;
+    resolveSelection();
+    if (conflict || labels.size || [...original.keys()].some(name => !locks.has(name))) changed();
   } catch (e) {
     error = `Package registry unavailable: ${e.message}`;
   } finally {
