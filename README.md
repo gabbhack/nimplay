@@ -250,8 +250,8 @@ echo initBigInt(2).pow(100)
 flags and dependencies. Read the **Lesson** for an explanation, expected output
 and a challenge. The **Nim vs Nimony** series compares language behavior side
 by side. Project lessons ask before discarding edits. Their Markdown supports
-paragraphs, inline code and bold text. Add examples under `public/examples/`
-and list them in `public/examples/index.js`.
+paragraphs, inline code and bold text. Add examples under `web/src/examples/`
+and list them in `web/src/examples/index.js`.
 
 Try **Examples → Cellular automaton**, then set `-d:rule=90` in **Flags** and
 run again to see a different pattern. Other shared examples include an ASCII
@@ -513,7 +513,7 @@ reproduces one CI job. Other choices include `1.6`, `2.0`, `2.2` and `nimony`.
 CI uses `--no-index` to build the series in parallel, assembles the shared
 files once in `tools/build.py index` and tests the combined catalog before deploying
 `master` to `gh-pages`. Generated files under `build/` and `public/compilers/`
-and the offline worker `public/sw.js` are ignored. The compiler download is not part of the initial page load.
+and the static site `dist/` are ignored. The compiler download is not part of the initial page load.
 
 ### Building the development compilers
 

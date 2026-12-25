@@ -1,4 +1,4 @@
-import { jspi, smp } from './compilers.js';
+import { jspi, smp } from '../application/run-job.ts';
 import { groups } from '../examples/index.js';
 
 const items = groups.flatMap(group => group.items);

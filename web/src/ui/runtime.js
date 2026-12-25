@@ -1,4 +1,4 @@
-import { maxCases, maxLength } from '../../web/src/domain/project.ts';
+import { maxCases, maxLength } from '../domain/project.ts';
 
 export function initInput(revised) {
   const button = document.querySelector('#input');

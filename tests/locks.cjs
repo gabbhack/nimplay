@@ -40,6 +40,20 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
     return requests;
   }
 
+  test('Packages: keyboard opening focuses Search and Escape returns to Packages', async t => {
+    const page = await open(t);
+    await repositories(page);
+    const trigger = page.getByRole('button', { name: 'Packages', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Packages' });
+    const search = dialog.getByRole('searchbox', { name: 'Search nim-lang/packages' });
+    await trigger.press('Enter');
+    await search.waitFor();
+    assert.ok(await search.evaluate(el => el === document.activeElement));
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.ok(await trigger.evaluate(el => el === document.activeElement));
+  });
+
   for (const reload of [false, true]) {
     test(`Locks: installing another root preserves this project's transitive pin ${reload ? 'after reload' : 'in a stale tab'}`, async t => {
       const page = await open(t, '#b=');
