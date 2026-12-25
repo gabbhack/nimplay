@@ -3284,19 +3284,19 @@
     "files": {
       "nim.js": {
         "size": 102155,
-        "sha256": "c7ac977b7d984ca157298aa564f381b191958e65da8c0042395a4eeaea046135"
+        "sha256": "caf7e8e56f63fcbfc88c9c261e752ef1cc5462ed0210c4cf5d03c7ce47eda43c"
       },
       "nim.data": {
-        "size": 5328440,
-        "sha256": "f98af729c8ab37be300afbfcf8183eeec75995a0a8921bdba902186a9c927554"
+        "size": 5328694,
+        "sha256": "f7ec350abce1b49006e2ee8ea3d4e309821e57ae45501c86221def8210fe44e9"
       },
       "nim.wasm": {
-        "size": 6573069,
-        "sha256": "44288e45797d342d3ede8d7579e56eb6687a0d8ae20b4e1ac986e9a6c4246487"
+        "size": 6573707,
+        "sha256": "c85fa1bb39ed160ee2b14e0030c2e22aa825c6a7127a86db6a9e01e81eb5cef1"
       },
       "stdlib.json": {
         "size": 12785,
-        "sha256": "a82f1a245fb6e6571577323ce5a29f2e817456269e1ee1e0f33af812ac30f3d1"
+        "sha256": "dab9707bc75e682e6563f675538b110e1f2067bf89d120a938c74262b74f9d12"
       },
       "wasi.js": {
         "size": 53057,
@@ -3326,7 +3326,7 @@
     },
     "bridgeVersion": 1,
     "packageC": true,
-    "revision": "cf25ac0590b5d6fecf2b6ee2ec4864a1739bd146",
+    "revision": "c82f128da1ac81ec9e170432f33472e3790e9130",
     "linux": {
       "linux.js.gz": {
         "size": 337216,
@@ -3443,50 +3443,50 @@
     ],
     "files": {
       "stdlib.gz": {
-        "size": 1930868,
-        "sha256": "a98506ca462c8ec2a70f0f7a8b8118ae7e49fbecc9e27ec74c62111248cb91e6"
+        "size": 1930967,
+        "sha256": "bef8369ea80e8c0c139d9084199bf9cdfe9662f7e53ba882b869dc53db840b3e"
       },
       "webparse.js": {
         "size": 66608,
         "sha256": "0adfd07ab7f9cf9a95bf3111d373934146ebf797257b5b1afe0af2af9905651b"
       },
       "webparse.wasm": {
-        "size": 624726,
-        "sha256": "9a0254cf2228cae3b409725e3b5b2029d3a8e00e6aad265369fec805e93961aa"
+        "size": 624730,
+        "sha256": "466680269aafb60a49198815c7286e80a8a4c7389b9acc52e4839382d86b21aa"
       },
       "nimsem.js": {
         "size": 72047,
         "sha256": "5e6e75c3ac981916fb7e0fdd69c74fb798bbffa4fd4bfbf2548501dea328bf35"
       },
       "nimsem.wasm": {
-        "size": 2873758,
-        "sha256": "1e0924a09ac18298871859cb5d8fc4a94fd9ca7b0c4b9caec62f39b4b1747d5a"
+        "size": 2874608,
+        "sha256": "9bf013649ebc082bc3aef4aae814c1683ca14fd37856213777e246fdd20c9b35"
       },
       "shoggoth.js": {
         "size": 71427,
         "sha256": "4c508f2e1b6155339f2b904af1f9f734aac846bbd753cf50f479c1cb6db411a3"
       },
       "shoggoth.wasm": {
-        "size": 2220295,
-        "sha256": "6f397edc6f1beec3d5f83501a76a4c33b68a1a71d0531b6685d5126d8d7d8fa1"
+        "size": 2220311,
+        "sha256": "45ba62c40e76f8865f1b8e06c21089ae81db7f04252ee2a16096592be250efcd"
       },
       "jorogumo.js": {
         "size": 64784,
         "sha256": "97b756be91c1325da75120ee3f1059de9d91ec53e1161363ba636b5cd33380a4"
       },
       "jorogumo.wasm": {
-        "size": 604157,
-        "sha256": "c900805b72da9fdb10f53bd591acfa742a50ba1921428c3f966ac4ee1e308e91"
+        "size": 604160,
+        "sha256": "6eb631757c3062e30dfbb6b506ee41e5ddbdced88add6c13ea6f8f39218f4261"
       },
       "lengc.js": {
         "size": 64329,
         "sha256": "43ef7e697bc953a7f7330ccaccf78bac711cf09113f0c339071b1e0506c1d67c"
       },
       "lengc.wasm": {
-        "size": 702049,
-        "sha256": "12033efdf894bc59c37d6553767b774de6ae57d36189f663a5f3d4bf27477bed"
+        "size": 702052,
+        "sha256": "8d89f26bb03e5b05e149ac4ab142c39ac546ea5fb2e61d448b2679f498d928d1"
       }
     },
-    "revision": "57a2d7d38247e7988128859d4c50f41fa08df27f"
+    "revision": "1b15ba3f31bda66e21c16286791aff8aa83a5ffe"
   }
 ]
