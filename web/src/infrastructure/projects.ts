@@ -11,6 +11,9 @@ const settingsLimit = 4 * 1024 * 1024;
 const config = 'nimplay.json';
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
+// Distinguish reservations made in the same millisecond. Older clients parse the suffix as a timestamp.
+const draftKey = () => `${draftPrefix}${Date.now()}.${Math.floor(Math.random() * 1e9)}`;
+
 export function download(blob: Blob, name: string) {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
@@ -142,10 +145,12 @@ export interface ProjectCommands {
   loadState: (state: unknown) => boolean;
 }
 
+type Draft = { id: string; text: string };
+
 export function historyEntry() {
   const entry: unknown = history.state;
   return entry && typeof entry === 'object'
-    ? (entry as { nimplayDraft?: unknown; nimplayPosition?: unknown })
+    ? (entry as { nimplayDraft?: unknown; nimplayReserved?: unknown; nimplayPosition?: unknown })
     : {};
 }
 
@@ -166,8 +171,18 @@ export function projectStorage(
 
   // The editor can still belong to the previous entry while a share link is loading.
   function attachDraft() {
-    if (key && currentEntry() && historyEntry().nimplayDraft !== key)
-      history.replaceState({ ...historyEntry(), nimplayDraft: key }, '');
+    if (!key || !currentEntry()) return;
+    const { nimplayDraft, nimplayReserved, ...entry } = historyEntry();
+    if (saved === null) {
+      if (nimplayReserved !== key) history.replaceState({ ...entry, nimplayReserved: key }, '');
+    } else if (nimplayDraft !== key) history.replaceState({ ...entry, nimplayDraft: key }, '');
+  }
+
+  function bindDraft(draft?: Draft) {
+    // The first edit may arrive after navigation has already frozen this history entry.
+    key = draft?.id ?? (enabled() ? draftKey() : undefined);
+    saved = draft?.text ?? null;
+    attachDraft();
   }
 
   function flush() {
@@ -177,7 +192,7 @@ export function projectStorage(
     try {
       if (!enabled() || !autosave()) return;
       // Do not overwrite another tab's changes or a draft behind a shared link.
-      const id = key && localStorage.getItem(key) === saved ? key : `${draftPrefix}${Date.now()}`;
+      const id = key && localStorage.getItem(key) === saved ? key : draftKey();
       const text = JSON.stringify(getState());
       localStorage.setItem(id, text);
       if (!url.includes('#')) localStorage.setItem(latest, id);
@@ -192,26 +207,28 @@ export function projectStorage(
     if (!enabled()) return;
     clearTimeout(timer);
     try {
-      // Reserve the key before navigation can freeze the entry ahead of the debounced write.
-      if (!key || (!timer && localStorage.getItem(key) !== saved)) {
-        key = `${draftPrefix}${Date.now()}`;
-        saved = null;
-        attachDraft();
-      }
+      if (!key || (!timer && localStorage.getItem(key) !== saved)) bindDraft();
     } catch (error) {
       report(error);
       return;
     }
     timer = window.setTimeout(flush, 350);
   }
+  function storedDraft(id: unknown) {
+    if (typeof id !== 'string' || !id.startsWith(draftPrefix)) return;
+    const text = localStorage.getItem(id);
+    if (text) return { id, text };
+  }
   function readDraft(initial: boolean) {
     if (!enabled()) return;
     try {
       if (!autosave()) return;
-      const id = historyEntry().nimplayDraft || (initial && !location.hash && localStorage.getItem(latest));
-      if (typeof id !== 'string' || !id.startsWith(draftPrefix)) return;
-      const text = localStorage.getItem(id);
-      if (text) return { id, text };
+      const { nimplayDraft, nimplayReserved } = historyEntry();
+      if (nimplayDraft) return storedDraft(nimplayDraft);
+      // An unused reservation must not hide a draft saved in another tab.
+      const draft = storedDraft(nimplayReserved);
+      if (draft || !initial || location.hash) return draft;
+      return storedDraft(localStorage.getItem(latest));
     } catch (error) {
       report(error);
     }
@@ -220,19 +237,19 @@ export function projectStorage(
     clearTimeout(timer);
     timer = undefined;
   }
-  function openedLink(draft?: { id: string; text: string } | null) {
+  function openedLink(draft?: Draft) {
     cancelAutosave();
-    key = draft?.id;
-    saved = draft?.text;
     url = location.href;
     position = historyEntry().nimplayPosition;
-    attachDraft();
+    bindDraft(draft);
     close();
   }
   function open(state: unknown, draft?: string) {
     if (!loadState(state)) return;
-    key = draft;
-    if (key) saved = localStorage.getItem(key);
+    if (draft) {
+      key = draft;
+      saved = localStorage.getItem(key);
+    }
     changed();
     flush();
   }
@@ -272,7 +289,10 @@ export function projectStorage(
     remove(id: string) {
       localStorage.removeItem(id);
       if (localStorage.getItem(latest) === id) localStorage.removeItem(latest);
-      if (id === key) key = undefined;
+      if (id === key) {
+        cancelAutosave();
+        bindDraft();
+      }
     },
     save(name: string, replace = false) {
       const id = projectPrefix + name;

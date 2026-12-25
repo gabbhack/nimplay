@@ -34,11 +34,15 @@ export function createEditor(host: HTMLElement, starter: string) {
   }
 
   let copying: AbortController | undefined;
+  const cancelCopy = () => copying?.abort();
+  document.addEventListener('copy', cancelCopy, true);
+  document.addEventListener('cut', cancelCopy, true);
+
   async function copy(
     content: string | ((signal: AbortSignal) => Promise<string | undefined>),
     message: string,
   ) {
-    copying?.abort();
+    cancelCopy();
     const request = (copying = new AbortController());
     const { signal } = request;
     let text: string | undefined;
@@ -290,7 +294,9 @@ export function createEditor(host: HTMLElement, starter: string) {
   }
 
   function destroy() {
-    copying?.abort();
+    cancelCopy();
+    document.removeEventListener('copy', cancelCopy, true);
+    document.removeEventListener('cut', cancelCopy, true);
     clearTimeout(indexTimer);
     clearTimeout(noticeTimer);
     observer.disconnect();
