@@ -2840,6 +2840,7 @@ test('Packages: rate-limited GitHub falls back to verified CDN files, even witho
   await row.getByText('Download').click();
   await row.getByText('Remove').waitFor();
   assert.match(await row.textContent(), /This tab only .*jsDelivr/);
+  assert.match(await page.textContent('#package-manager'), /Storage unavailable/);
 });
 
 test(
