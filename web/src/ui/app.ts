@@ -126,9 +126,9 @@ export function start({
     };
   }
 
-  function projectLink() {
+  function projectLink(legacy = false) {
     if (!workspace.restored) throw Error('Wait for the project to load.');
-    return shareURL(getState());
+    return shareURL(getState(), location.href, { legacy });
   }
   async function openExample() {
     let tab: Window | null = null;
@@ -143,9 +143,9 @@ export function start({
     }
   }
 
-  async function share() {
+  async function share(event: MouseEvent) {
     try {
-      await copy(await projectLink(), 'Link copied');
+      await copy(await projectLink(event.shiftKey), 'Link copied');
     } catch (error) {
       notice(asError(error).message);
     }
@@ -309,7 +309,11 @@ export function start({
         snapshot(selected) {
           const state = getState(selected);
           state.flags = regressionFlags();
-          return { input: toRunInput(state, packageSnapshot()), link: shareURL(state) };
+          // The report rewrites v and o after the scan identifies the changed pair.
+          return {
+            input: toRunInput(state, packageSnapshot()),
+            link: shareURL(state, location.href, { legacy: true }),
+          };
         },
       });
     } catch (error) {

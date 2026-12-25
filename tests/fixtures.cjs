@@ -2,6 +2,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
+const { readLink } = require('../web/src/infrastructure/share.ts');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { resolve } = require('node:path');
@@ -87,7 +88,12 @@ async function addFile(page, name, content) {
   await setSource(page, content);
 }
 
+function sharedProject(url) {
+  return readLink(new URL(url).hash, '');
+}
+
 module.exports = {
+  sharedProject,
   test,
   assert,
   root,

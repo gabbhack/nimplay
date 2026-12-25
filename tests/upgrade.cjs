@@ -18,18 +18,18 @@ function publish(build) {
 }
 publish(previous);
 process.env.NIMPLAY_SITE = site;
-const { test, assert, open, run, source, setSource } = require('./fixtures.cjs');
+const { test, assert, open, run, source, setSource, sharedProject } = require('./fixtures.cjs');
 
 const pins = { greeting: 'a'.repeat(40) };
 const pinned = '#b=&p=greeting&r=' + Buffer.from(JSON.stringify(pins)).toString('base64url');
 
-async function share(page) {
-  await page.click('#share');
+async function share(page, legacy = false) {
+  await page.click('#share', { modifiers: legacy ? ['Shift'] : [] });
   await page.getByText('Link copied', { exact: true }).waitFor();
   const link = new URL(await page.evaluate(() => navigator.clipboard.readText()));
-  const params = new URLSearchParams(link.hash.slice(1));
-  assert.equal(params.get('p'), 'greeting');
-  assert.deepEqual(JSON.parse(Buffer.from(params.get('r'), 'base64url')), pins);
+  const project = await sharedProject(link);
+  assert.deepEqual(project.packages, ['greeting']);
+  assert.deepEqual(project.locks, pins);
   return link.href;
 }
 
@@ -120,7 +120,8 @@ test('Offline: upgrade and rollback preserve open tabs, drafts, saved projects a
     await sender.click('#save-project');
     await sender.click('#close-projects');
     await setSource(sender, shared);
-    const link = await share(sender);
+    // A previous offline release can only open legacy fragments.
+    const link = await share(sender, true);
     assert.ok(new URL(link).hash.startsWith(prefix));
     await sender.close();
 
@@ -136,7 +137,14 @@ test('Offline: upgrade and rollback preserve open tabs, drafts, saved projects a
     const recipient = await context.newPage();
     await offlinePage(recipient, link, to);
     assert.equal(await source(recipient), shared);
-    await share(recipient);
+    const reshared = await share(recipient);
+    if (to === current) {
+      assert.ok(new URL(reshared).hash.startsWith('#c=1.'));
+      const compact = await context.newPage();
+      await offlinePage(compact, reshared, current);
+      assert.equal(await source(compact), shared);
+      await compact.close();
+    }
     await recipient.close();
 
     const available = runFiles(from);

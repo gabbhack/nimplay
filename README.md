@@ -176,8 +176,11 @@ proc greeting*(): string = "Hello, " & who
   `nimplay.json` with settings and package revisions. **Export JSON** includes
   the source in one portable project file. Neither export includes installed
   third-party code. ZIP or JSON imports are limited to 16 MiB.
-- **Share** keeps short and legacy links in `#b=` format. Longer projects can
-  use a gzip-compressed `#z=` fragment through CompressionStream. The URL
+- **Share** copies the shortest available link. Compact links (`#c=1.`) use
+  a binary project format and DEFLATE with a fixed 32 KiB dictionary trained
+  on the Nim standard library. The dictionary ships with the offline app.
+  Existing `#b=` and gzip `#z=` links still open. Hold **Shift** while clicking
+  **Share** for someone using an older offline version of NimPlay. The URL
   limit is 1.9 million characters and the expanded payload limit is 8 MiB.
   Files, inputs and package requests are validated before replacing the editor.
   No compiler, registry or package request contains user code.

@@ -46,7 +46,7 @@ void test('legacy Directory links, JSON projects and gzip fragments round trip w
   const compressed = '#z=' + gzipSync(JSON.stringify(state)).toString('base64url');
   assert.deepEqual((await readLink(compressed, '')).files, saved.files);
   for (const source of [state.source, state.source.repeat(300)]) {
-    const url = new URL(await shareURL({ ...state, source }, base));
+    const url = new URL(await shareURL({ ...state, source }, base, { legacy: true }));
     assert.equal(url.search, '');
     assert.equal(url.hash.startsWith('#z='), source.length > 1024);
     assert.deepEqual(await readLink(url.hash, ''), validateState({ ...state, source }));

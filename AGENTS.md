@@ -33,7 +33,8 @@ Migrate one behavior at a time. Keep one implementation and one owner per state 
 - Build portable project state in `ui/app.ts`. Filter mounted package files once in `domain/project.ts` when preparing a run. Capture one snapshot before queuing and use it for the regression issue link too. Preserve FIFO, SMP slot costs and independent Stop. Cancelling one pane must not abort another pane's shared download. Run must work without the library browser index.
 - Enable sharing only after project restoration, even if the catalog is unavailable. Preserve the requested development revision when duplicating or saving a pane.
 - Isolate runs and test cases. Keep build inputs out of runtime files. Never silently change generation to execution.
-- Preserve `#b=`, `#z=`, Nim Directory links, ZIP/JSON, drafts and offline use. Disable draft restoration and autosave in `?embed=1`.
+- Preserve `#b=`, `#z=`, `#c=1.`, Nim Directory links, ZIP/JSON, drafts and offline use. Disable draft restoration and autosave in `?embed=1`.
+- Keep published share formats and dictionaries immutable. A different dictionary needs a new version. To reproduce v1 with the Nim 2.4.4 compiler artifacts, Python 3.14 and libzstd 1.6.0, run `python3 tools/train_share_dictionary.py | cmp - web/src/infrastructure/share-v1.json`. Normal builds use the checked-in bytes.
 
 ## Build and test
 

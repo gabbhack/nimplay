@@ -1,3 +1,4 @@
+import { archiveTools } from './fflate.ts';
 import { readSettings } from './share.ts';
 import type { ProjectState } from '../domain/project.ts';
 
@@ -16,12 +17,6 @@ export function download(blob: Blob, name: string) {
   link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-}
-
-function archiveTools() {
-  return import(/* @vite-ignore */ new URL('compilers/fflate.js', document.baseURI).href) as Promise<
-    typeof import('fflate')
-  >;
 }
 
 async function exportZip({ source, modules, ...settings }: ProjectState) {

@@ -1,4 +1,4 @@
-module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
+module.exports = ({ sharedProject, test, assert, open, run, setSource, source, nim }) => {
   const pins = { greeting: 'a'.repeat(40), common: 'b'.repeat(40) };
   const previous = 'c'.repeat(40);
   const registry = 'https://raw.githubusercontent.com/nim-lang/packages/master/packages.json';
@@ -23,13 +23,14 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
 
   async function sharedPins(page) {
     await page.evaluate(() => {
+      window.shared = null;
       navigator.clipboard.writeText = async (url) => {
         window.shared = url;
       };
     });
     await page.click('#share');
     const link = new URL(await (await page.waitForFunction(() => window.shared)).jsonValue());
-    return JSON.parse(Buffer.from(new URLSearchParams(link.hash.slice(1)).get('r'), 'base64url'));
+    return (await sharedProject(link)).locks;
   }
 
   async function repositories(page) {
@@ -681,9 +682,9 @@ module.exports = ({ test, assert, open, run, setSource, source, nim }) => {
       await page.click('#share');
       return (await page.waitForFunction(() => window.shared)).jsonValue();
     }
-    const before = new URLSearchParams(new URL(await share()).hash.slice(1));
-    assert.equal(before.get('p'), names.join(','));
-    assert.equal(before.has('r'), false);
+    const before = await sharedProject(await share());
+    assert.deepEqual(before.packages, names);
+    assert.deepEqual(before.locks, {});
     assert.deepEqual(requests, []);
     async function install(target) {
       await target.click('#packages');
