@@ -24,6 +24,7 @@ export function projectHistory(
   let currentUrl: string | undefined,
     position = 0,
     selected: Link['selected'] = [],
+    finishRestore: (() => void) | undefined,
     projects: ReturnType<typeof projectStorage> | undefined;
   const selection = () => (workspace.panes.length ? workspace.layout() : selected);
   function settings() {
@@ -35,16 +36,23 @@ export function projectHistory(
     };
   }
   let baseline = settings();
-  function wouldDiscard(link: Link) {
+  function wouldDiscard(link?: Link) {
     const current = settings();
     return (
-      project.wouldDiscard(link.files) ||
-      (current.inputs !== baseline.inputs && current.inputs !== JSON.stringify(link.inputs)) ||
-      (current.flags !== baseline.flags && current.flags !== link.flags) ||
+      project.wouldDiscard(link?.files) ||
+      (current.inputs !== baseline.inputs && current.inputs !== JSON.stringify(link?.inputs)) ||
+      (current.flags !== baseline.flags && current.flags !== link?.flags) ||
       (current.packages !== baseline.packages &&
-        current.packages !== dependencies(link.packages, link.locks)) ||
-      (current.panes !== baseline.panes && current.panes !== JSON.stringify(link.selected))
+        (!link || current.packages !== dependencies(link.packages, link.locks))) ||
+      (current.panes !== baseline.panes && current.panes !== JSON.stringify(link?.selected))
     );
+  }
+
+  function restored() {
+    workspace.retryShare = undefined;
+    workspace.restored = true;
+    finishRestore?.();
+    finishRestore = undefined;
   }
 
   function loadPanes() {
@@ -62,7 +70,7 @@ export function projectHistory(
     selected = link.selected;
     if (workspace.ready) loadPanes();
     baseline = settings();
-    workspace.restored = true;
+    restored();
     afterOpen();
   }
 
@@ -78,14 +86,27 @@ export function projectHistory(
     return true;
   }
 
+  function cancelNavigation(next: number) {
+    if (currentUrl && position !== next) {
+      history.go(position - next);
+      return;
+    }
+    // Edits can precede the initial package and draft lookup.
+    currentUrl ??= location.href.split('#')[0];
+    history.replaceState({ nimplayPosition: position }, '', currentUrl);
+    projects?.openedLink();
+    projects?.changed();
+    restored();
+  }
+
   async function navigate(): Promise<void> {
-    workspace.shareUnavailable = false;
+    workspace.retryShare = undefined;
     // A cancelled Back/Forward returns to the current entry.
     const destination = location.href;
     const entry = historyEntry().nimplayPosition;
     if (destination === currentUrl && entry === position) {
       projects?.resumeAutosave();
-      workspace.restored = true;
+      restored();
       return;
     }
     if (currentUrl) workspace.restored = false;
@@ -98,17 +119,12 @@ export function projectHistory(
       unavailable = error instanceof ShareCodecUnavailable;
     }
     if (signal.aborted || location.href !== destination || historyEntry().nimplayPosition !== entry) return;
-    if (unavailable) {
-      // Keep the destination intact for reload. Never attach the old editor to this URL.
-      projects?.flush();
-      workspace.restored = undefined;
-      workspace.shareUnavailable = true;
-      return;
-    }
-    if (!link) notice('Invalid share link');
-    if (!link && !currentUrl && location.hash) {
-      history.replaceState(history.state, '', location.href.split('#')[0]);
-      return navigate();
+    if (!link && !unavailable) {
+      notice('Invalid share link');
+      if (!currentUrl && location.hash) {
+        history.replaceState(history.state, '', location.href.split('#')[0]);
+        return navigate();
+      }
     }
     let draft = projects?.readDraft(!currentUrl);
     if (draft) {
@@ -119,16 +135,19 @@ export function projectHistory(
         notice('Invalid local draft');
       }
     }
+    if (!link && unavailable) {
+      // Keep the destination intact for reload. Never attach the old editor to this URL.
+      projects?.flush();
+      workspace.restored = undefined;
+      workspace.retryShare = () => {
+        if (!wouldDiscard() || confirm('Discard unsaved changes and reload the shared project?'))
+          location.reload();
+        else cancelNavigation(next);
+      };
+      return;
+    }
     if (!link || (wouldDiscard(link) && !confirm('Discard unsaved changes and open the shared code?'))) {
-      if (currentUrl && position !== next) history.go(position - next);
-      else {
-        // Edits can precede the initial package and draft lookup.
-        currentUrl ??= location.href.split('#')[0];
-        history.replaceState({ nimplayPosition: position }, '', currentUrl);
-        projects?.openedLink();
-        projects?.changed();
-        workspace.restored = true;
-      }
+      cancelNavigation(next);
       return;
     }
     projects?.flush();
@@ -141,13 +160,12 @@ export function projectHistory(
 
   function restore(storage?: ReturnType<typeof projectStorage>) {
     projects = storage;
-    // A newer hash may finish restoring before the first link finishes decoding.
+    // A newer hash or an imported file can finish startup before the initial link.
     return new Promise<void>((resolve, reject) => {
+      finishRestore = resolve;
+      signal.addEventListener('abort', () => resolve(), { once: true });
       function visit() {
-        if (currentUrl) return void navigate();
-        navigate().then(() => {
-          if (workspace.restored || signal.aborted) resolve();
-        }, reject);
+        void navigate().catch(reject);
       }
       // Opening a named project can leave two entries with the same URL.
       window.addEventListener(

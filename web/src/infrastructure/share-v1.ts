@@ -231,13 +231,23 @@ function deflate(data: Uint8Array, tools: Codec, signal?: AbortSignal) {
   if (data.length < 128 * 1024) return tools.deflateSync(data, options);
   return new Promise<Uint8Array>((resolve, reject) => {
     const terminate = tools.deflate(data, options, (error, compressed) => {
-      signal?.removeEventListener('abort', abort);
+      cleanup();
       if (error) reject(error);
       else resolve(compressed);
     });
-    function abort() {
+    // A worker blocked before it starts may never call fflate's message handler.
+    const timer = setTimeout(() => stop(Error('Share compression timed out.')), 10000);
+    function cleanup() {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+    }
+    function stop(error: Error) {
+      cleanup();
       terminate();
-      reject(signal?.reason instanceof Error ? signal.reason : Error('Aborted'));
+      reject(error);
+    }
+    function abort() {
+      stop(signal?.reason instanceof Error ? signal.reason : Error('Aborted'));
     }
     signal?.addEventListener('abort', abort, { once: true });
   });

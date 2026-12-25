@@ -179,8 +179,9 @@ proc greeting*(): string = "Hello, " & who
 - **Share** copies the shortest available link. Compact links (`#c=1.`) use
   a binary project format and DEFLATE with a fixed 32 KiB dictionary trained
   on the Nim standard library. The dictionary ships with the offline app.
-  If the browser cannot load the codec, the URL stays intact. Choose
-  **Reload to retry** once the connection is back.
+  If the codec cannot load, NimPlay keeps the URL and restores a valid draft
+  for that history entry if available. Otherwise, **Reload to retry** asks
+  before discarding any edits.
   Existing `#b=` and gzip `#z=` links still open. Hold **Shift** while clicking
   **Share** for someone using an older offline version of NimPlay. The URL
   limit is 1.9 million characters. The 8 MiB expanded payload limit applies
