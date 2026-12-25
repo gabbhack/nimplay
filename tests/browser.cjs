@@ -444,8 +444,46 @@ echo 42`,
   assert.equal(await page.locator('.result code').count(), 0);
   await page.locator('.close').first().click();
   await page.selectOption('.compiler', nim.id);
-  assert.equal(await formats.first().inputValue(), 'run');
-  assert.equal(await page.locator('.format [value=llvm]').count(), 0);
+  assert.equal(await formats.first().inputValue(), 'llvm');
+  assert.ok(await page.isDisabled('.format [value=llvm]'));
+});
+
+test('changing compiler cannot turn generation into execution', { skip: !nim || !nimony }, async (t) => {
+  const page = await open(t, `#b=ZWNobyA0Mg&v=${nimony.id}&f=llvm`);
+  const requests = [];
+  page.on('request', (req) => {
+    if (req.url().includes('/compilers/') && !req.url().endsWith('/index.json')) requests.push(req.url());
+  });
+  const formats = page.locator('.format');
+  const compilers = page.locator('.compiler');
+  await compilers.first().selectOption(nim.id);
+  await page.keyboard.press('Control+Enter');
+  assert.equal(await formats.first().inputValue(), 'llvm');
+  assert.match(await page.textContent('.load-error'), /cannot generate llvm/);
+  assert.ok(await page.isDisabled('.single'));
+  assert.ok(await page.isDisabled('#run'));
+  await page.click('.duplicate');
+  await compilers.last().selectOption(nimony.id);
+  assert.ok(await page.locator('.single').last().isEnabled());
+  assert.ok(await page.isDisabled('#run'));
+  await page.keyboard.press('Control+Enter');
+
+  await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+  await page.click('#share');
+  await page.getByText('Link copied', { exact: true }).waitFor();
+  const url = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+  const shared = new URLSearchParams(url.hash.slice(1));
+  assert.equal(shared.get('v'), `${nim.id},${nimony.id}`);
+  assert.equal(shared.get('f'), 'llvm,llvm');
+  await page.click('#projects');
+  await page.reload();
+  await page.waitForSelector('.single:disabled');
+  assert.deepEqual(await formats.evaluateAll((list) => list.map((el) => el.value)), ['llvm', 'llvm']);
+  assert.deepEqual(requests, []);
+  await formats.first().selectOption('js');
+  await compilers.first().selectOption(nimony.id);
+  assert.equal(await formats.first().inputValue(), 'js');
+  assert.ok(await page.isEnabled('#run'));
 });
 
 test(
@@ -2971,6 +3009,8 @@ test('Project: malformed links never replace a draft or trigger downloads', asyn
   const page = await open(t, '#b=');
   await addFile(page, 'safe', 'echo "draft"');
   const prompts = [];
+  const requests = [];
+  page.on('request', (req) => requests.push(req.url()));
   page.on('dialog', (dialog) => {
     prompts.push(dialog.message());
     return dialog.dismiss();
@@ -3011,12 +3051,19 @@ test('Project: malformed links never replace a draft or trigger downloads', asyn
     assert.equal(await source(page), 'echo "draft"');
   }
   const pins = Buffer.from(JSON.stringify({ pkg: 'cdn-' + 'a'.repeat(64) })).toString('base64url');
-  for (const hash of [`v=2.4.4&r=${pins}`, `p=pkg&r=${pins}&r=${pins}`, `p=pkg@v1&r=${pins}`]) {
+  for (const hash of [
+    `v=2.4.4&r=${pins}`,
+    `p=pkg&r=${pins}&r=${pins}`,
+    `p=pkg@v1&r=${pins}`,
+    'b=ZWNobyA0Mg&v=2.4.4&f=&f=js',
+    'b=ZWNobyA0Mg&p=kit&v=2.4.4&o=' + Buffer.from('[null]').toString('base64url'),
+  ]) {
     await page.goto(helpers.url + '#' + hash);
     await page.waitForURL(helpers.url + '#b=');
     assert.equal(await source(page), 'echo "draft"');
   }
   assert.deepEqual(prompts, []); // invalid links must not even offer to discard the draft
+  assert.deepEqual(requests, []);
 });
 
 test('Packages: pkg/ never resolves to a same-named local module', { skip: !nim }, async (t) => {
