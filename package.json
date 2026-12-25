@@ -24,7 +24,7 @@
     "esbuild-wasm": "0.28.2",
     "eslint": "10.17.0",
     "eslint-plugin-svelte": "3.24.1",
-    "fflate": "0.8.3",
+    "fflate": "0.8.4",
     "globals": "17.15.1",
     "playwright": "1.57.0",
     "prettier": "3.10.3",
