@@ -488,9 +488,11 @@ export class Installation extends CompilerTask {
           } catch (cause) {
             // A shared request can serve jobs for different Nim installations.
             // Attribute errors per consumer, not on the shared promise.
-            throw Object.assign(Error(asError(cause).message || 'Download failed.', { cause }), {
-              component: file,
-            });
+            const message =
+              cause instanceof TypeError && !navigator.onLine
+                ? `Reconnect and retry. This release needs ${files.map((f) => f.name).join(', ')} (${mb(job.transferSize)}).`
+                : asError(cause).message || 'Download failed.';
+            throw Object.assign(Error(message, { cause }), { component: file });
           }
         }),
       );
