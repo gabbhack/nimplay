@@ -19,7 +19,9 @@ extract_source() {
 }
 
 built=false
-while read -r sha archive; do
+part=0
+while read -r sha release; do
+  archive=${release##*/}
   version=${archive#nim-}
   version=${version%-linux_x64.tar.xz}
   if [[ $series == nimony || $series == devel || $series == formatter ]]; then
@@ -27,12 +29,24 @@ while read -r sha archive; do
     target=$series
   else
     [[ ${version%.*} == "$series" ]] || continue
+    part=$((part % 3 + 1))
+    [[ -z ${NIM_PART:-} || $part == "$NIM_PART" ]] || continue
     target=nim
   fi
+  built=true
+  if [[ ${2:-} == --list ]]; then
+    echo "$sha  $archive"
+    continue
+  fi
   echo "Building $target with Nim $version"
-  curl -fsSL --retry 3 "https://nim-lang.org/download/$archive" -o "$work/$archive"
-  echo "$sha  $work/$archive" | sha256sum --check
-  tar -xJf "$work/$archive" -C "$work"
+  if [[ ! -f build/$archive ]] || ! echo "$sha  build/$archive" | sha256sum --check --status; then
+    curl -fsSL --retry 2 "https://github.com/nim-lang/nightlies/releases/download/$release" -o "$work/$archive" ||
+      curl -fsSL --retry 3 --retry-all-errors "https://nim-lang.org/download/$archive" -o "$work/$archive"
+    echo "$sha  $work/$archive" | sha256sum --check
+    mkdir -p build
+    mv "$work/$archive" "build/$archive"
+  fi
+  tar -xJf "build/$archive" -C "$work"
   if [[ $series == devel ]]; then
     revision=${NIM_DEVEL_REVISION:-$(gh api repos/nim-lang/Nim/commits/devel --jq .sha)}
     src="$work/devel"
@@ -54,6 +68,5 @@ while read -r sha archive; do
   else
     PATH="$work/nim-$version/bin:$PATH" python3 tools/build.py "$target" "${@:2}"
   fi
-  built=true
 done < tools/nim.sha256
 if [[ $built != true ]]; then echo "No releases for $series" >&2; exit 1; fi

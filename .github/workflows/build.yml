@@ -81,7 +81,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        series: ['1.6', '2.0', '2.2', '2.4', nimony, devel, nimony-head, formatter]
+        series: ['1.6', '2.0', '2.2']
+        part: [1, 2, 3]
+        include:
+          - series: '2.4'
+          - series: nimony
+          - series: devel
+          - series: nimony-head
+          - series: formatter
+    env:
+      NIM_PART: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -108,12 +117,10 @@ jobs:
             formatter) inputs=(src/webpretty.nim tools/formatter.py) ;;
             *) inputs=(src/webnim.nim) ;;
           esac
-          case "$SERIES" in
-            devel|nimony*|formatter) release=2.4.4- ;;
-            *) release="$SERIES." ;;
-          esac
+          pins=$(tools/build-series.sh "${SERIES%-head}" --list)
+          awk '$2 == "nim-2.4.4-linux_x64.tar.xz" {print "bootstrap=" $1}' <<< "$pins" >> "$GITHUB_OUTPUT"
           digest=$({
-            grep -F "  nim-$release" tools/nim.sha256
+            echo "$pins"
             sha256sum tools/{build-series.sh,build.py,common.py} nim.cfg src/no_spawn.c "${inputs[@]}"
           } | sha256sum)
           echo "hash=${digest%% *}" >> "$GITHUB_OUTPUT"
@@ -122,6 +129,11 @@ jobs:
         with:
           path: public/compilers
           key: wasm-${{ matrix.series }}-${{ env.EMSCRIPTEN_VERSION }}-${{ steps.upstream.outputs.revision }}-${{ steps.inputs.outputs.hash }}
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: steps.packages.outputs.cache-hit != 'true' && steps.inputs.outputs.bootstrap != ''
+        with:
+          path: build/nim-2.4.4-linux_x64.tar.xz
+          key: nim-dist-${{ steps.inputs.outputs.bootstrap }}
       - uses: mymindstorm/setup-emsdk@6ab9eb1bda2574c4ddb79809fc9247783eaf9021 # v14
         if: steps.packages.outputs.cache-hit != 'true'
         with:
@@ -139,14 +151,15 @@ jobs:
           esac
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: compilers-${{ matrix.series }}
+          name: compilers-${{ matrix.series }}-${{ strategy.job-index }}
+          compression-level: 1
           path: |
             public/compilers/
             !public/compilers/index.json
           if-no-files-found: error
           retention-days: 1
 
-  test:
+  site:
     needs: [check, compilers]
     runs-on: ubuntu-24.04
     steps:
@@ -165,30 +178,70 @@ jobs:
       - run: npm ci --include=dev --ignore-scripts --no-audit
       - run: git diff --exit-code -- package.json package-lock.json
       - run: sudo apt-get update && sudo apt-get install -y libarchive-tools clang lld
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: linux
         with:
           path: build/linux
           # Only verified upstream archives are cached. Bundle the current JS and protocol every run.
           key: linux-archives-${{ hashFiles('tools/linux*.sha256', 'tools/linux_notices.py') }}
       - run: python3 tools/build.py index
       - run: npm run build
-      - run: node_modules/.bin/playwright install --with-deps chromium
+      - name: Require all pinned Nim releases, Linux targets and the formatter
+        run: |
+          catalog=dist/compilers/index.json
+          test -s dist/compilers/nimpretty/manifest.json
+          jq -e 'all(.[]; .engine != "Nim" or .linux)' "$catalog"
+          diff -u <(cut -d/ -f2 tools/nim.sha256 | cut -d- -f2 | sort) \
+            <(jq -r '.[] | select(.engine == "Nim" and (.revision | not)) | .id' "$catalog" | sort)
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && steps.linux.outputs.cache-hit != 'true'
+        with:
+          path: build/linux
+          key: ${{ steps.linux.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: site
+          path: dist
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 1
+
+  test:
+    needs: site
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.20.0'
+      - run: test "$(node --version)" = v24.20.0 && test "$(npm --version)" = 11.19.0
+      - run: npm ci --include=dev --ignore-scripts --no-audit
+      - run: git diff --exit-code -- package.json package-lock.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: site
+          path: dist
+      - run: node_modules/.bin/playwright install --with-deps --only-shell chromium
       - run: npm test
+        env:
+          NIMPLAY_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Restore the last published site for the upgrade and rollback check
+        if: matrix.shard == 2
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: gh-pages
           path: build/previous
           persist-credentials: false
       - run: npm run test:upgrade
+        if: matrix.shard == 2
         env:
           NIMPLAY_PREVIOUS_SITE: build/previous
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-        with:
-          name: site
-          path: dist
-          retention-days: 1
 
   deploy:
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'

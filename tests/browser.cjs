@@ -3,6 +3,24 @@ const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { createHash } = require('node:crypto');
 const helpers = require('./fixtures.cjs');
+
+// Each full-catalog sweep takes about as long as a shard of the remaining tests.
+if (process.env.NIMPLAY_TEST_SHARD !== undefined) {
+  const [shard, count] = process.env.NIMPLAY_TEST_SHARD.split('/').map(Number);
+  helpers.assert.match(process.env.NIMPLAY_TEST_SHARD, /^\d+\/\d+$/);
+  helpers.assert.ok(count >= 3 && shard >= 1 && shard <= count);
+  const register = helpers.test;
+  let next = 0;
+  helpers.test = (name, ...args) => {
+    const owner = name.startsWith('all compilers:')
+      ? 1
+      : name.startsWith('all Linux compilers:')
+        ? 2
+        : 3 + (next++ % (count - 2));
+    if (owner === shard) return register(name, ...args);
+  };
+}
+
 const {
   root,
   sharedProject,
@@ -42,7 +60,10 @@ test('Release: hash the final editor and archive assets and preserve their notic
     'codemirror/mode/nim/nim.js',
     'compilers/fflate.js',
   ]) {
-    const source = await readFile(resolve('public', file), 'utf8');
+    const source = await readFile(
+      file === 'compilers/fflate.js' ? 'node_modules/fflate/esm/browser.js' : resolve('public', file),
+      'utf8',
+    );
     const copy = await readFile(resolve(root, file), 'utf8');
     assert.ok(files[file] && copy.length < source.length, file);
     if (file.endsWith('/codemirror.js')) assert.ok(copy.startsWith(source.split('\n', 2).join('\n')));
