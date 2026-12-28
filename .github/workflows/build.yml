@@ -186,11 +186,15 @@ jobs:
           key: linux-archives-${{ hashFiles('tools/linux*.sha256', 'tools/linux_notices.py') }}
       - run: python3 tools/build.py index
       - run: npm run build
-      - name: Require all pinned Nim releases, Linux targets and the formatter
+      - name: Require pinned Nim releases, Linux targets, both Nimony builds and the formatter
         run: |
           catalog=dist/compilers/index.json
           test -s dist/compilers/nimpretty/manifest.json
           jq -e 'all(.[]; .engine != "Nim" or .linux)' "$catalog"
+          jq -e 'map(select(.engine == "Nimony")) |
+            any(.[]; .id == "nimony-head" and .revision) and
+            any(.[]; .revision | not) and
+            all(.[]; .bridgeVersion == 1)' "$catalog"
           diff -u <(cut -d/ -f2 tools/nim.sha256 | cut -d- -f2 | sort) \
             <(jq -r '.[] | select(.engine == "Nim" and (.revision | not)) | .id' "$catalog" | sort)
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
