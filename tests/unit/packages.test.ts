@@ -33,14 +33,27 @@ void test('Nimble reads only top-level literals and refuses computed expressions
 requires "wrong"
 """
 srcDir = "lib"; installExt = @["H", ".bin"]
-requires("nim >= 1.6", "common")
+requires("nim >= 1.6", "nimony >= 0.6.5", "common")
 task test, "not executed":
   requires "ignored"`);
   assert.equal(values.dir, 'lib');
   assert.deepEqual(values.extensions, ['h', 'bin']);
-  assert.deepEqual([...values.requires], ['common']);
+  assert.deepEqual([...values.requires], ['nimony', 'common']);
   assert.throws(() => manifest('requires "kit" & suffix'), /Use string literals/);
   assert.throws(() => manifest('installExt = @["h"] & extra'), /Use string literals/);
+});
+
+void test('Nimble never drops a requested dependency revision, even after a bare name', () => {
+  for (const spec of [
+    'common#v1.2.3',
+    'OldCommon #devel',
+    'common@v2',
+    String.raw`nim >= 2.0\x2ccommon#v1.2.3`,
+    String.raw`kit >= 0.1\x2ccommon\x23v2`,
+    'https://github.com/x/common.git#' + oldSha,
+  ])
+    assert.throws(() => manifest(`requires "common", "${spec}"`), /Unsupported Nimble requirement/);
+  assert.deepEqual([...manifest('requires "nim#devel", "common >= 1.0"').requires], ['common']);
 });
 
 void test('registry aliases resolve out of order and cycles are ignored', () => {

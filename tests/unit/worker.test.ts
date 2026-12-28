@@ -2,8 +2,29 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isReply, type WorkerResult } from '../../web/src/infrastructure/worker-replies.ts';
 import { parseFlags } from '../../web/src/domain/flags.ts';
-import { isJob, type Job } from '../../web/src/workers/requests.ts';
+import { isJob, readNimonyRequest, type Job } from '../../web/src/workers/requests.ts';
 import { protocol } from '../../web/src/workers/protocol.ts';
+
+void test('Nimony can request only mounted sources with IDs assigned by the worker', () => {
+  const path = '/packages/kit/kit.nim';
+  const ids = new Map([[path, 'web_1']]);
+  for (const include of [true, false]) {
+    const next = readNimonyRequest({ path, include, id: '--isMain' }, ids);
+    assert.deepEqual(next, { path, id: 'web_1', include, location: undefined });
+  }
+  const location = 'lib/part.nim(3, 1)';
+  assert.equal(readNimonyRequest({ path, include: false, location }, ids).location, location);
+  for (const invalid of [
+    null,
+    [],
+    { path },
+    { path, include: 1 },
+    { path, include: false, location: [] },
+    { path: '/src/missing.nim', include: true },
+    { path: '../kit.nim', include: false },
+  ])
+    assert.throws(() => readNimonyRequest(invalid, ids), /Invalid Nimony/);
+});
 
 void test('worker replies require a known version, event type and payload', () => {
   const valid = {

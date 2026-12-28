@@ -147,8 +147,15 @@ its own cursor and undo history. Rename or delete an extra file from its tab;
 update any imports yourself. At six files the tabs become a collapsible
 tree of folders and files. Quick examples replace only `main.nim`.
 
-For example, add these two files and call `echo greeting()` after
-`import lib/message` in `main.nim`:
+Try these three files in a Nim pane and a Nimony pane. **Run all** should print
+`Hello, Nim` in both. Nimony needs `std/syncio` for `echo`.
+
+```nim
+# main.nim
+when defined(nimony): import std/syncio
+import lib/message
+echo greeting()
+```
 
 ```nim
 # words.nim
@@ -190,14 +197,27 @@ proc greeting*(): string = "Hello, " & who
   separately to the binary and gzip formats.
   Files, inputs and package requests are validated before replacing the editor.
   No compiler, registry or package request contains user code.
-- Multi-file projects and third-party packages are for **Nim**, not the
-  experimental Nimony backend. Nimony sees only `main.nim` and bundled modules.
 
 ### Third-party packages
 
 Open **Packages**, search [nim-lang/packages](https://github.com/nim-lang/packages)
-by name, tag or description, then click **Download**. Try `bigints` with
-**Examples → Big integers (Nim package)**, or import it from any project file:
+by name, tag or description, then click **Download**. Nim and Nimony panes share
+the project's package selection and pinned revisions. Import the package from
+a project file and use **Check** in each pane to verify the imports.
+
+Nimony supports source packages that work with its standalone wasm32 target and
+precompiled standard modules. Packages that need native libraries, external C
+compilation or host plugins can download successfully but fail to compile in
+Nimony. Other panes can still use the same installation.
+
+Try **Examples → Nimony · A range from a package**. Open **Packages**, download
+`nimvcl` if needed and choose **Run**. The lesson uses the same pinned revisions
+of `nimvcl` and `sdl3` as the [message dialog][nimvcl-demo]. Its range logic
+comes from `pkg/nimvcl/controls/rangevalue`. Setting the position to 150 in
+the range 0–100 prints `100`.
+
+To try `bigints` with Nim, download the package and select **Examples → Big
+integers (Nim package)** or enter this program in a Nim pane.
 
 ```nim
 import pkg/bigints
@@ -207,6 +227,9 @@ echo initBigInt(2).pow(100)
 - Ordinary imports prefer project files over installed packages, even from
   nested modules. Use `import pkg/name` to select the package explicitly.
   A missing package is an import error, not a local fallback.
+  In Nimony, `std/name` uses the bundled library. If two packages provide the
+  same module path, Nimony lists the conflicting files. Choose a unique path
+  or remove one of the packages.
 - Opening **Packages** fetches the registry. Search stays local. Neither
   running an `import` nor opening a share link downloads third-party code.
   Open **Packages** to download missing packages, then choose **Run**.
@@ -234,12 +257,16 @@ echo initBigInt(2).pow(100)
   cannot silently acquire new resources.
 - NimPlay reads literal top-level `srcDir`, `requires` and `installExt`
   declarations in `.nimble` files. It does not execute Nimble, tasks or build
-  hooks. Dependencies can be registry names or `https://github.com/owner/repo`
+  hooks. NimPlay skips the compiler requirement `nim`. In `requires`,
+  `nimony` names a registry package. To use the Nimony compiler, select it
+  in a pane. Dependencies can be registry names or `https://github.com/owner/repo`
   URLs. A repository outside the registry needs confirmation and cannot
-  replace a registered name. Conditional dependencies, version solving and
+  replace a registered name. NimPlay rejects backslashes in `requires`
+  strings and dependencies with a `#ref` or `@ref` before downloading an
+  incorrect revision. Conditional dependencies, version solving and
   non-GitHub hosts are not supported.
-- `.nim` modules and resources under the source directory are available to
-  the compiler, including binary files for `staticRead`. A literal `installExt`
+- Nim can use `.nim` modules and resources under the source directory,
+  including binary files for `staticRead`. A literal `installExt`
   selects extra extensions. Without it, NimPlay includes `.h`, `.inc`, `.c`,
   `.ttf`, `.otf`, `.z`, `.bin`, `.dat`, `.png`, `.jpg`, `.jpeg`, `.svg`,
   `.txt` and `.json`. These are **not** installed as runtime data files.
@@ -316,8 +343,8 @@ Select **Run all** (**Download & run** on first use), then **Diff**.
 | `--checks:on/off`, `--boundChecks:on/off` | Toggle runtime checks or just bounds checking. Nimony supports bounds and range checks. |
 
 Nim passes these settings to the selected backend even when generating code
-without Clang. Nimony's definitions and check settings apply to the user module,
-not its precompiled standard library. Its NIF output precedes optimization.
+without Clang. Nimony's definitions and check settings apply to project and
+package modules. The standard library is precompiled. NIF output precedes optimization.
 Optimizing can take longer to compile. The playground does not forward arbitrary
 options or pragmas to Clang or the linker.
 
@@ -515,7 +542,8 @@ These checksummed archives are build inputs, not browser runtime downloads.
 The catalog warns about older Nim frontend builds missing the current
 `bridgeVersion` or `packageC` capability. Rebuild the listed compilers to
 enable package C compilation.
-Building Nimony also needs `tar`, a native C compiler and Nim 2.4.4.
+Building Nimony also needs `tar`, a native C compiler and Nim 2.4.4. Rebuild
+older single-file Nimony toolchains to enable project and package imports.
 
 ```sh
 npm ci --include=dev --ignore-scripts --no-audit
@@ -644,17 +672,17 @@ a build leaves the previous deployment in place.
   v3.24 distfile, upstream notice paths). Check the source against the
   `APKBUILD` recorded by the APK and review corresponding-source requirements;
   update `tools/linux_notices.py` for changes to the hosted source set.
-- **Nimony** is a separate, experimental wasm32 target. The stable version
-  is pinned in `tools/nimony.py`. At build time, the native driver prepares standard modules
-  for the standalone target. In the browser `web/src/workers/worker.ts` passes user
-  input through real WASM tools: `webparse` (Nifler) → `nimsem` (type checking)
-  → `shoggoth` (lowering and dead-code elimination) → `jorogumo` (WASM emission).
-  The worker routes writes to stdout and stderr separately. This is not a
-  remote compiler or an emulation of Nimony with NimScript. Include `import
-  std/syncio` for `echo` in Nimony; shared examples import it conditionally.
-  Only standard modules prebuilt in `IMPORTS` and their dependencies are
-  available. No package installation, native FFI,
-  external commands, or multi-file projects.
+- **Nimony** is an experimental wasm32 target. `tools/nimony.py` pins the stable
+  version and precompiles the standard modules listed in `IMPORTS` and their
+  dependencies for the standalone target. Other standard library files may be
+  visible in the source browser without being available for import.
+  In the browser, `webparse` (Nifler) parses `main.nim`. As `nimsem` evaluates
+  imports and includes, it requests the active files from the worker. The worker
+  checks each dependency before resuming the importer. Cyclic module groups
+  are unsupported.
+  For **Run**, `shoggoth` lowers the modules and eliminates dead code before
+  `jorogumo` emits WASM. The worker routes stdout and stderr separately.
+  Native FFI and external commands are unavailable.
 - Each run owns a new worker, heap and virtual filesystem. **Stop** terminates
   the worker. The default deadline is 30 seconds. Linux with **SDL2 / SDL3 / X11**
   has 30 seconds to compile and start Xwayland, or 120 seconds for projects
@@ -736,8 +764,9 @@ The second shard also runs the separate upgrade and rollback command once.
 
 Optional live checks download third-party packages from GitHub and jsDelivr,
 run the pinned `nimvcl` and `retroui` examples on Nim 2.4.4, and install `nimx`
-with a simulated GitHub rate limit. Review `tests/live-packages.cjs` first;
-these network-dependent checks are not part of CI.
+with a simulated GitHub rate limit. When the catalog includes Nimony 0.6.5,
+they also run the pinned `nimvcl` range lesson. Review `tests/live-packages.cjs`
+first. These network-dependent checks run outside CI.
 
 ```sh
 NIMPLAY_LIVE_PACKAGES=1 node --test --test-name-pattern='Live packages:' tests/browser.cjs
