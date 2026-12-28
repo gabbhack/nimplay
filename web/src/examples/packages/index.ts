@@ -1,13 +1,17 @@
 import type { ProjectState } from '../../domain/project.ts';
 
+const nimvcl = '834e15fe607f00aaf1a34b13fd0e6dbb7735ba0b';
+const sdl3 = '32112b94786a0130e9726a099696eaeaa35bc11e';
+
 export const rangeValue = {
   id: 'range-value',
   title: 'Nimony · A range from a package',
   description:
-    'Open **Packages** and download `nimvcl`. Its range control uses a small module that works without a window. The position stays between the lower and upper limits.',
+    'Open **Packages** and download `nimvcl` with its `sdl3` dependency. Both revisions are pinned. The position stays between the lower and upper limits.',
   expected: '100',
   task: 'Set the position to -1. Which value does the control keep?',
-  packages: ['nimvcl'],
+  packages: [`nimvcl@${nimvcl}`],
+  locks: { nimvcl, sdl3 },
   source: `import std/syncio, pkg/nimvcl/controls/rangevalue
 
 var r = initRange(0, 100, 3)

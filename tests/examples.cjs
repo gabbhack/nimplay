@@ -1,4 +1,4 @@
-module.exports = ({ test, assert, open, run, source, setSource, packages }) => {
+module.exports = ({ test, assert, open, run, source, setSource, packages, sharedProject }) => {
   const nim = packages.find((c) => c.id === '2.4.4');
   const nimony = packages.find((c) => c.id === 'nimony-0.6.5');
 
@@ -95,6 +95,13 @@ module.exports = ({ test, assert, open, run, source, setSource, packages }) => {
     assert.equal(await page.inputValue('.compiler'), nimony.id);
     assert.equal(await page.textContent('#packages span'), '1 missing');
     assert.match(await page.textContent('#lesson'), /nimvcl/);
+    await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+    await page.click('#share');
+    await page.getByText('Link copied', { exact: true }).waitFor();
+    const shared = await sharedProject(await page.evaluate(() => navigator.clipboard.readText()));
+    assert.match(shared.locks.nimvcl, /^[a-f0-9]{40}$/);
+    assert.match(shared.locks.sdl3, /^[a-f0-9]{40}$/);
+    assert.deepEqual(shared.packages, ['nimvcl@' + shared.locks.nimvcl]);
     await run(page, 1);
     assert.match(await page.textContent('.output'), /cannot open file.*rangevalue/);
     assert.deepEqual(requests, []);

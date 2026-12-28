@@ -12,7 +12,9 @@ import { studio } from './linux/studio.ts';
 import { paint, balls, life, calculator, mandelbrot } from './linux/graphics.ts';
 import { wordSize, sdlWindow } from './linux/index.ts';
 
-export interface Example extends Partial<Pick<ProjectState, 'modules' | 'selected' | 'packages' | 'flags'>> {
+export interface Example extends Partial<
+  Pick<ProjectState, 'modules' | 'selected' | 'packages' | 'locks' | 'flags'>
+> {
   id: string;
   title: string;
   source: string;
