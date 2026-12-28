@@ -110,7 +110,7 @@ const badge = $derived.by(() => {
           absent.length && `Not downloaded: ${absent.map((name) => label(name, roots.get(name))).join(', ')}`,
         ]
           .filter(Boolean)
-          .join('\n') || 'Manage Nim packages');
+          .join('\n') || 'Manage project packages');
   return { text, title, unresolved: conflict ? 1 : absent.length + conflicts.length };
 });
 

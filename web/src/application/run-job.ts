@@ -139,7 +139,7 @@ export abstract class CompilerTask {
             source,
             format,
             options,
-            project: engine === 'Nim' ? { ...project, linux } : { cases: project.cases },
+            project: { ...project, linux },
           },
           transfer,
           signal,

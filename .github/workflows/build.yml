@@ -113,7 +113,7 @@ jobs:
           SERIES: ${{ matrix.series }}
         run: |
           case "$SERIES" in
-            nimony*) inputs=(src/webparse.nim tools/nimony.py) ;;
+            nimony*) inputs=(src/webparse.nim src/webpaths.nim tools/nimony.py) ;;
             formatter) inputs=(src/webpretty.nim tools/formatter.py) ;;
             *) inputs=(src/webnim.nim) ;;
           esac

@@ -358,7 +358,7 @@ export class Installation extends CompilerTask {
     this.engine = engine;
     this.formats = [...formats, 'wasm', 'wat'];
     this.revision = revision;
-    if (spec.engine === 'Nim') {
+    if (spec.engine !== 'Linux') {
       this.bridgeVersion = spec.bridgeVersion;
       this.packageC = spec.packageC;
     }

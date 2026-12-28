@@ -4,7 +4,7 @@ import { macro } from './macros/index.ts';
 import { arc } from './memory-management/index.ts';
 import { generics } from './generics/index.ts';
 import { tiles } from './metaprogramming/index.ts';
-import { bigints, bitMask } from './packages/index.ts';
+import { bigints, bitMask, rangeValue } from './packages/index.ts';
 import { nimonySamples, shapes } from './nimony/index.ts';
 import { comparisons } from './nimony/compare.ts';
 import { wasm, layout } from './wasm/index.ts';
@@ -57,6 +57,7 @@ export const groups: Group[] = [
       { ...tiles, selected: [nim] },
       { ...bitMask, selected: [nim] },
       { ...shapes, selected: [nimony] },
+      { ...rangeValue, selected: [nimony] },
       { ...layout, selected: [nim] },
     ],
   },

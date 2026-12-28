@@ -1,7 +1,7 @@
 import { readLibrary } from '../domain/compiler.ts';
 import { resourcePath, resourceKind } from '../domain/package-resources.ts';
 import { ansiColor, protocol, type RunInput } from './protocol.ts';
-import { isJob, record, type Job } from './requests.ts';
+import { isJob, readNimonyRequest, record, type Job } from './requests.ts';
 import type { WorkerReply, WorkerResult } from '../infrastructure/worker-replies.ts';
 import type { ToolFS, NimSources, Execute } from './toolchain.d.ts';
 
@@ -120,19 +120,25 @@ function emit(fs: ToolFS, path: string) {
   return 0;
 }
 
-// Never derive a tool argument or a path into the SDK from a shared file
-// name. Project files are Nim modules; package resources stay in /packages.
-async function mountProject(fs: ToolFS, { modules = [], packages = [] }: RunInput, linux: boolean) {
+function writeFile(fs: ToolFS, path: string, data: string | Uint8Array) {
+  const end = path.lastIndexOf('/');
+  if (end > 0) fs.mkdirTree(path.slice(0, end));
+  fs.writeFile(path, data);
+}
+
+// Keep project modules and package inputs outside the SDK. Nimony reuses
+// the same source bytes across multiple tools, each with a fresh MEMFS.
+async function mountProject(
+  { modules = [], packages = [] }: RunInput,
+  target: 'Nim' | 'Nimony' | 'Linux',
+  write: (path: string, data: string | Uint8Array) => void,
+) {
   const includes = new Map<string, Uint8Array>();
-  function write(root: string, path: string, data: string | Uint8Array) {
-    const file = `${root}/${path}`;
-    fs.mkdirTree(file.slice(0, file.lastIndexOf('/')));
-    fs.writeFile(file, data);
-  }
+  const linux = target === 'Linux';
   for (const [path, text] of modules) {
     if (!/^\w[\w.+-]*(?:\/\w[\w.+-]*)*\.nim$/.test(path)) throw Error('Invalid Nim module path.');
     if (path === 'main.nim') throw Error('Duplicate main.nim.');
-    write('/tmp', path, text);
+    write((target === 'Nimony' ? '/src/' : '/tmp/') + path, text);
   }
   if (!packages.length) return includes;
 
@@ -142,8 +148,9 @@ async function mountProject(fs: ToolFS, { modules = [], packages = [] }: RunInpu
       if (!resourcePath(path)) throw Error('Invalid package path.');
       const kind = resourceKind(path, name);
       if (kind === 'unsupported' || kind === 'overlong') continue;
+      if (target === 'Nimony' && kind !== 'module') continue;
       const bytes = new Uint8Array(await data.arrayBuffer());
-      write('/packages/' + name, path, bytes);
+      write(`/packages/${name}/${path}`, bytes);
       // Pass only validated inputs to the C toolchain, never arbitrary
       // paths read back from Nim's compile-time filesystem.
       if (kind === 'header' || (linux && kind === 'unit')) {
@@ -187,7 +194,9 @@ async function compileNim(
   fs.mkdir('/out');
   fs.writeFile('/tmp/main.nim', source);
   const linux = format === 'run' && project.linux;
-  const includes = await mountProject(fs, project, !!linux);
+  const includes = await mountProject(project, linux ? 'Linux' : 'Nim', (file, data) =>
+    writeFile(fs, file, data),
+  );
   if (linux) {
     // Old releases assume TinyCC always means x86. Patch only the temporary
     // Linux copy, never the original package, WASI, or generated-code views.
@@ -427,81 +436,87 @@ function compilerMessage(text: string) {
     const hint = message === "undeclared identifier: 'echo'" ? '\nTry adding: import std/syncio' : '';
     diagnostics.push({ file, line: +row, column: +col, level, message: message + hint });
   } else if (/^\[Error\] cannot open: .*\.s\.nif /.test(line)) {
-    logLine(
-      'Module unavailable in the browser build of Nimony. Only bundled standard modules can be imported.',
-    );
+    logLine('Module unavailable in this Nimony build. Standard modules must be precompiled.');
   } else {
     logLine(line);
   }
 }
 
-async function runNimony({ files, source, format, options: { defines, opt, checks, bounds }, project }: Job) {
-  const raw = await unpack(component(files, 'stdlib.gz'));
-  const std = readLibrary(new Uint8Array(raw), decoder);
-  const modules = new Map<string, typeof self.createTool>();
-  const artifacts: Record<string, Bytes> = {};
-  const id = 'mai3r4ykk'; // module suffix for main.nim, see src/webparse.nim
+async function runNimony({
+  files,
+  source,
+  format,
+  options: { defines, opt, checks, bounds },
+  project,
+  bridgeVersion,
+}: Job) {
+  const multiple = !!(project.modules?.length || project.packages?.length);
+  if (multiple && bridgeVersion !== 1)
+    throw Error('This Nimony build does not support project modules or packages. Update Nimony to use them.');
 
-  // Each CLI gets its own Emscripten MEMFS. Copy only the needed inputs and
-  // retain only the result(s) of this stage, never the compiler's heap.
-  type Include = (path: string) => boolean;
-  function stage(name: string, args: string[], results: string, include?: Include): Promise<number>;
-  function stage(
-    name: string,
-    args: string[],
-    results: string[] | null,
-    include?: Include,
-  ): Promise<string[]>;
-  async function stage(name: string, args: string[], results: string | string[] | null, include?: Include) {
-    let create = modules.get(name);
+  const std = readLibrary(new Uint8Array(await unpack(component(files, 'stdlib.gz'))), decoder);
+  const checked = std.filter(([file]) => !file.endsWith('.x.nif'));
+  const libs = std.filter(([file]) => file.endsWith('.x.nif'));
+  const tools = new Map<string, typeof self.createTool>();
+  const id = 'mai3r4ykk'; // The single-file entry point in webparse.
+  const main = { id, path: '/src/main.nim', include: false };
+  const sources = new Map<string, string | Uint8Array>([[main.path, source]]);
+  await mountProject(project, 'Nimony', (path, data) => sources.set(path, data));
+  // Two packages and the project can all contain common.nim.
+  const ids = new Map(
+    [...sources.keys()].sort().map((path, i) => [path, path === main.path ? id : `web_${i}`]),
+  );
+
+  // Each CLI gets a fresh MEMFS. Only the files needed by the next stage
+  // cross heaps. In particular a package cannot supply precompiled NIF.
+  type Inputs = Iterable<[string, string | Uint8Array]>;
+  async function stage(name: string, args: string[], ...inputs: Inputs[]) {
+    let create = tools.get(name);
     if (!create) {
       create = factory(files, name);
-      modules.set(name, create);
+      tools.set(name, create);
     }
     const exe = '/nimony/bin/' + name;
+    // A module can ask for a dependency before finishing. Only a completed
+    // attempt contributes diagnostics.
+    const messages: string[] = [];
+    let length = 0;
+    function print(line: string) {
+      if (name !== 'nimsem' || !multiple) compilerMessage(line);
+      else if ((length += line.length + 1) <= maxBytes) messages.push(line);
+    }
     const tool = await create({
       wasmBinary: component(files, name + '.wasm'),
       thisProgram: exe,
-      print: compilerMessage,
-      printErr: compilerMessage,
+      print,
+      printErr: print,
     });
     const fs = tool.FS;
     fs.mkdirTree('/nimony/bin');
     fs.symlink(exe, '/proc/self/exe');
     fs.mkdirTree('/src/out');
     fs.chdir('/src');
-    fs.writeFile('main.nim', source);
-    for (const [file, data] of Object.entries(artifacts)) fs.writeFile(file, data);
-    if (include) {
-      for (const [file, data] of std) {
-        if (!include(file)) continue;
-        fs.mkdirTree(file.slice(0, file.lastIndexOf('/')));
-        fs.writeFile(file, data);
-        // Keep the precompiled indexes newer than their sources.
+    for (const group of inputs) {
+      for (const [file, data] of group) {
+        writeFile(fs, file, data);
+        // Keep parsed files and checked indexes newer than their sources.
         if (file.endsWith('.nim')) fs.utime(file, 1, 1);
       }
     }
     const code = tool.callMain(args);
+    if (name === 'nimsem' && bridgeVersion === 1 && code === 75) {
+      const request: unknown = JSON.parse(fs.readFile('request.json', { encoding: 'utf8' }));
+      return { fs, request: readNimonyRequest(request, ids) };
+    }
+    if (length > maxBytes) account(length);
+    for (const line of messages) compilerMessage(line);
     if (code) throw Error(diagnostics.length || bytesWritten ? '' : `${name} exited with code ${code}`);
-    // A single output path is the requested file, not input to another tool.
-    if (typeof results === 'string') return emit(fs, results);
-    // Dead-code elimination emits a .c.nif for every reachable module.
-    if (!results)
-      results = fs
-        .readdir('out')
-        .filter((f) => f.endsWith('.c.nif'))
-        .map((f) => 'out/' + f);
-    for (const file of results) artifacts[file] = fs.readFile(file);
-    return results;
+    return { fs };
   }
 
-  const lowered = (file: string) => file.endsWith('.x.nif');
-  const checked = (file: string) => !lowered(file);
   // Bare --flags disables both checks. A trailing colon would consume the next argument.
   const modes = (bounds === false ? '' : 'b') + (checks === false ? '' : 'r');
   const flags = modes ? '--flags:' + modes : '--flags';
-  reply({ version: protocol, type: 'stage', stage: 'Checking' });
-  await stage('webparse', [], [id + '.p.nif']);
   const check = [
     '--base:.',
     '--cpu:wasm32',
@@ -512,65 +527,128 @@ async function runNimony({ files, source, format, options: { defines, opt, check
     flags,
     '--nimcache:.',
     '--stdcachedir:/std',
-    'm',
-    '--isMain',
-    id + '.p.nif',
   ];
-  if (format === 'nif') return stage('nimsem', check, id + '.s.nif', checked);
-  await stage('nimsem', check, [id + '.s.nif', id + '.s.idx.nif'], checked);
+  if (multiple) {
+    check.push('--path:/src');
+    for (const pkg of project.packages ?? []) check.push('--path:/packages/' + pkg.name);
+  }
+
+  reply({ version: protocol, type: 'stage', stage: 'Checking' });
+  const stack = [main];
+  const plan: string[] = [];
+  const parsed = new Map<string, Bytes | string>();
+  if (multiple) parsed.set('modules.json', JSON.stringify(Object.fromEntries(ids)));
+  const modules = new Map<string, Bytes>();
+  // Follow the checker's actual imports, including conditional and nested ones.
+  // Resume each importer with its dependencies in a fresh filesystem.
+  for (;;) {
+    const mod = stack.at(-1);
+    if (!mod) break;
+    const input = mod.id + '.p.nif';
+    if (!parsed.has(input)) {
+      const data = sources.get(mod.path);
+      if (data === undefined) throw Error('Missing Nimony source file.');
+      const { fs } = await stage('webparse', multiple ? [mod.path, input] : [], [[mod.path, data]]);
+      parsed.set(input, fs.readFile(input));
+    }
+    if (mod.include) {
+      stack.pop();
+      continue;
+    }
+    const args = [...check, 'm', ...(mod === main ? ['--isMain'] : []), input];
+    const { fs, request: next } = await stage('nimsem', args, sources, checked, parsed, modules);
+    if (next) {
+      if (stack.some((m) => m.path === next.path))
+        throw Error('Nimony import cycle: ' + [...stack, next].map((m) => m.path).join(' -> '));
+      if (next.include ? parsed.has(next.id + '.p.nif') : modules.has(next.id + '.s.nif'))
+        throw Error('Repeated Nimony module request.');
+      stack.push(next);
+      continue;
+    }
+    if (mod === main && format === 'nif') return emit(fs, id + '.s.nif');
+    for (const file of [mod.id + '.s.nif', mod.id + '.s.idx.nif']) modules.set(file, fs.readFile(file));
+    plan.push(mod.id);
+    stack.pop();
+  }
   if (format === 'check') {
     generated = { output: 'Check passed.\n' };
     return 0;
   }
+  parsed.clear();
+  sources.clear();
 
   reply({ version: protocol, type: 'stage', stage: 'Compiling' });
   const target = ['--bits:32', '--cpu:le', '--outdir:out'];
-  await stage(
-    'shoggoth',
-    [
-      'c',
-      ...target,
-      '--os:Standalone',
-      '--stdcachedir:/std',
-      flags,
-      '--isMain',
-      '--app:console',
-      id + '.s.nif',
-    ],
-    ['out/' + id + '.x.nif'],
-    checked,
-  );
-  const libs = std.map(([file]) => file).filter(lowered);
-  const inputs = await stage('shoggoth', ['d', ...target, 'out/' + id + '.x.nif', ...libs], null, lowered);
+  const lowered = new Map<string, Bytes>();
+  for (const mod of plan) {
+    const { fs } = await stage(
+      'shoggoth',
+      [
+        'c',
+        ...target,
+        '--os:Standalone',
+        '--stdcachedir:/std',
+        flags,
+        ...(mod === id ? ['--isMain'] : []),
+        '--app:console',
+        mod + '.s.nif',
+      ],
+      checked,
+      modules,
+    );
+    const file = 'out/' + mod + '.x.nif';
+    lowered.set(file, fs.readFile(file));
+  }
+  modules.clear();
+
+  // Eliminate dead code across all modules, with main as the entry point.
+  const artifacts = new Map<string, Bytes>();
+  const entry = 'out/' + id + '.x.nif';
+  const inputs = [
+    entry,
+    ...[...lowered.keys()].filter((path) => path !== entry),
+    ...libs.map(([path]) => path),
+  ];
+  {
+    const { fs } = await stage('shoggoth', ['d', ...target, ...inputs], lowered, libs);
+    for (const file of fs.readdir('out')) {
+      if (file.endsWith('.c.nif')) artifacts.set('out/' + file, fs.readFile('out/' + file));
+    }
+  }
+  lowered.clear();
   let input = 'out/' + id + '.c.nif';
   if (opt !== 'none') {
     reply({ version: protocol, type: 'stage', stage: 'Optimizing' });
-    // Optimize all reachable modules together. Keep the originals in out/
-    // for cross-module inlining; emit the optimized siblings in ./.
-    await stage(
+    // Keep originals in out/ for cross-module inlining and optimized siblings in ./.
+    const files = [...artifacts.keys()];
+    const { fs } = await stage(
       'shoggoth',
-      ['opt', '--cpu:wasm32', '--bits:32', '--outdir:.', ...inputs],
-      inputs.map((file) => file.slice('out/'.length)),
+      ['opt', '--cpu:wasm32', '--bits:32', '--outdir:.', ...files],
+      artifacts,
     );
+    for (const path of files) {
+      const file = path.slice('out/'.length);
+      artifacts.set(file, fs.readFile(file));
+    }
     input = id + '.c.nif';
   }
   const platform = ['--plat:standalone', '--plat:wasm32'];
   if (format === 'js') {
-    return stage('jorogumo', ['j', ...platform, '--browser', '-o:main.js', input], 'main.js');
+    const { fs } = await stage('jorogumo', ['j', ...platform, '--browser', '-o:main.js', input], artifacts);
+    return emit(fs, 'main.js');
   }
   if (!linksWasm(format)) {
     const file = 'out/' + id + '.' + (format === 'llvm' ? 'll' : format);
-    return stage(
+    const { fs } = await stage(
       'lengc',
       [format, ...platform, '--bits:32', '--compileOnly', '--isMain', '--nimcache:out', input],
-      file,
+      artifacts,
     );
+    return emit(fs, file);
   }
-  await stage('jorogumo', ['w', ...platform, '-o:main.wasm', input], ['main.wasm']);
+  const { fs } = await stage('jorogumo', ['w', ...platform, '-o:main.wasm', input], artifacts);
   if (format === 'run' && project.cases?.length) runtime.inputIgnored = true;
-  const wasm = artifacts['main.wasm'];
-  if (!wasm) throw Error('Compiler exited without generating a file.');
-  return runWasm(wasm, format, runStandalone);
+  return runWasm(fs.readFile('main.wasm'), format, runStandalone);
 }
 
 function entryPoint(value: unknown): value is () => void {
