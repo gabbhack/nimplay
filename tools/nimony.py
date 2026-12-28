@@ -37,6 +37,13 @@ def prepare_sources(revision):
         parser / 'parser.nim',
         'aa8284f2cf16d806102f17c727038e5b194e98b03650eca12b5607b15f78bf53',
     )
+    # NIF line-info treats unescaped spaces in toolchain and package paths as delimiters.
+    builder = SOURCE / 'src/lib/nifbuilder.nim'
+    marker = 'for c in file:\n      if c.needsEscape:'
+    text = builder.read_text()
+    if text.count(marker) != 1:
+        raise SystemExit('Recheck NIF line-info escaping in nifbuilder')
+    builder.write_text(text.replace(marker, "for c in file:\n      if c == ' ' or c.needsEscape:"))
     # Recent Nimony uses bitops.byteSwap, which Nim 2.4.4 does not provide.
     bif = SOURCE / 'src/lib/bif.nim'
     text = bif.read_text() if bif.exists() else ''
@@ -78,12 +85,6 @@ def prepare_bridge():
             start = text[text.index(start) : text.index(end)]
         path.write_text(text.replace(start, replacement))
 
-    # A space in a package path would terminate the NIF line-info token.
-    replace(
-        'lib/nifbuilder',
-        'for c in file:\n      if c.needsEscape:',
-        "for c in file:\n      if c == ' ' or c.needsEscape:",
-    )
     replace('nimony/semos', 'proc moduleSuffix*(', 'include webpaths\n\nproc moduleSuffix*(')
     replace('nimony/semos', 'result = modnames.moduleSuffix(f, config.paths)', 'result = webModuleSuffix(f)')
     replace('nimony/semos', 'proc resolveFile*(', '', 'type\n  ImportedFilename* = object')
@@ -144,11 +145,15 @@ def prepare_library(dest):
     # .s.nif indexes contain byte offsets. Relocate the absolute toolchain
     # prefix without moving any subsequent bytes; MEMFS normalizes repeated /.
     prefix = bytes(SOURCE)
-    virtual = b'/nimony'.ljust(len(prefix), b'/')
+    # NIF strings keep spaces verbatim, but line-info encodes them as \20.
+    prefixes = {prefix, prefix.replace(b' ', rb'\20')}
     cache = SOURCE / 'stdcache'
     for path in sorted(cache.rglob('*.nif')):
         if path.name.endswith(('.s.nif', '.s.idx.nif', '.x.nif')):
-            files['/std/' + path.name] = path.read_bytes().replace(prefix, virtual)
+            data = path.read_bytes()
+            for original in prefixes:
+                data = data.replace(original, b'/nimony'.ljust(len(original), b'/'))
+            files['/std/' + path.name] = data
     for path in sorted((SOURCE / 'lib').rglob('*.nim')):
         files['/nimony/' + path.relative_to(SOURCE).as_posix()] = path.read_bytes()
     pack(files, dest)

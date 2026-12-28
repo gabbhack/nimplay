@@ -12,6 +12,7 @@ from common import BUILD, ROOT
 
 PACKAGES = ROOT / 'public/compilers'
 BRIDGE_VERSION = 1  # Linux always writes package-c, even with no external units.
+NIMONY_BRIDGE_VERSION = 1  # nimsem requests active imports and includes from the worker.
 
 
 def run(*args, cwd=ROOT, **opts):
@@ -96,7 +97,7 @@ def describe(folder, engine, version, files, formats, revision=None):
     if engine == 'Nim':
         entry.update(linux=True, bridgeVersion=BRIDGE_VERSION, packageC=True)
     elif engine == 'Nimony':
-        entry['bridgeVersion'] = 1  # nimsem requests active imports and includes from the worker.
+        entry['bridgeVersion'] = NIMONY_BRIDGE_VERSION
     if revision:
         entry['revision'] = revision
     (folder / 'package.json').write_text(json.dumps(entry, indent=2) + '\n')
@@ -147,6 +148,12 @@ def catalog():
     fflate = ROOT / 'node_modules/fflate'
     shutil.copy(fflate / 'esm/browser.js', PACKAGES / 'fflate.js')
     shutil.copy(fflate / 'LICENSE', PACKAGES / 'LICENSE-fflate')
+    for entry in entries:
+        if entry['engine'] == 'Nimony' and entry.get('bridgeVersion') != NIMONY_BRIDGE_VERSION:
+            print(
+                f'Warning: rebuild {entry["id"]} for project modules and packages '
+                f'(bridge v{NIMONY_BRIDGE_VERSION}).'
+            )
     # All Nim versions reference a single toolchain, built once after CI
     # merges the version-specific artifacts. Nimony remains independent.
     nim = [e for e in entries if e['engine'] == 'Nim']
