@@ -152,9 +152,11 @@ void test('SDK cancellation waits for the cache write and rollback', { timeout: 
   const write = Promise.withResolvers<undefined>();
   const deleting = Promise.withResolvers<undefined>();
   const rollback = Promise.withResolvers<undefined>();
+  let writing = false;
   const cache = {
-    keys: () => Promise.resolve([]),
+    keys: () => (writing ? new Promise<never>(() => {}) : Promise.resolve([])),
     put() {
+      writing = true;
       started.resolve(undefined);
       return write.promise;
     },
@@ -185,5 +187,8 @@ void test('SDK cancellation waits for the cache write and rollback', { timeout: 
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(finished, false);
   rollback.resolve(undefined);
-  await assert.rejects(first, { name: 'AbortError' });
+  // A fresh inventory after rollback could hold the scheduler slot indefinitely.
+  await assert.rejects(Promise.race([first, new Promise((resolve) => setImmediate(resolve))]), {
+    name: 'AbortError',
+  });
 });

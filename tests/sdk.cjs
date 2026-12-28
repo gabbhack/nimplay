@@ -456,10 +456,17 @@ test('SDK: client and worker deadlines, protocol errors and cleanup', async (t) 
       .catch(window.reason);
   });
   await page.waitForFunction(() => window.stage === 'downloading');
-  await held;
-  await page.clock.fastForward(180000);
+  const release = await held;
+  await page.clock.fastForward(90000);
+  await page.evaluate(() => {
+    window.later = window.nim.run('echo 13', { onProgress: (p) => (window.laterStage = p.stage) });
+  });
+  await page.waitForFunction(() => window.laterStage === 'downloading');
+  await page.clock.fastForward(90000);
   assert.equal(await page.evaluate(() => window.hung), 'TIMEOUT');
   policy.fault = '';
+  release();
+  assert.equal((await page.evaluate(() => window.later)).stdout, '13\n');
   await page.evaluate(() => {
     window.workerCount = 0;
     window.urls = new Set();
