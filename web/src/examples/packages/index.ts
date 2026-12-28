@@ -1,5 +1,21 @@
 import type { ProjectState } from '../../domain/project.ts';
 
+export const rangeValue = {
+  id: 'range-value',
+  title: 'Nimony · A range from a package',
+  description:
+    'Open **Packages** and download `nimvcl`. Its range control uses a small module that works without a window. The position stays between the lower and upper limits.',
+  expected: '100',
+  task: 'Set the position to -1. Which value does the control keep?',
+  packages: ['nimvcl'],
+  source: `import std/syncio, pkg/nimvcl/controls/rangevalue
+
+var r = initRange(0, 100, 3)
+discard r.setPos(150)
+echo r.pos
+`,
+};
+
 export const bigints = {
   id: 'bigints',
   title: 'Big integers (Nim package)',

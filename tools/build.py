@@ -95,6 +95,8 @@ def describe(folder, engine, version, files, formats, revision=None):
     }
     if engine == 'Nim':
         entry.update(linux=True, bridgeVersion=BRIDGE_VERSION, packageC=True)
+    elif engine == 'Nimony':
+        entry['bridgeVersion'] = 1  # nimsem requests active imports and includes from the worker.
     if revision:
         entry['revision'] = revision
     (folder / 'package.json').write_text(json.dumps(entry, indent=2) + '\n')

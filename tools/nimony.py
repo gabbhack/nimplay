@@ -1,4 +1,4 @@
-"""Cross-build a single-file Nimony toolchain. No native tools ship to clients."""
+"""Cross-build the browser Nimony toolchain. No native tools ship to clients."""
 
 import os
 import shutil
@@ -37,7 +37,21 @@ def prepare_sources(revision):
         parser / 'parser.nim',
         'aa8284f2cf16d806102f17c727038e5b194e98b03650eca12b5607b15f78bf53',
     )
-    shutil.copy(ROOT / 'src/webparse.nim', SOURCE / 'src/nifler')
+    # Recent Nimony uses bitops.byteSwap, which Nim 2.4.4 does not provide.
+    bif = SOURCE / 'src/lib/bif.nim'
+    text = bif.read_text() if bif.exists() else ''
+    if 'let be = byteSwap(x)' in text:
+        marker = 'func rVarint(r: var BifReader): uint64 ='
+        if text.count(marker) != 1:
+            raise SystemExit('Recheck byteSwap compatibility in bif')
+        fallback = """when not declared(byteSwap):
+  from std/endians import swapEndian64
+  func byteSwap(v: uint64): uint64 {.inline.} =
+    result = 0'u64
+    swapEndian64(addr result, addr v)
+
+"""
+        bif.write_text(text.replace(marker, fallback + marker))
     # The upstream memory ceiling (2 GiB) is one past high(int) on wasm32.
     backend = SOURCE / 'src/jorogumo/jorogumo.nim'
     limit = 'MaxMemBytes = 2 * 1024 * 1024 * 1024'
@@ -45,6 +59,54 @@ def prepare_sources(revision):
     if text.count(limit) != 1:
         raise SystemExit('Recheck the wasm32 memory limit in jorogumo')
     backend.write_text(text.replace(limit, 'MaxMemBytes = high(int32)'))
+
+
+def prepare_bridge():
+    # Install browser hooks only after the native stdlib has been built.
+    src = SOURCE / 'src'
+    shutil.copy(ROOT / 'src/webparse.nim', src / 'nifler')
+    shutil.copy(ROOT / 'src/webpaths.nim', src / 'nimony')
+
+    def replace(name, start, replacement, end=None, count=1):
+        path = src / f'{name}.nim'
+        text = path.read_text()
+        if text.count(start) != count or (
+            end and (text.count(end) != 1 or text.index(start) >= text.index(end))
+        ):
+            raise SystemExit(f'Recheck Nimony bridge in {path.name} at {start}')
+        if end:
+            start = text[text.index(start) : text.index(end)]
+        path.write_text(text.replace(start, replacement))
+
+    # A space in a package path would terminate the NIF line-info token.
+    replace(
+        'lib/nifbuilder',
+        'for c in file:\n      if c.needsEscape:',
+        "for c in file:\n      if c == ' ' or c.needsEscape:",
+    )
+    replace('nimony/semos', 'proc moduleSuffix*(', 'include webpaths\n\nproc moduleSuffix*(')
+    replace('nimony/semos', 'result = modnames.moduleSuffix(f, config.paths)', 'result = webModuleSuffix(f)')
+    replace('nimony/semos', 'proc resolveFile*(', '', 'type\n  ImportedFilename* = object')
+    # Never spawn nifler or nimony. A fresh worker filesystem contains exactly
+    # the inputs already prepared for this run, so no rebuild checks are needed.
+    replace(
+        'nimony/semos',
+        'proc ensureParsed(',
+        'proc ensureParsed(nimFile: string; config: NifConfig): string =\n'
+        '  webInput(nimFile, moduleSuffix(nimFile, config), true)\n\n',
+        'proc loadDepsFile*(',
+    )
+    imported = '  if not c.processedModules.contains(suffix):\n    c.meta.importedFiles.add f2\n'
+    replace(
+        'nimony/semimport',
+        imported,
+        '  webImport(f2, suffix, f1)\n' + imported,
+        '    result = identToSym(c, moduleName, ModuleY)',
+    )
+    # Both template and module-level plugin pragmas require native tools.
+    replace(
+        'nimony/sempragmas', 'dest.addStrLit(path, pathInfo)', 'webPluginError(pool.strings[path])', count=2
+    )
 
 
 def prepare_library(dest):
@@ -98,6 +160,7 @@ def build(compile_wasm, describe, revision=None):
     prepare_sources(revision)
     library = BUILD / 'stdlib.gz'
     version = prepare_library(library)
+    prepare_bridge()
     folder = ROOT / 'public/compilers' / ('nimony-head' if revision else f'nimony-{version}')
     folder.mkdir(parents=True, exist_ok=True)
     shutil.copy(library, folder / library.name)

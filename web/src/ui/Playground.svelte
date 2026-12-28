@@ -357,8 +357,7 @@
         required
       />
       <div id="file-error" role="alert"></div>
-      Nim modules can also use paths like<code>lib/helpers.nim</code>. Nimony only compiles
-      <code>main.nim</code>.
+      <code>import lib/helpers</code> in <code>main.nim</code> loads <code>lib/helpers.nim</code>.
     </div>
     <div class="file-actions">
       <button type="button" id="cancel-file">Cancel</button><button id="save-file">Create</button>

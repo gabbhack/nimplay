@@ -11,7 +11,7 @@ Vite builds `web/index.html` in `dist/`. `web/src/start.ts` mounts `ui/Playgroun
 - `web/src/ui/{Packages,Compilers,Projects,Regression,Flags}.svelte` own their dialogs. `web/src/ui/package-selection.svelte.ts` tracks project pins and mounted packages. `web/src/examples/` contains the bundled examples.
 - `web/src/domain/` owns project snapshots, flags, package resolution and Nimble literals. `web/src/infrastructure/` owns share links, payload validation, HTTP and storage. `web/src/application/packages.ts` coordinates installation for `Packages.svelte`.
 - `web/src/application/{run-job,scheduler}.ts` own FIFO jobs. `web/src/infrastructure/{compiler-cache,worker-client}.ts` own shared downloads and worker lifetimes. Protocol and classic workers live in `web/src/workers/`.
-- `src/webnim.nim`, `src/webparse.nim`: compiler bridges. `src/{wasi,linux,display}.js`: runtime adapters. `tools/`: Python builds and SDK inputs.
+- `src/webnim.nim` bridges Nim. For Nimony, `src/webparse.nim` parses one source and `src/webpaths.nim` lets the semantic checker request active imports and includes from the worker. `src/{wasi,linux,display}.js` adapt runtimes. `tools/` contains Python builds and SDK inputs.
 - `tests/browser.cjs` registers the Playwright suites. `tests/fixtures.cjs` starts the server and browser.
 
 ## Architecture rules

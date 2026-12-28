@@ -314,15 +314,16 @@ test('generate the main module with every advertised backend without running it'
         for (const format of formats) {
           results[format] = await compiler.start(
             `when not declared(echo): import std/syncio
+import projectmodule
 when declared(NimVersion):
   {.warning: "demo".}
-  import std/compilesettings, projectmodule
+  import std/compilesettings
   static: doAssert moduleValue == 42
   const target = querySetting(SingleValueSetting.backend)
   const filename = querySetting(SingleValueSetting.outFile)
   static: echo "built ", target, " ", filename
 proc artifactValue(n: int): int = n + 1
-echo artifactValue(41)`,
+echo artifactValue(moduleValue - 1)`,
             format,
             '-d:withProject',
             {
@@ -2629,7 +2630,7 @@ test('Run repairs only the evicted component without a manager refresh or a retr
   assert.equal(await page.textContent('.output'), '123\n');
 });
 
-// Only the third-party network is stubbed. Real Nim workers must find the
+// Only the third-party network is stubbed. Real compiler workers must find the
 // downloaded modules (including a relative import and a transitive package).
 const registryURL = 'https://raw.githubusercontent.com/nim-lang/packages/master/packages.json';
 const treeURL = (repo, ref = 'HEAD') =>
@@ -2644,6 +2645,7 @@ async function mockPackages(page, otherManifest = 'requires("common")') {
       name: 'greeting',
       method: 'git',
       url: 'https://github.com/example/demo.git?subdir=lib',
+      description: 'Friendly greetings with a localized suffix and Unicode support',
       tags: ['english'],
     },
     { name: 'common', method: 'git', url: 'https://github.com/example/common/' },
@@ -2868,6 +2870,58 @@ test(
     await page.click('#close-packages');
     await run(page, 1);
     assert.match(await page.locator('.output').first().textContent(), /cannot open file: greeting/);
+  },
+);
+
+test(
+  'Packages: Nimony shares transitive imports with Nim and keeps local modules distinct',
+  { skip: !nimony },
+  async (t) => {
+    const ids = packages.filter((p) => p === nim || p.engine === 'Nimony').map((p) => p.id);
+    const page = await open(t, '#v=' + ids.join(',') + '&p=greeting');
+    const requests = await mockPackages(page);
+    await setSource(
+      page,
+      'when defined(nimony): import std/syncio\nimport greeting, common\necho word, hello()',
+    );
+    await addFile(page, 'common', 'const word* = "local-"');
+    await fileTab(page, 'main.nim').click();
+    assert.deepEqual(requests, []);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.click('#packages');
+    const row = pkgRow(page, 'greeting');
+    await row.getByText('Download', { exact: true }).waitFor();
+    assert.ok(
+      await row.evaluate(
+        (el) => el.getBoundingClientRect().bottom <= el.parentElement.getBoundingClientRect().bottom,
+      ),
+      'The requested package and its actions fit in the mobile list',
+    );
+    await packageAction(page, 'greeting', 'Download', 'Remove');
+    assert.equal(await page.textContent('#packages span'), '2');
+    await page.click('#close-packages');
+    await page.setViewportSize({ width: 1280, height: 720 });
+    requests.length = 0;
+    await page.click('#run');
+    await page
+      .locator('.state')
+      .filter({ hasText: /^Exit / })
+      .nth(ids.length - 1)
+      .waitFor({
+        timeout: 15000 * ids.length,
+      });
+    assert.deepEqual(
+      await page.locator('.output').allTextContents(),
+      ids.map(() => 'local-Hello 🌍\n'),
+    );
+    await page.reload();
+    await page.waitForSelector('#run:enabled');
+    await setSource(page, 'import greeting/main');
+    await run(page, 1);
+    for (const output of await page.locator('.output').allTextContents())
+      assert.match(output, /packages\/greeting\/greeting\/main\.nim:1:/);
+    assert.ok(await page.isHidden('#diagnostic'));
+    assert.deepEqual(requests, []);
   },
 );
 
@@ -3746,4 +3800,5 @@ require('./offline.cjs')(helpers);
 require('./development.cjs')(helpers);
 require('./linux.cjs')({ ...helpers, corruptFile, trackPackageDownloads, denyNextCompilerLock });
 require('./package-resources.cjs')(helpers);
+require('./nimony-packages.cjs')(helpers);
 if (process.env.NIMPLAY_LIVE_PACKAGES === '1') require('./live-packages.cjs')(helpers);
