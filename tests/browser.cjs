@@ -2896,8 +2896,9 @@ task test, "not an install dependency":
   assert.ok(!requests.includes(rawURL('other', 'src/other.nim')));
 });
 
-test('Packages: reject computed Nimble values before downloading any sources or dependencies', async (t) => {
+test('Packages: reject unsupported Nimble values before downloading any sources or dependencies', async (t) => {
   for (const [field, manifest] of [
+    ['requirement: oldName#v1.2.3', 'requires "common", "oldName#v1.2.3"'],
     ['requires', 'const suffix = "Lib"\nrequires "common" & suffix'],
     ['requires', 'requires "sample"; requires "common" & suffix'],
     ['requires', 'requires("sample", "common" &\n  "Lib")'],

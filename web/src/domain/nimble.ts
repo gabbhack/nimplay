@@ -111,8 +111,10 @@ export function manifest(text: string) {
         const name = spec
           .trim()
           .match(/^((?:https:\/\/github\.com\/[\w-]+\/)?\w[\w.-]*)(?=\s|[<>=#@~^!]|$)/)?.[1];
-        if (!name) throw Error(`Unsupported Nimble requirement: ${spec}`);
-        if (packageKey(name) !== 'nim') requires.add(name);
+        if (name && packageKey(name) === 'nim') continue;
+        // The resolver only tracks names here. Never turn a requested ref into HEAD.
+        if (!name || /[#@]/.test(spec)) throw Error(`Unsupported Nimble requirement: ${spec.trim()}`);
+        requires.add(name);
       }
     }
   }
