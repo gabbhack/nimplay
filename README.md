@@ -258,10 +258,10 @@ echo initBigInt(2).pow(100)
   declarations in `.nimble` files. It does not execute Nimble, tasks or build
   hooks. Dependencies can be registry names or `https://github.com/owner/repo`
   URLs. A repository outside the registry needs confirmation and cannot
-  replace a registered name. A dependency with a `#ref` or `@ref` in a
-  package's manifest stops installation before an incorrect revision can be
-  downloaded. Conditional dependencies, version solving and non-GitHub hosts
-  are not supported.
+  replace a registered name. NimPlay rejects backslashes in `requires`
+  strings and dependencies with a `#ref` or `@ref` before downloading an
+  incorrect revision. Conditional dependencies, version solving and
+  non-GitHub hosts are not supported.
 - Nim can use `.nim` modules and resources under the source directory,
   including binary files for `staticRead`. A literal `installExt`
   selects extra extensions. Without it, NimPlay includes `.h`, `.inc`, `.c`,

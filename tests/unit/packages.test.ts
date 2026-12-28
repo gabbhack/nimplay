@@ -48,6 +48,8 @@ void test('Nimble never drops a requested dependency revision, even after a bare
     'common#v1.2.3',
     'OldCommon #devel',
     'common@v2',
+    String.raw`nim >= 2.0\x2ccommon#v1.2.3`,
+    String.raw`kit >= 0.1\x2ccommon\x23v2`,
     'https://github.com/x/common.git#' + oldSha,
   ])
     assert.throws(() => manifest(`requires "common", "${spec}"`), /Unsupported Nimble requirement/);
