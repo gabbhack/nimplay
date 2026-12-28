@@ -16,7 +16,11 @@ proc webModuleSuffix(f: string): string =
   result = webIds{path}.getStr()
   if result.len == 0: quit "Error: unknown source path: " & path
 
-proc resolveFile*(paths: openArray[string]; origin: string; toResolve: string): string =
+proc webError(info: NifLineInfo; message: string) {.noreturn.} =
+  quit infoToStr(info) & " Error: " & message
+
+proc resolveFile*(paths: openArray[string]; origin, toResolve: string;
+                  info: NifLineInfo = NoLineInfo): string =
   result = ""
   let file = toResolve.addFileExt(".nim")
   if not file.endsWith(".nim") or '\0' in file: return ""
@@ -60,28 +64,32 @@ proc resolveFile*(paths: openArray[string]; origin: string; toResolve: string): 
         matches.add candidate
   if matches.len > 1:
     matches.sort()
-    quit "Error: ambiguous import '" & toResolve & "' from " & origin &
-         ": " & matches.join(", ")
+    webError(info, "ambiguous import '" & toResolve & "': " & matches.join(", "))
   if matches.len == 1: result = matches[0]
 
 proc resolveImport*(paths: openArray[string]; origin: string; toResolve: string): string =
   resolveFile(paths, origin, toResolve)
 
-proc webPluginError*(path: string) {.noreturn.} =
-  quit "Error: compiler plugins are unsupported in the browser: " & path.addFileExt(".nim")
+proc resolveInclude*(paths: openArray[string]; origin, toResolve: string; info: NifLineInfo): string =
+  result = resolveFile(paths, origin, toResolve, info)
+  if isToolchainFile(result):
+    webError(info, "cannot include a precompiled standard module: " & toResolve)
 
-proc webInput(path, id: string; isInclude: bool): string =
+proc webPluginError*(path: string; info: NifLineInfo) {.noreturn.} =
+  webError(info, "compiler plugins are unsupported in the browser: " & path.addFileExt(".nim"))
+
+proc webInput(path, id: string; isInclude: bool; info: NifLineInfo = NoLineInfo): string =
   result = id & ".p.nif"
-  if isToolchainFile(path):
-    if isInclude: quit "Error: cannot include a precompiled standard module: " & path
-    return
   let required = if isInclude: result else: id & ".s.nif"
   if not os.fileExists(required):
     # The worker satisfies one active import or include, then retries nimsem.
-    writeFile("request.json", $(%*{"path": path, "include": isInclude}))
+    var request = %*{"path": path, "include": isInclude}
+    if info.isValid: request["location"] = %infoToStr(info)
+    writeFile("request.json", $request)
     quit 75
 
-proc webImport*(path, id: string; file: auto) =
-  if file.plugin.len > 0: webPluginError(file.plugin)
-  if file.isCyclic: quit "Error: cyclic import groups are unsupported in the browser: " & path
-  discard webInput(path, id, false)
+proc webImport*(path, id: string; file: auto; info: NifLineInfo) =
+  if file.plugin.len > 0: webPluginError(file.plugin, info)
+  if file.isCyclic:
+    webError(info, "cyclic import groups are unsupported in the browser: " & shortenDir(path))
+  if not isToolchainFile(path): discard webInput(path, id, false, info)

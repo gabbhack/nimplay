@@ -21,9 +21,12 @@ export const packageFile = (file: unknown): file is PackageFile =>
 
 // Never use a filename or command-line argument supplied by the compiler.
 export function readNimonyRequest(value: unknown, ids: ReadonlyMap<string, string>) {
-  if (record(value) && typeof value.path === 'string' && typeof value.include === 'boolean') {
-    const id = ids.get(value.path);
-    if (id) return { id, path: value.path, include: value.include };
+  if (record(value)) {
+    const { path, include, location } = value;
+    if (typeof path === 'string' && typeof include === 'boolean' && optionalString(location)) {
+      const id = ids.get(path);
+      if (id) return { id, path, include, location };
+    }
   }
   throw Error('Invalid Nimony module request.');
 }
