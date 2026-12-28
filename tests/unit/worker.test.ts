@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isReply, type WorkerResult } from '../../web/src/infrastructure/worker-replies.ts';
 import { parseFlags } from '../../web/src/domain/flags.ts';
-import { isJob, readNimonyRequest, type Job } from '../../web/src/workers/requests.ts';
+import { isJob, isSdkJob, readNimonyRequest, type Job } from '../../web/src/workers/requests.ts';
 import { protocol } from '../../web/src/workers/protocol.ts';
 
 void test('Nimony can request only mounted sources with IDs assigned by the worker', () => {
@@ -125,4 +125,36 @@ void test('worker checks incoming job structure and binary handles before starti
   );
   assert.ok(!isJob({ ...valid, project: { cases: [{ input: 42 }] } }));
   assert.ok(!isJob({ ...valid, project: { linux: { mode: 'other' } } }));
+});
+
+void test('the headless worker accepts only fixed Nim WASI jobs with a single input', () => {
+  const valid: Job = {
+    engine: 'Nim',
+    source: 'echo 42',
+    format: 'run',
+    options: parseFlags(''),
+    files: {},
+    project: { cases: [{ input: '' }] },
+  };
+  assert.ok(isSdkJob(valid));
+  for (const change of [
+    { engine: 'Nimony' as const },
+    { format: 'wat' },
+    { options: parseFlags('-d:release') },
+    { project: { linux: { mode: 'single' as const } } },
+    { project: { packages: [] } },
+    { project: { modules: [] } },
+    { project: { cases: [{ input: '', expected: '42' }] } },
+  ])
+    assert.ok(!isSdkJob({ ...valid, ...change }));
+});
+
+void test('the SDK requires both JavaScript buffers before making a worker Blob', async () => {
+  const { sdkWorkerBlob } = await import('../../web/src/infrastructure/worker-client.ts');
+  const nim = new TextEncoder().encode('nim').buffer;
+  const wasi = new TextEncoder().encode('wasi').buffer;
+  assert.throws(() => sdkWorkerBlob({ 'nim.js': nim }, 'worker'), /component/);
+  assert.throws(() => sdkWorkerBlob({ 'wasi.js': wasi }, 'worker'), /component/);
+  const blob = sdkWorkerBlob({ 'nim.js': nim, 'wasi.js': wasi }, 'worker');
+  assert.equal(await blob.text(), 'nim\n;\nwasi\n;\nworker');
 });

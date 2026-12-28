@@ -11,13 +11,27 @@ CLANG = MODULES / '@live-codes/clang-wasm'
 SHIM = MODULES / '@bjorn3/browser_wasi_shim'
 # wasi-sdk 33, matching @live-codes/clang-wasm/THIRD-PARTY-NOTICES.md.
 LIBC = '161b3195fc2558d2b1ba3eb9ffae3b2b47407623'
+NOTICES = {
+    'THIRD-PARTY-NOTICES.md': CLANG / 'THIRD-PARTY-NOTICES.md',
+    'LICENSE.llvm.txt': MODULES / '@wasm-idle/llvm-core/LICENSE.llvm.txt',
+    'LICENSE-clang-wasm': CLANG / 'LICENSE',
+    'LICENSE-browser-wasi-shim': SHIM / 'LICENSE-MIT',
+}
+LIBC_NOTICES = (
+    'LICENSE',
+    'LICENSE-MIT',
+    'LICENSE-APACHE',
+    'LICENSE-APACHE-LLVM',
+    'fts/musl-fts/COPYING',
+    'libc-bottom-half/cloudlibc/LICENSE',
+    'libc-top-half/musl/COPYRIGHT',
+)
+FILES = ('wasi.js', 'wasi_main.c', 'clang.wasm.gz', 'lld.wasm.gz', 'sysroot.gz')
 
 
 def licenses(folder):
-    shutil.copy(CLANG / 'THIRD-PARTY-NOTICES.md', folder)
-    shutil.copy(MODULES / '@wasm-idle/llvm-core/LICENSE.llvm.txt', folder)
-    shutil.copy(CLANG / 'LICENSE', folder / 'LICENSE-clang-wasm')
-    shutil.copy(SHIM / 'LICENSE-MIT', folder / 'LICENSE-browser-wasi-shim')
+    for name, source in NOTICES.items():
+        shutil.copy(source, folder / name)
     archive = BUILD / 'wasi-libc.tar.gz'
     fetch(
         f'https://codeload.github.com/WebAssembly/wasi-libc/tar.gz/{LIBC}',
@@ -25,15 +39,7 @@ def licenses(folder):
         '3bc20d349e6f9fbc4602fb29c80706a25b2875569c3320b11f7f4cf291903f9c',
     )
     with tarfile.open(archive) as src:
-        for name in [
-            'LICENSE',
-            'LICENSE-MIT',
-            'LICENSE-APACHE',
-            'LICENSE-APACHE-LLVM',
-            'fts/musl-fts/COPYING',
-            'libc-bottom-half/cloudlibc/LICENSE',
-            'libc-top-half/musl/COPYRIGHT',
-        ]:
+        for name in LIBC_NOTICES:
             dest = folder / 'wasi-libc' / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(src.extractfile(f'wasi-libc-{LIBC}/{name}').read())
@@ -80,4 +86,4 @@ def build(folder):
         }
     files['include/wasm32-wasi/sys/syscall.h'] = (ROOT / 'src/wasi_syscall.h').read_bytes()
     pack(files, folder / 'sysroot.gz')
-    return ['wasi.js', 'wasi_main.c', 'clang.wasm.gz', 'lld.wasm.gz', 'sysroot.gz']
+    return FILES

@@ -107,6 +107,9 @@ module.exports = {
   setSource,
   addFile,
   fileTab,
+  get browser() {
+    return browser;
+  },
   get url() {
     return url;
   },

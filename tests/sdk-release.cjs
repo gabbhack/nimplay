@@ -1,0 +1,93 @@
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const {
+  copyFileSync,
+  cpSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+
+// Sign a disposable copy. No release credentials enter a browser or a CI job.
+module.exports = function checkRelease(site, version, base) {
+  const temp = mkdtempSync(join(tmpdir(), 'nimplay-gpg-'));
+  const opts = { env: { ...process.env, GNUPGHOME: temp }, stdio: 'pipe' };
+  const gpg = (...args) => execFileSync('gpg', ['--batch', '--no-options', ...args], opts);
+  const tree = join(temp, 'candidate'),
+    host = join(temp, 'host');
+  const relative = join('sdk', version);
+  const dir = join(tree, relative);
+  const sums = join(dir, 'SHA256SUMS');
+  const ring = join(temp, 'release.gpg');
+  const install = (keyring = ring) =>
+    execFileSync(
+      'python3',
+      [
+        'tools/release_sdk.py',
+        tree,
+        '--version',
+        version,
+        '--public-base',
+        base,
+        '--keyring',
+        keyring,
+        '--publish-to',
+        host,
+      ],
+      opts,
+    );
+  try {
+    mkdirSync(host);
+    cpSync(site, tree, { recursive: true });
+    for (const id of ['first', 'other']) {
+      gpg(
+        '--pinentry-mode',
+        'loopback',
+        '--passphrase',
+        '',
+        '--quick-generate-key',
+        id + '@example.invalid',
+        'ed25519',
+        'sign',
+        '1d',
+      );
+      writeFileSync(join(temp, id + '.gpg'), gpg('--export', id + '@example.invalid'));
+    }
+    gpg('--local-user', 'first@example.invalid', '--detach-sign', sums);
+    copyFileSync(join(temp, 'other.gpg'), ring);
+    assert.throws(install, /gpgv/);
+    copyFileSync(join(temp, 'first.gpg'), ring);
+    const bundled = join(tree, 'release.gpg');
+    copyFileSync(ring, bundled);
+    assert.throws(() => install(bundled), /separate trusted SDK keyring/);
+    rmSync(bundled);
+    for (const path of [
+      'SHA256SUMS.sig',
+      'SHA256SUMS',
+      'snippet.txt',
+      'licenses/LICENSE',
+      'sources/src/wasi.js',
+    ]) {
+      const file = join(dir, path);
+      const data = readFileSync(file);
+      if (path === 'licenses/LICENSE') rmSync(file);
+      else writeFileSync(file, data.subarray(1));
+      assert.throws(install, /gpgv|signed checksums/);
+      writeFileSync(file, data);
+    }
+    install();
+    install();
+    const published = join(host, relative, 'nimplay.min.js');
+    assert.deepEqual(readFileSync(published), readFileSync(join(dir, 'nimplay.min.js')));
+    writeFileSync(published, 'existing');
+    assert.throws(install, /Immutable version/);
+    assert.equal(readFileSync(published, 'utf8'), 'existing');
+  } finally {
+    execFileSync('gpgconf', ['--kill', 'gpg-agent'], opts);
+    rmSync(temp, { recursive: true, force: true });
+  }
+};

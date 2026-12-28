@@ -10,8 +10,9 @@ Vite builds `web/index.html` in `dist/`. `web/src/start.ts` mounts `ui/Playgroun
 - `web/src/ui/app.ts` wires commands and startup. `history.ts` tracks project restoration, the saved settings and navigation. `execution.ts` coordinates runs. Keep direct DOM work for CodeMirror in `editor.ts` and `project.ts`, large output in `output.ts` and `diff.ts`, and Linux devices in `linux.ts`.
 - `web/src/ui/{Packages,Compilers,Projects,Regression,Flags}.svelte` own their dialogs. `web/src/ui/package-selection.svelte.ts` tracks project pins and mounted packages. `web/src/examples/` contains the bundled examples.
 - `web/src/domain/` owns project snapshots, flags, package resolution and Nimble literals. `web/src/infrastructure/` owns share links, payload validation, HTTP and storage. `web/src/application/packages.ts` coordinates installation for `Packages.svelte`.
-- `web/src/application/{run-job,scheduler}.ts` own FIFO jobs. `web/src/infrastructure/{compiler-cache,worker-client}.ts` own shared downloads and worker lifetimes. Protocol and classic workers live in `web/src/workers/`.
+- `web/src/application/{run-job,scheduler}.ts` own FIFO jobs. `web/src/infrastructure/{compiler-cache,installations,worker-client}.ts` own shared downloads and worker lifetimes. Protocol and classic workers live in `web/src/workers/`.
 - `src/webnim.nim` bridges Nim. For Nimony, `src/webparse.nim` parses one source and `src/webpaths.nim` lets the semantic checker request active imports and includes from the worker. `src/{wasi,linux,display}.js` adapt runtimes. `tools/` contains Python builds and SDK inputs.
+- `web/src/sdk/` owns the global Headless SDK API. Keep the editor catalog, channel and DOM out of its import graph. The SDK requires verified bytes for all eight compiler files, including cache reads. Keep WASI jobs in fresh Blob workers.
 - `tests/browser.cjs` registers the Playwright suites. `tests/fixtures.cjs` starts the server and browser.
 
 ## Architecture rules
@@ -55,6 +56,8 @@ CI splits Nim 1.6, 2.0 and 2.2 into three parts each. Inspect a part with `NIM_P
 Run `npm run lint`, `npm run format:check`, `npm run check`, `npm run test:unit`, `ruff check tools` and `ruff format --check tools` without browser or catalog. Install Ruff from `requirements-dev.txt`. Run `npm run build` after generating the catalog and after every frontend change. Use `nimble frontend` for both steps. Check upgrades with `NIMPLAY_PREVIOUS_SITE=build/previous npm run test:upgrade` using a complete saved release. Browser checks serve `dist/` unless `NIMPLAY_SITE` points to a different build. On an idle host use `node tests/startup.cjs path/to/baseline path/to/control dist` for cold navigation and `node --test tests/measure.cjs` for the first Linux SDL2 frame with Nim 2.4.4.
 
 Use local fixtures. Run `NIMPLAY_LIVE_PACKAGES=1` only when explicitly requested.
+
+For the standalone SDK follow [SDK.md](SDK.md). Run `npm run build:sdk -- --version 0.0.0 --public-base https://static.example.org/nimplay/` after the site build and `npm run test:sdk` with Chromium and GnuPG. Keep `build/sdk-site/` separate from `dist/`. Sign only on the release machine.
 
 ## Generated files
 

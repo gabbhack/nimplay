@@ -5,6 +5,13 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      sdk_version:
+        description: 'Optional exact SDK release candidate version (master only, no Pages deploy)'
+        type: string
+      sdk_public_base:
+        description: 'Canonical HTTPS directory URL for this SDK release, with trailing slash'
+        type: string
   schedule:
     - cron: '17 4 * * *'
 
@@ -12,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nimplay-${{ github.ref }}
+  group: nimplay-${{ github.ref }}-${{ inputs.sdk_version || 'site' }}
   cancel-in-progress: true
 
 env:
@@ -209,6 +216,26 @@ jobs:
           if-no-files-found: error
           compression-level: 1
           retention-days: 1
+      - name: Assemble a standalone SDK from the same compiler catalog
+        env:
+          SDK_VERSION: ${{ inputs.sdk_version }}
+          SDK_BASE: ${{ inputs.sdk_public_base }}
+        run: |
+          if [[ -z "$SDK_VERSION" && -z "$SDK_BASE" ]]; then
+            SDK_VERSION=0.0.0
+            SDK_BASE=https://static.example.org/nimplay/
+          else
+            test "$GITHUB_REF" = refs/heads/master
+            test -n "$SDK_VERSION" && test -n "$SDK_BASE"
+          fi
+          npm run build:sdk -- --release --version "$SDK_VERSION" --public-base "$SDK_BASE"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sdk-site
+          path: build/sdk-site
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 1
 
   test:
     needs: site
@@ -247,8 +274,56 @@ jobs:
         env:
           NIMPLAY_PREVIOUS_SITE: build/previous
 
+  test-sdk:
+    needs: site
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.20.0'
+      - run: test "$(node --version)" = v24.20.0 && test "$(npm --version)" = 11.19.0
+      - run: npm ci --include=dev --ignore-scripts --no-audit
+      - run: git diff --exit-code -- package.json package-lock.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: site
+          path: dist
+      - run: node_modules/.bin/playwright install --with-deps --only-shell chromium
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sdk-site
+          path: build/sdk-site
+      - run: npm run test:sdk
+
+  # Signing and publication use a separate trusted machine. Never handle a signing key here.
+  sdk-candidate:
+    if: github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch' && inputs.sdk_version != ''
+    needs: [test, test-sdk, advisories]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sdk-site
+          path: build/sdk-site
+      - name: Check the exact release awaiting approval
+        working-directory: build/sdk-site
+        env:
+          VERSION: ${{ inputs.sdk_version }}
+        run: |
+          sha256sum --strict --check "sdk/$VERSION/SHA256SUMS"
+          test "$(jq -r .commit "sdk/$VERSION/release.json")" = "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nimplay-sdk-${{ inputs.sdk_version }}-unsigned
+          path: build/sdk-site
+          if-no-files-found: error
+          retention-days: 14
+
   deploy:
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && !inputs.sdk_version && !inputs.sdk_public_base
     needs: [test, advisories]
     runs-on: ubuntu-24.04
     permissions:
