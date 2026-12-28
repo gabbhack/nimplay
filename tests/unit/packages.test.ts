@@ -33,12 +33,12 @@ void test('Nimble reads only top-level literals and refuses computed expressions
 requires "wrong"
 """
 srcDir = "lib"; installExt = @["H", ".bin"]
-requires("nim >= 1.6", "common")
+requires("nim >= 1.6", "nimony >= 0.6.5", "common")
 task test, "not executed":
   requires "ignored"`);
   assert.equal(values.dir, 'lib');
   assert.deepEqual(values.extensions, ['h', 'bin']);
-  assert.deepEqual([...values.requires], ['common']);
+  assert.deepEqual([...values.requires], ['nimony', 'common']);
   assert.throws(() => manifest('requires "kit" & suffix'), /Use string literals/);
   assert.throws(() => manifest('installExt = @["h"] & extra'), /Use string literals/);
 });

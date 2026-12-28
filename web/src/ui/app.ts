@@ -235,13 +235,13 @@ export function start({
   // original versions and formats unless the user has since changed the panes.
   function example(item: Example, engine: Group['engine']) {
     const { compilers } = workspace;
-    const { source, modules = [], packages = [], flags = '', selected } = item;
+    const { source, modules = [], packages = [], locks, flags = '', selected } = item;
     if (selected) {
       // Only adapt tutorials on hosts without cross-origin isolation.
       const panes = selected.map((pane) =>
         !smp && pane.linux?.mode === 'smp' ? { ...pane, linux: { ...pane.linux, mode: 'threads' } } : pane,
       );
-      return history.loadState({ source, modules, packages, flags, selected: panes });
+      return history.loadState({ source, modules, packages, locks, flags, selected: panes });
     }
     if (engine) {
       savedLayout ??= workspace.layout().map((item, i) => ({ ...item, engine: panes[i]?.compiler.engine }));

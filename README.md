@@ -211,9 +211,10 @@ compilation or host plugins can download successfully but fail to compile in
 Nimony. Other panes can still use the same installation.
 
 Try **Examples → Nimony · A range from a package**. Open **Packages**, download
-`nimvcl` and choose **Run**. The example uses only the range logic from
-`pkg/nimvcl/controls/rangevalue`. A position of 150 in the range 0–100 prints
-`100`.
+`nimvcl` if needed and choose **Run**. The lesson uses the same pinned revisions
+of `nimvcl` and `sdl3` as the [message dialog][nimvcl-demo]. Its range logic
+comes from `pkg/nimvcl/controls/rangevalue`. Setting the position to 150 in
+the range 0–100 prints `100`.
 
 To try `bigints` with Nim, download the package and select **Examples → Big
 integers (Nim package)** or enter this program in a Nim pane.
@@ -256,7 +257,9 @@ echo initBigInt(2).pow(100)
   cannot silently acquire new resources.
 - NimPlay reads literal top-level `srcDir`, `requires` and `installExt`
   declarations in `.nimble` files. It does not execute Nimble, tasks or build
-  hooks. Dependencies can be registry names or `https://github.com/owner/repo`
+  hooks. NimPlay skips the compiler requirement `nim`. In `requires`,
+  `nimony` names a registry package. To use the Nimony compiler, select it
+  in a pane. Dependencies can be registry names or `https://github.com/owner/repo`
   URLs. A repository outside the registry needs confirmation and cannot
   replace a registered name. NimPlay rejects backslashes in `requires`
   strings and dependencies with a `#ref` or `@ref` before downloading an
@@ -761,8 +764,9 @@ The second shard also runs the separate upgrade and rollback command once.
 
 Optional live checks download third-party packages from GitHub and jsDelivr,
 run the pinned `nimvcl` and `retroui` examples on Nim 2.4.4, and install `nimx`
-with a simulated GitHub rate limit. Review `tests/live-packages.cjs` first;
-these network-dependent checks are not part of CI.
+with a simulated GitHub rate limit. When the catalog includes Nimony 0.6.5,
+they also run the pinned `nimvcl` range lesson. Review `tests/live-packages.cjs`
+first. These network-dependent checks run outside CI.
 
 ```sh
 NIMPLAY_LIVE_PACKAGES=1 node --test --test-name-pattern='Live packages:' tests/browser.cjs
