@@ -3444,8 +3444,8 @@
     ],
     "files": {
       "stdlib.gz": {
-        "size": 1808690,
-        "sha256": "f459ce65a741fdb80923bc40f64e170245fe744bbb12354e910519b7b05229c4"
+        "size": 1826368,
+        "sha256": "3b1e7cde043a5f987d25498fa46c3f0843cc573299f7301267c8f7de0406d8cf"
       },
       "webparse.js": {
         "size": 66608,
@@ -3453,42 +3453,42 @@
       },
       "webparse.wasm": {
         "size": 625078,
-        "sha256": "e0b794bbb9ac4516dc9fbe6a0e9b9e6843b84caf9620b013b50e5ceb3c50d0ff"
+        "sha256": "cb4810b7dacf685e39c82bc39578ca1147f995ad2afa9c0eba508d54ff9506cd"
       },
       "nimsem.js": {
         "size": 72047,
         "sha256": "5e6e75c3ac981916fb7e0fdd69c74fb798bbffa4fd4bfbf2548501dea328bf35"
       },
       "nimsem.wasm": {
-        "size": 2903183,
-        "sha256": "4aa5c57fa498dd735f81689bdfd45ea0c41fc4fa85f6439145e8150be50417ea"
+        "size": 2903971,
+        "sha256": "a84648d3841b0a365d139830d3195ccd0abba5e54951ab202a47e6ed80e91efa"
       },
       "shoggoth.js": {
         "size": 71427,
         "sha256": "4c508f2e1b6155339f2b904af1f9f734aac846bbd753cf50f479c1cb6db411a3"
       },
       "shoggoth.wasm": {
-        "size": 2228711,
-        "sha256": "6b2832d5197647282deaa0561b6851b5ad9430bdeedfb4eaef2f927c88ac4cf8"
+        "size": 2229249,
+        "sha256": "85467e3ee67c2c52cc4fb30bc8443a85fceaa7495eabd857f7609210f31d78cb"
       },
       "jorogumo.js": {
         "size": 64784,
         "sha256": "97b756be91c1325da75120ee3f1059de9d91ec53e1161363ba636b5cd33380a4"
       },
       "jorogumo.wasm": {
-        "size": 604612,
-        "sha256": "ac67c7a8d91588c775fe770d51ef53c1de09a3894d4cd02d2085a231d2936a06"
+        "size": 604579,
+        "sha256": "cbfe4104d368e1ccaa74f77d5ecd518f65e2afda7200a8b1c7dbf264331f4000"
       },
       "lengc.js": {
         "size": 64329,
         "sha256": "43ef7e697bc953a7f7330ccaccf78bac711cf09113f0c339071b1e0506c1d67c"
       },
       "lengc.wasm": {
-        "size": 704666,
-        "sha256": "c39c5181badc31de123bb90085b67d3325633a5878c923b69d66bf47a12c3679"
+        "size": 704631,
+        "sha256": "db4e5b65ff16702ad1ff4a335cad04a18d02232c9fe140e542cf0f53f275aec1"
       }
     },
     "bridgeVersion": 1,
-    "revision": "fdd23d291d7046222a574e157e46cc2c562ed2ee"
+    "revision": "b424be8f0a2cca326093f9987d558585ca1db374"
   }
 ]
