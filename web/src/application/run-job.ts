@@ -1,20 +1,24 @@
 import { parseFlags } from '../domain/flags.ts';
-import type { Component, Installation } from '../infrastructure/compiler-cache.ts';
+import type { Component, Installation } from '../infrastructure/installations.ts';
 import { WorkerClient, type Devices } from '../infrastructure/worker-client.ts';
 import type { RunInput } from '../workers/protocol.ts';
 import { Scheduler } from './scheduler.ts';
 
-const device = navigator as Navigator & { deviceMemory?: number; userAgentData?: { mobile: boolean } };
+const device = globalThis.navigator as
+  (Navigator & { deviceMemory?: number; userAgentData?: { mobile: boolean } }) | undefined;
 const serial =
-  (device.deviceMemory ?? Infinity) <= 4 ||
-  device.userAgentData?.mobile ||
-  matchMedia('(pointer: coarse)').matches;
+  (device?.deviceMemory ?? Infinity) <= 4 ||
+  device?.userAgentData?.mobile ||
+  (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 const scheduler = new Scheduler(serial ? 1 : 2);
 export const jspi =
+  typeof WebAssembly !== 'undefined' &&
   typeof Reflect.get(WebAssembly, 'Suspending') === 'function' &&
   typeof Reflect.get(WebAssembly, 'promising') === 'function';
 export const smp = globalThis.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined';
 export const mb = (bytes: number) => (bytes / 1e6).toFixed(1) + ' MB';
+
+export class CompilerFilesError extends Error {}
 
 export class DownloadFailure extends Error {
   readonly component: Component;
@@ -125,7 +129,12 @@ export abstract class CompilerTask {
       const { engine, bridgeVersion, packageC } = installation;
       if (engine === 'Linux') throw Error('Select a compiler before running.');
       return scheduler.run(linux?.mode === 'smp', signal, async () => {
-        const { files, transfer } = await installation.ensureFiles(this, required, signal);
+        const { files, transfer } = await installation
+          .ensureFiles(this, required, signal)
+          .catch((cause: unknown) => {
+            if (cause instanceof DownloadFailure || signal.aborted) throw cause;
+            throw new CompilerFilesError(asError(cause).message, { cause });
+          });
         signal.throwIfAborted();
         for (const layer of installation.layersFor(linux)) layer.verified = true;
         this.stage = 'Starting';

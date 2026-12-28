@@ -138,6 +138,17 @@ Select the Nim logo to open the current edited example in a full playground.
 The query options are `?embed=1&theme=light` or `?embed=1&theme=dark`. Keep
 the project fragment after the query.
 
+### Headless SDK for blogs and sites
+
+Use the [Headless SDK](SDK.md) to run a single Nim file from your own controls.
+Copy the complete script tag from a verified version. It includes the Subresource
+Integrity hash. No iframe, application server or package manager is required.
+A click on your Run button downloads the pinned WASI compiler. Compilation,
+stdin and output stay in the browser. The SDK and editor have separate releases.
+
+The SDK must be built or obtained from a signed release. The editor deployment
+does not publish an SDK automatically. See [building and verifying the SDK](SDK.md#build-and-test).
+
 ## Working with Nim projects
 
 `main.nim` is always the entry point, regardless of which tab is open. Use

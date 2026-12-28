@@ -41,6 +41,7 @@ type Display = (vm: unknown, wland: ArrayBuffer) => Promise<{ env: Record<string
 
 declare global {
   interface WorkerGlobalScope {
+    readonly headless?: boolean;
     createTool: (options: ToolOptions) => Promise<{ FS: ToolFS; callMain(args: string[]): number }>;
     WabtModule: typeof wabt;
     nimDisplay: { start: Display };

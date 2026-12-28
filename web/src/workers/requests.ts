@@ -83,3 +83,21 @@ export function isJob(job: unknown): job is Job {
         )))
   );
 }
+
+// Called after isJob has checked the protocol, inputs and binary handles.
+export function isSdkJob({ engine, format, project, options }: Job) {
+  return (
+    engine === 'Nim' &&
+    format === 'run' &&
+    project.linux === undefined &&
+    project.modules === undefined &&
+    project.packages === undefined &&
+    project.target === undefined &&
+    project.cases?.length === 1 &&
+    project.cases[0]?.expected === undefined &&
+    options.opt === 'none' &&
+    !options.defines.length &&
+    options.checks === undefined &&
+    options.bounds === undefined
+  );
+}
