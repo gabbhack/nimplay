@@ -1,20 +1,20 @@
-const revision = "2aafee9f9b6016310b14f3478ca03d59480bc314546f6280abfc0ee71152a39f";
+const revision = "ca1a8869b4cfd471d6ef499c708a3fa5ac6bde579b9479cafc65c0ddf4a5a416";
 const files = {
   "assets/format-worker-B02zmzcc.js": "sha256-ktkZKS3VrjULYwdp088tbiFZ88+n/+WHbkhEcu/Vs/E=",
-  "assets/index-C_Dn8Rd2.js": "sha256-xX3M/DZHBI/CpUhXMig7D9RqJH8A333xyR89OLzU25k=",
-  "assets/index-pFjxeV4Q.css": "sha256-pQpUJ5U2zeIQKXzQbGEdjDO2K/GSibnTckVhAUxNagU=",
+  "assets/index-DgqO2yLo.css": "sha256-mV4KqM6p7iSuzOl4B+HdvX1BN5ttye9E3v5QGHtx1S8=",
+  "assets/index-oP48hXUc.js": "sha256-rYtsgVAfoQoVpoaDcf7KcztBRU66m5ZbXgS+kuvf/rM=",
   "assets/logo.svg": "sha256-VAdzz10Bvhx5pYZ/MU+Hx08/v/M7xHTj14+1K7fRUFQ=",
   "assets/logo_bw.png": "sha256-mPOJYd2o3n3YtpxKFEJiKXlIFShqqiqdMUweb9jCZ4U=",
   "assets/share-v1-5LzPe2Y8.js": "sha256-4w5o+W/kpXmaVnG4SM+gjTEQzpU0Aq8KX4hjwY6uIYE=",
-  "assets/worker-DGNv86qa.js": "sha256-xhgfxJouIT+ZEXZaKLNmHwD/Bg1rCAcJKLQQ7q6wFec=",
-  "assets/workspace-8tRz8EOX.js": "sha256-kjeAOHuaZvrZmRKCn3/f52FHERX6OGTsFtF0PM1oeg0=",
+  "assets/worker-BT_gimZV.js": "sha256-x8krTLt9ITbxKmC7oKuE5EC1BPZmpch7jqlT0ATaJYc=",
+  "assets/workspace-BDHIGW4M.js": "sha256-teWYMiWhvvLoVJAacfZHesb3wKXYhMAUC+Qr3XjhwN8=",
   "codemirror/lib/codemirror.css": "sha256-lgNzTerrLvE+CLNm4/unIBGiwxrvEQHY8qcolXWsIUA=",
   "codemirror/lib/codemirror.js": "sha256-Eamre4U8hFACuR364NorpTUlQS44UTft+4JU/y+a8m8=",
   "codemirror/mode/nim/nim.js": "sha256-O1Qx9ry2U76jN1VXKy34bOW0S9bonmjQCT5PmTDGLv0=",
   "compilers/fflate.js": "sha256-RzhppE0Lxm1BsIEva9gKeZeWDcW5eizVb+fgkGDX5Jo=",
-  "compilers/index.json": "sha256-NFYrLcJAfQgsQDSKc8cO5ocyRx/BNOhHELEe0HM8/lY=",
+  "compilers/index.json": "sha256-pGzPkY9l5MsKArdxY4BKoB09wWbfor1s3+N4MuTN0gI=",
   "compilers/wabt/wabt.js": "sha256-zs8Gq1xlw7fAW6/mAbu6YaReSTmInFxRNR6IF6wG9I0=",
-  "index.html": "sha256-3eU0f1zDZlHt1C8GUCZg6si9KHBn309Jcd50UIWYMdk=",
+  "index.html": "sha256-rSNSnrf77VRZDQHor68OUL5wrxU3Fkun1DIHb5/hoyw=",
   "manifest.webmanifest": "sha256-U0DBcDbZ1r+qy8LB3HdF6i9Azoe61236iMYD5//b2Pg="
 };
 // The build supplies the file digests and revision for one complete release.

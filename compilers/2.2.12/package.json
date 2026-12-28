@@ -22,8 +22,8 @@
       "sha256": "def269caae8256825686bb319b2b9b2953defdea7669c7e076f9989ad0c7cf69"
     },
     "nim.wasm": {
-      "size": 5029813,
-      "sha256": "132f484c1d5814846cb88dffe06e0e503bafe62fc8324b312b9a61750ed943ec"
+      "size": 5029810,
+      "sha256": "e7f452141317314a3ecda3dd5c4928dc9815ac082465a6047a61a605a82aef75"
     },
     "stdlib.json": {
       "size": 12591,

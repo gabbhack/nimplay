@@ -45416,9 +45416,13 @@ proc parseCookies*(s: string): StringTableRef =
   while true:
     while i < s.len and (s[i] == ' ' or s[i] == '\t'): inc(i)
     var keystart = i
-    while i < s.len and s[i] != '=': inc(i)
+    while i < s.len and s[i] notin {'=', ';'}: inc(i)
     var keyend = i-1
     if i >= s.len: break
+    if s[i] == ';':
+      # browsers send a cookie that has no name as just its value
+      inc(i)
+      continue
     inc(i) # skip '='
     var valstart = i
     while i < s.len and s[i] != ';': inc(i)
@@ -185331,14 +185335,21 @@ proc genericDeepCopyAux(dest, src: pointer, mt: PNimType; tab: var PtrTable) =
   of tyObject:
     # we need to copy m_type field for tyObject, as it could be empty for
     # sequence reallocations:
-    if mt.base != nil:
-      genericDeepCopyAux(dest, src, mt.base, tab)
+    if mt.copyImpl != nil:
+      cast[ptr pointer](dest)[] = cast[ptr pointer](src)[]
+      mt.copyImpl(dest, src)
     else:
-      var pint = cast[ptr PNimType](dest)
-      pint[] = cast[ptr PNimType](src)[]
-    genericDeepCopyAux(dest, src, mt.node, tab)
+      if mt.base != nil:
+        genericDeepCopyAux(dest, src, mt.base, tab)
+      else:
+        var pint = cast[ptr PNimType](dest)
+        pint[] = cast[ptr PNimType](src)[]
+      genericDeepCopyAux(dest, src, mt.node, tab)
   of tyTuple:
-    genericDeepCopyAux(dest, src, mt.node, tab)
+    if mt.copyImpl != nil:
+      mt.copyImpl(dest, src)
+    else:
+      genericDeepCopyAux(dest, src, mt.node, tab)
   of tyArray, tyArrayConstr:
     for i in 0..(mt.size div mt.base.size)-1:
       genericDeepCopyAux(cast[pointer](d +% i *% mt.base.size),
@@ -186480,6 +186491,9 @@ when gotoBasedExceptions:
     ## It also must be called at the end of every thread to ensure no
     ## error is swallowed.
     if nimInErrorMode and currException != nil:
+      # Leave the error mode first, otherwise the error checks after the calls
+      # below return early and `rawQuit` is never reached.
+      nimInErrorMode = false
       reportUnhandledError(currException)
       currException = nil
       rawQuit(1)
@@ -189483,6 +189497,7 @@ type
     finalizer*: pointer # the finalizer for the type
     marker*: proc (p: pointer, op: int) {.nimcall, gcsafe, tags: [], raises: [].} # marker proc for GC
     deepcopy: proc (p: pointer): pointer {.nimcall, gcsafe, tags: [], raises: [].}
+    copyImpl: proc (dest, src: pointer) {.nimcall, gcsafe, tags: [], raises: [].}
     when defined(nimSeqsV2):
       typeInfoV2*: pointer
     when defined(nimTypeNames):
