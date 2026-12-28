@@ -186,9 +186,11 @@ void test('SDK cancellation waits for the cache write and rollback', { timeout: 
   await deleting.promise;
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(finished, false);
+  assert.equal(file.cached, true);
   rollback.resolve(undefined);
   // A fresh inventory after rollback could hold the scheduler slot indefinitely.
   await assert.rejects(Promise.race([first, new Promise((resolve) => setImmediate(resolve))]), {
     name: 'AbortError',
   });
+  assert.equal(file.cached, false);
 });

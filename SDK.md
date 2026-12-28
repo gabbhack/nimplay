@@ -179,9 +179,12 @@ gpgv --keyring "$HOME/nimplay-release.gpg" "$dir/SHA256SUMS.sig" "$dir/SHA256SUM
    ```
 
 3. Verify as above. Add `--publish-to "$STATIC_ROOT"` to the Python command to
-   install on a dedicated static filesystem outside the editor deployment.
-   Use an existing directory, writable parent and hard-link support on the same
-   filesystem. New components go first, then the version directory. Repeating
+   install outside the editor deployment. Use an existing subdirectory of the
+   target filesystem, such as `/mnt/releases/public` when `/mnt/releases` is the
+   mount point. The installer stages files in the writable parent directory.
+   Keep the staging area outside the web root and use a filesystem with hard-link
+   support. The installer rejects symlinks and filesystem boundaries in destination
+   paths. New components go first, then the version directory. Repeating
    identical bytes is safe. A conflict stops the install. Retain all old paths.
 4. Fetch the published files, verify the served bytes and headers, then test
    the pinned tag from another origin. Attach the signed tree to a repository

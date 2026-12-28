@@ -88,6 +88,8 @@ async function setup(t, options = {}) {
       html = html
         .replace(src, '/local.js')
         .replace('<script ', '<script data-artifacts="' + cdn + prefix + 'artifacts/sha256/" ');
+    if (policy.namedImage)
+      html = '<img name="currentScript" src="/avatar" data-artifacts="' + cdn + '/unrelated/">' + html;
     const rules = [
       "default-src 'none'",
       "frame-src 'none'",
@@ -287,6 +289,13 @@ test('SDK: component bytes, sizes, redirects, CORS and HTTP errors fail closed',
   assert.ok(!seen.some((r) => r.url === '/unexpected'));
   policy.fault = '';
   assert.equal((await run(page)).stdout, '42\n');
+});
+
+test('SDK: a named image cannot change the compiler directory', async (t) => {
+  const { page, seen, files } = await setup(t, { namedImage: true });
+  assert.equal(await page.evaluate(() => document.currentScript instanceof HTMLImageElement), true);
+  assert.equal((await run(page)).stdout, '42\n');
+  assert.ok(seen.slice(1).every(({ url }) => files.has(url)));
 });
 
 test('SDK: private cache repair, denied lock and a verified local copy of JS', async (t) => {

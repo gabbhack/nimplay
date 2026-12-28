@@ -81,21 +81,16 @@ def artifacts(site, entries):
     return [files[path] for path in sorted(files)]
 
 
-def notices(dest, versions):
+def support_files(versions):
     paths = [
         'LICENSE',
         *(f'compilers/{v}/copying.txt' for v in versions),
         *(f'compilers/wasi/{name}' for name in wasi.NOTICES),
         *(f'compilers/wasi/wasi-libc/{name}' for name in wasi.LIBC_NOTICES),
     ]
-    for path in paths:
-        target = dest / 'licenses' / path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(DIST / path, target)
-    sources = dest / 'sources/src'
-    sources.mkdir(parents=True)
-    for name in BRIDGES:
-        shutil.copyfile(ROOT / 'src' / name, sources / name)
+    return {Path('licenses') / path: DIST / path for path in paths} | {
+        Path('sources/src') / name: ROOT / 'src' / name for name in BRIDGES
+    }
 
 
 def bundle(entry, output, meta, *args):
@@ -251,7 +246,9 @@ def build(tmp, version, base, release):
     dest = site / 'sdk' / version
     dest.mkdir(parents=True)
     versions = [entry['version'] for entry in entries]
-    notices(dest, versions)
+    for path, source in support_files(versions).items():
+        (dest / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, dest / path)
     declarations(tmp, dest)
     worker = bundle(
         'web/src/workers/worker.ts', tmp / 'worker.js', tmp / 'worker.json', '--define:self.headless=true'
