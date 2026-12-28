@@ -2953,6 +2953,7 @@ task test, "not an install dependency":
 test('Packages: reject unsupported Nimble values before downloading any sources or dependencies', async (t) => {
   for (const [field, manifest] of [
     ['requirement: oldName#v1.2.3', 'requires "common", "oldName#v1.2.3"'],
+    ['requirement', String.raw`requires "common", "nim >= 2.0\x2ccommon#v1.2.3"`],
     ['requires', 'const suffix = "Lib"\nrequires "common" & suffix'],
     ['requires', 'requires "sample"; requires "common" & suffix'],
     ['requires', 'requires("sample", "common" &\n  "Lib")'],

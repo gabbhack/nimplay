@@ -107,6 +107,8 @@ export function manifest(text: string) {
     }
     if (!/^requires$/i.test(word)) continue;
     for (const value of literalValues(tokens, i + 1, 'requires')) {
+      // An escaped comma can hide another requirement in a compiler version.
+      if (value.includes('\\')) throw Error('Unsupported Nimble requirement: use unescaped strings.');
       for (const spec of value.split(',')) {
         const name = spec
           .trim()
