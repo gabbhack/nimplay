@@ -558,8 +558,13 @@ async function runNimony({
     const args = [...check, 'm', ...(mod === main ? ['--isMain'] : []), input];
     const { fs, request: next } = await stage('nimsem', args, sources, checked, parsed, modules);
     if (next) {
-      if (stack.some((m) => m.path === next.path))
-        throw Error('Nimony import cycle: ' + [...stack, next].map((m) => m.path).join(' -> '));
+      if (stack.some((m) => m.path === next.path)) {
+        const cycle = [...stack, next].map((m) => m.path.replace(/^\/src\//, '')).join(' -> ');
+        const message = 'Nimony import cycle: ' + cycle;
+        if (!next.location) throw Error(message);
+        compilerMessage(next.location + ' Error: ' + message);
+        return 1;
+      }
       if (next.include ? parsed.has(next.id + '.p.nif') : modules.has(next.id + '.s.nif'))
         throw Error('Repeated Nimony module request.');
       stack.push(next);

@@ -10,13 +10,16 @@ void test('Nimony can request only mounted sources with IDs assigned by the work
   const ids = new Map([[path, 'web_1']]);
   for (const include of [true, false]) {
     const next = readNimonyRequest({ path, include, id: '--isMain' }, ids);
-    assert.deepEqual(next, { path, id: 'web_1', include });
+    assert.deepEqual(next, { path, id: 'web_1', include, location: undefined });
   }
+  const location = 'lib/part.nim(3, 1)';
+  assert.equal(readNimonyRequest({ path, include: false, location }, ids).location, location);
   for (const invalid of [
     null,
     [],
     { path },
     { path, include: 1 },
+    { path, include: false, location: [] },
     { path: '/src/missing.nim', include: true },
     { path: '../kit.nim', include: false },
   ])

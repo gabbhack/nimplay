@@ -97,16 +97,26 @@ def prepare_bridge():
         '  webInput(nimFile, moduleSuffix(nimFile, config), true)\n\n',
         'proc loadDepsFile*(',
     )
+    resolve = 'resolveFile(c.g.config.paths, origin, f1.path'
+    replace('nimony/semimport', resolve + ')', resolve + ', info)', count=2)
+    replace(
+        'nimony/semimport',
+        'resolveFile(c.g.config.paths, getFile(info), c.g.config.expandMM(f1.path))',
+        'resolveInclude(c.g.config.paths, getFile(info), c.g.config.expandMM(f1.path), info)',
+    )
     imported = '  if not c.processedModules.contains(suffix):\n    c.meta.importedFiles.add f2\n'
     replace(
         'nimony/semimport',
         imported,
-        '  webImport(f2, suffix, f1)\n' + imported,
+        '  webImport(f2, suffix, f1, info)\n' + imported,
         '    result = identToSym(c, moduleName, ModuleY)',
     )
     # Both template and module-level plugin pragmas require native tools.
     replace(
-        'nimony/sempragmas', 'dest.addStrLit(path, pathInfo)', 'webPluginError(pool.strings[path])', count=2
+        'nimony/sempragmas',
+        'dest.addStrLit(path, pathInfo)',
+        'webPluginError(pool.strings[path], pathInfo)',
+        count=2,
     )
 
 
