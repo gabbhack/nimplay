@@ -1,7 +1,7 @@
 import { readLibrary } from '../domain/compiler.ts';
 import { resourcePath, resourceKind } from '../domain/package-resources.ts';
 import { ansiColor, protocol, type RunInput } from './protocol.ts';
-import { isJob, readNimonyRequest, record, type Job } from './requests.ts';
+import { isJob, isSdkJob, readNimonyRequest, record, type Job } from './requests.ts';
 import type { WorkerReply, WorkerResult } from '../infrastructure/worker-replies.ts';
 import type { ToolFS, NimSources, Execute } from './toolchain.d.ts';
 
@@ -77,7 +77,7 @@ function loadScript(files: Files, name: string) {
 }
 
 function factory(files: Files, name: string) {
-  loadScript(files, name);
+  if (!self.headless) loadScript(files, name);
   return self.createTool;
 }
 
@@ -193,10 +193,10 @@ async function compileNim(
   fs.symlink('/nim/bin/nim', '/proc/self/exe');
   fs.mkdir('/out');
   fs.writeFile('/tmp/main.nim', source);
-  const linux = format === 'run' && project.linux;
-  const includes = await mountProject(project, linux ? 'Linux' : 'Nim', (file, data) =>
-    writeFile(fs, file, data),
-  );
+  const linux = !self.headless && format === 'run' && project.linux;
+  const includes = self.headless
+    ? new Map<string, Uint8Array>()
+    : await mountProject(project, linux ? 'Linux' : 'Nim', (file, data) => writeFile(fs, file, data));
   if (linux) {
     // Old releases assume TinyCC always means x86. Patch only the temporary
     // Linux copy, never the original package, WASI, or generated-code views.
@@ -232,7 +232,7 @@ async function compileNim(
   if (code) throw Error(diagnostics.length || bytesWritten ? '' : `Nim exited with code ${code}`);
   // callMain can return 0 after a compile-time quit(0), with no output.
   const names = fs.readdir('/out');
-  if (format !== 'run') {
+  if (!self.headless && format !== 'run') {
     if (expand || ['ast', 'typed', 'check'].includes(format)) {
       if (names.includes('report')) {
         if (expand && !fs.stat('/out/report').size) {
@@ -283,14 +283,16 @@ async function runWasm(
   const module = await WebAssembly.compile(bytes);
   runtime.compiled = true;
   runtime.compileMs = performance.now() - started;
-  runtime.wasm = new Blob([bytes], { type: 'application/wasm' });
-  runtime.imports = WebAssembly.Module.imports(module);
-  runtime.exports = WebAssembly.Module.exports(module);
+  if (!self.headless) {
+    runtime.wasm = new Blob([bytes], { type: 'application/wasm' });
+    runtime.imports = WebAssembly.Module.imports(module);
+    runtime.exports = WebAssembly.Module.exports(module);
+  }
   if (format === 'wasm') {
     generated = { output: `Built main.wasm (${bytes.byteLength} bytes).\n` };
     return 0;
   }
-  if (format === 'wat') {
+  if (!self.headless && format === 'wat') {
     importScripts('../compilers/wabt/wabt.js');
     const wabt = await self.WabtModule();
     const binary = wabt.readWasm(bytes, { readDebugNames: true });
@@ -415,8 +417,8 @@ async function runNim(job: Job) {
   if (typeof result === 'number') return result;
   const { sources, header } = result;
   reply({ version: protocol, type: 'stage', stage: 'Compiling' });
-  if (format === 'run' && project.linux) return runLinux(job, result, project.linux);
-  loadScript(files, 'wasi');
+  if (!self.headless && format === 'run' && project.linux) return runLinux(job, result, project.linux);
+  if (!self.headless) loadScript(files, 'wasi');
   const sysroot = readLibrary(new Uint8Array(await unpack(component(files, 'sysroot.gz'))), decoder);
   sysroot.push(['nimbase.h', header], ...result.includes);
   sources.push(new Uint8Array(component(files, 'wasi_main.c')));
@@ -691,7 +693,13 @@ async function runStandalone(module: WebAssembly.Module) {
 
 self.onmessage = async ({ data }: MessageEvent<unknown>) => {
   // Never let a malformed request fall back to Run mode.
-  if (!record(data) || data.version !== protocol || data.type !== 'compile' || !isJob(data.payload)) {
+  if (
+    !record(data) ||
+    data.version !== protocol ||
+    data.type !== 'compile' ||
+    !isJob(data.payload) ||
+    (self.headless && !isSdkJob(data.payload))
+  ) {
     reply({
       version: protocol,
       type: 'error',
@@ -705,7 +713,7 @@ self.onmessage = async ({ data }: MessageEvent<unknown>) => {
     failure = '';
   started = performance.now();
   try {
-    code = await (engine === 'Nimony' ? runNimony : runNim)(data.payload);
+    code = await (!self.headless && engine === 'Nimony' ? runNimony : runNim)(data.payload);
   } catch (error) {
     if (record(error) && error.name === 'ExitStatus' && typeof error.status === 'number') code = error.status;
     else if (!(error instanceof Error && error.message === '')) failure = messageOf(error) + '\n';

@@ -6,8 +6,10 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/browser.cjs",
+    "test:sdk": "node --test tests/sdk.cjs",
     "test:upgrade": "node --test tests/upgrade.cjs",
     "build": "vite build web && python3 tools/build.py site",
+    "build:sdk": "python3 tools/build_sdk.py",
     "check": "tsc --noEmit -p web && tsc --noEmit -p web/tsconfig.worker.json && tsc --noEmit -p tests && svelte-check --workspace web --tsconfig ./tsconfig.json",
     "test:unit": "node --test --test-isolation=none tests/unit/*.test.ts",
     "lint": "eslint . --max-warnings=0",

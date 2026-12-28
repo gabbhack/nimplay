@@ -1218,13 +1218,14 @@ test('an unreadable cached response downloads only the affected component', asyn
     const [compiler] = await catalog(() => {});
     const match = Cache.prototype.match;
     Cache.prototype.match = async function (url) {
-      const response = await match.call(this, url);
-      if (new URL(url).pathname.endsWith('/' + name)) {
-        response.arrayBuffer = async () => {
-          throw Error('Unreadable response');
-        };
-      }
-      return response;
+      if (!new URL(url).pathname.endsWith('/' + name)) return match.call(this, url);
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(Error('Unreadable response'));
+          },
+        }),
+      );
     };
     return compiler.start('when not declared(echo): import std/syncio\necho 123');
   }, wasm);

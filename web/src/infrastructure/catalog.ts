@@ -67,6 +67,42 @@ export function readCatalog(value: unknown): readonly CompilerSpec[] {
   return entries;
 }
 
+export class IntegrityError extends Error {}
+export const stableVersion = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+
+const sdkFiles = new Set([
+  'nim.js',
+  'nim.data',
+  'nim.wasm',
+  'wasi.js',
+  'wasi_main.c',
+  'clang.wasm.gz',
+  'lld.wasm.gz',
+  'sysroot.gz',
+]);
+
+export function readSdkCatalog(value: unknown) {
+  try {
+    const entries = readCatalog(value);
+    for (const { id, version, engine, revision, formats, files, linux } of entries) {
+      if (
+        engine !== 'Nim' ||
+        id !== version ||
+        !stableVersion.test(version) ||
+        revision ||
+        linux ||
+        formats.length ||
+        Object.keys(files).length !== sdkFiles.size ||
+        Object.entries(files).some(([path, file]) => !sdkFiles.has(path) || file.layer)
+      )
+        throw Error('Unexpected SDK compiler.');
+    }
+    return entries;
+  } catch (cause) {
+    throw new IntegrityError('Invalid SDK catalog.', { cause });
+  }
+}
+
 const modulePath = /^(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.nim$/;
 function indexEntry(value: unknown): value is [string, number, number] {
   return (
