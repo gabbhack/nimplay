@@ -167,13 +167,14 @@ export class Installations {
   }
 
   async changed(removing?: Installation) {
+    if (!this.source.editor) return;
     try {
       await this.refresh();
     } catch {
       /* Keep individually confirmed changes. */
     }
     const removed = removing && !removing.cached ? removing.cacheId : null;
-    this.source.editor?.cacheChanges?.postMessage({ revision: this.revision, removed });
+    this.source.editor.cacheChanges?.postMessage({ revision: this.revision, removed });
   }
 
   // Never delete an SDK still referenced by another frontend, including a
