@@ -6,11 +6,12 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import subprocess
 import tempfile
 from pathlib import Path
 
-from build_sdk import VERSION, tag
+from build_sdk import VERSION, support_files, tag
 
 
 def check(ok, message):
@@ -41,6 +42,15 @@ def verify(root, version, base, keyring):
     check(expected.encode() == (root / sums).read_bytes(), 'SDK contents do not match the signed checksums.')
     directory = root / release
     info = json.loads((directory / 'release.json').read_bytes())
+    versions = info.get('nimVersions')
+    check(
+        isinstance(versions, list)
+        and versions
+        and all(isinstance(v, str) and VERSION.fullmatch(v) for v in versions),
+        'Invalid SDK compiler versions.',
+    )
+    for path in ('nimplay.min.d.ts', 'index.html', 'example.js', *support_files(versions)):
+        check(release / path in files, f'Missing required SDK file: {path}')
     js = (directory / 'nimplay.min.js').read_bytes()
     url = f'{base}sdk/{version}/nimplay.min.js'
     sri = 'sha384-' + base64.b64encode(hashlib.sha384(js).digest()).decode('ascii')
@@ -68,14 +78,27 @@ def verify(root, version, base, keyring):
 def install(root, dest, release, artifacts):
     # Preflight the entire destination before adding anything. A partial upload
     # can leave unreferenced components, but never a partially visible release.
+    device = root.stat().st_dev
+
+    def present(path, kind):
+        try:
+            entry = path.lstat()
+        except FileNotFoundError:
+            return False
+        check(kind(entry.st_mode) and entry.st_dev == device, f'Conflict: {path}')
+        return True
+
+    # Check ancestors first so even a dangling link is rejected before any writes.
+    for parent in sorted({p for path in (release, *artifacts) for p in path.parents}):
+        present(dest / parent, stat.S_ISDIR)
     target = dest / release
-    installed = target.exists()
+    installed = present(target, stat.S_ISDIR)
     if installed:
         check(inventory(target) == inventory(root / release), f'Immutable version already exists: {target}')
     missing = []
     for path, digest in artifacts.items():
         existing = dest / path
-        if existing.exists():
+        if present(existing, stat.S_ISREG):
             check(hashlib.sha256(existing.read_bytes()).hexdigest() == digest, f'Conflict: {existing}')
         else:
             missing.append(path)
@@ -101,7 +124,9 @@ def main():
     keyring = args.keyring.resolve()
     check(keyring.is_file() and not keyring.is_relative_to(site), 'Use a separate trusted SDK keyring.')
     if args.publish_to:
+        check(not args.publish_to.is_symlink(), 'Use a real directory as the destination.')
         dest = args.publish_to.resolve(strict=True)
+        check(dest.is_dir() and not dest.is_mount(), 'Use a subdirectory on the target filesystem.')
         check(not dest.is_relative_to(site) and not site.is_relative_to(dest), 'Use a separate destination.')
         with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
             stage = Path(tmp) / 'candidate'

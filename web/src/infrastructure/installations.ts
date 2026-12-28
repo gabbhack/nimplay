@@ -594,7 +594,12 @@ export class Installation extends CompilerTask {
       }
       return true;
     } catch {
-      await Promise.allSettled(added.map((f) => cache.delete(f.url)));
+      await Promise.allSettled(
+        added.map(async (file) => {
+          await cache.delete(file.url);
+          file.cached = false;
+        }),
+      );
       signal.throwIfAborted();
       return false;
     } finally {
