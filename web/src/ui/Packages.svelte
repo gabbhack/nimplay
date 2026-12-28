@@ -298,7 +298,7 @@
     {/each}
   </div>
   <div class="package-note">
-    <strong>Nim only.</strong> Downloads include named dependencies. Unregistered GitHub dependencies require confirmation.
-    Without a version or pin, new downloads use the default branch. Review revisions and only install code you trust.
+    <strong>Nim and Nimony share packages.</strong> Downloads include dependencies and use the default branch unless
+    you specify a version or pin. Unregistered sources need approval. Only install code you trust.
   </div>
 </dialog>

@@ -4,7 +4,7 @@ import { macro } from './macros/index.ts';
 import { arc } from './memory-management/index.ts';
 import { generics } from './generics/index.ts';
 import { tiles } from './metaprogramming/index.ts';
-import { bigints, bitMask } from './packages/index.ts';
+import { bigints, bitMask, rangeValue } from './packages/index.ts';
 import { nimonySamples, shapes } from './nimony/index.ts';
 import { comparisons } from './nimony/compare.ts';
 import { wasm, layout } from './wasm/index.ts';
@@ -12,7 +12,9 @@ import { studio } from './linux/studio.ts';
 import { paint, balls, life, calculator, mandelbrot } from './linux/graphics.ts';
 import { wordSize, sdlWindow } from './linux/index.ts';
 
-export interface Example extends Partial<Pick<ProjectState, 'modules' | 'selected' | 'packages' | 'flags'>> {
+export interface Example extends Partial<
+  Pick<ProjectState, 'modules' | 'selected' | 'packages' | 'locks' | 'flags'>
+> {
   id: string;
   title: string;
   source: string;
@@ -57,6 +59,7 @@ export const groups: Group[] = [
       { ...tiles, selected: [nim] },
       { ...bitMask, selected: [nim] },
       { ...shapes, selected: [nimony] },
+      { ...rangeValue, selected: [nimony] },
       { ...layout, selected: [nim] },
     ],
   },

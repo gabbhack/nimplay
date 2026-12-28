@@ -19,6 +19,18 @@ export const linuxMode = (mode: unknown) => mode === 'single' || mode === 'threa
 export const packageFile = (file: unknown): file is PackageFile =>
   record(file) && typeof file.path === 'string' && file.data instanceof Blob;
 
+// Never use a filename or command-line argument supplied by the compiler.
+export function readNimonyRequest(value: unknown, ids: ReadonlyMap<string, string>) {
+  if (record(value)) {
+    const { path, include, location } = value;
+    if (typeof path === 'string' && typeof include === 'boolean' && optionalString(location)) {
+      const id = ids.get(path);
+      if (id) return { id, path, include, location };
+    }
+  }
+  throw Error('Invalid Nimony module request.');
+}
+
 // Check handles and structure here. Mounting still validates the actual paths.
 export function isJob(job: unknown): job is Job {
   if (!record(job)) return false;

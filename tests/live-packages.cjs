@@ -1,9 +1,8 @@
 // Opt-in: these smoke tests fetch third-party code and are intentionally not
 // part of CI. Keep normal tests deterministic with local registry fixtures.
-module.exports = ({ test, assert, open }) => {
+module.exports = ({ test, assert, open, run, packages }) => {
   const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
-  const nimvcl = '834e15fe607f00aaf1a34b13fd0e6dbb7735ba0b';
-  const sdl3 = '32112b94786a0130e9726a099696eaeaa35bc11e';
+  const { rangeValue } = require('../web/src/examples/packages/index.ts');
   const retroui = 'f104469e3e7c943e5739cf8c94909fe719338ee6';
   const nimx = '302ee6cb36f021a4298ff6e08ae7f1e186cc44be';
 
@@ -50,11 +49,24 @@ module.exports = ({ test, assert, open }) => {
     };
   }
 
+  test(
+    'Live packages: Nimony runs the pinned nimvcl range lesson',
+    { skip: !packages.some((c) => c.id === 'nimony-0.6.5') },
+    async (t) => {
+      const page = await open(t);
+      await page.selectOption('#examples', rangeValue.id);
+      assert.deepEqual(await install(page), rangeValue.locks);
+      await page.route(/^https:\/\//, (route) => route.abort());
+      await run(page);
+      assert.equal(await page.textContent('.output'), rangeValue.expected + '\n');
+    },
+  );
+
   test('Live packages: nimvcl button opens and dismisses a Hello dialog', async (t) => {
     const { pixel, click } = await gui(
       t,
       'nimvcl',
-      { nimvcl, sdl3 },
+      rangeValue.locks,
       `import nimvcl
 
 form MainForm:

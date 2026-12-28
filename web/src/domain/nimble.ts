@@ -107,12 +107,16 @@ export function manifest(text: string) {
     }
     if (!/^requires$/i.test(word)) continue;
     for (const value of literalValues(tokens, i + 1, 'requires')) {
+      // An escaped comma can hide another requirement in a compiler version.
+      if (value.includes('\\')) throw Error('Unsupported Nimble requirement: use unescaped strings.');
       for (const spec of value.split(',')) {
         const name = spec
           .trim()
           .match(/^((?:https:\/\/github\.com\/[\w-]+\/)?\w[\w.-]*)(?=\s|[<>=#@~^!]|$)/)?.[1];
-        if (!name) throw Error(`Unsupported Nimble requirement: ${spec}`);
-        if (packageKey(name) !== 'nim') requires.add(name);
+        if (name && packageKey(name) === 'nim') continue;
+        // The resolver only tracks names here. Never turn a requested ref into HEAD.
+        if (!name || /[#@]/.test(spec)) throw Error(`Unsupported Nimble requirement: ${spec.trim()}`);
+        requires.add(name);
       }
     }
   }

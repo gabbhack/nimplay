@@ -6,11 +6,10 @@ import { formatNames, type Diagnostic, type PlaygroundPane, type DisplayResult }
 import type { createEditor } from './editor.ts';
 
 export function formatIssue(issue: Diagnostic) {
-  const file = issue.file.startsWith('/packages/')
-    ? issue.file.slice(1)
-    : issue.file.startsWith('/tmp/')
-      ? issue.file.slice(5)
-      : (issue.file.split('/').pop() ?? issue.file);
+  let file = issue.file;
+  if (file.startsWith('/packages/')) file = file.slice(1);
+  else if (/^\/(?:tmp|src)\//.test(file)) file = file.slice(5);
+  else if (file.startsWith('/')) file = file.slice(file.lastIndexOf('/') + 1);
   return `${file}:${issue.line}:${issue.column} ${issue.level}: ${issue.message}`;
 }
 

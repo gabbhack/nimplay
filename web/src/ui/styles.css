@@ -685,6 +685,12 @@ footer,
   }
 }
 @media (max-width: 430px) {
+  #package-list .entry {
+    flex-wrap: wrap;
+  }
+  #package-list .entry > div {
+    flex-basis: 100%;
+  }
   header button {
     font-size: 13px;
     padding: 0 6px;
