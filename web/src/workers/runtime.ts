@@ -1,5 +1,5 @@
 import { prepare } from '../../../src/wasi.js';
-import { sha256 } from '../domain/digest.ts';
+import { readVerified } from '../infrastructure/artifacts.ts';
 import { validateWasm } from '../domain/wasm-profile.ts';
 import { maxWasmBytes } from '../domain/prepared.ts';
 import { maxLength } from '../domain/project.ts';
@@ -32,11 +32,13 @@ self.onmessage = async ({ data }: MessageEvent<unknown>) => {
   let start;
   try {
     if (!request(data)) throw Error('Invalid prepared program.');
-    const bytes = new Uint8Array(await data.program.arrayBuffer());
     // The creator pins the digest in the read-only worker name, independently of the message.
-    if ((await sha256(bytes)) !== self.name) throw Error('Prepared program mismatch.');
+    const bytes = await readVerified(data.program.stream(), 'prepared example', {
+      size: data.program.size,
+      sha256: self.name,
+    });
     const module = await WebAssembly.compile(bytes);
-    validateWasm(bytes);
+    validateWasm(new Uint8Array(bytes));
     start = await prepare(module, stdout.write, stderr.write, new TextEncoder().encode(data.stdin));
   } catch {
     postMessage({
