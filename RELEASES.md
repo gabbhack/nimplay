@@ -28,11 +28,15 @@ NIMPLAY_PREVIOUS_SITE=build/previous NIMPLAY_SITE=build/pages-site npm run test:
 
 Omit both variables for the usual single-host editor. Setting both embeds the
 artifact directory into the editor and formatter at build time. Run `npm run build`
-again when changing the artifact URL or switching hosting modes. The site step
-rejects bundles built with a different URL. Plain HTTP is permitted only on
-loopback for local editor tests. Use canonical HTTPS directory
-URLs for a release. The source URL must identify a fixed, versioned set of
-downloadable files. Reuse an existing URL only for byte-identical sources.
+again when changing the artifact URL or switching hosting modes. Both split
+builds and archive recovery verify the URL in the editor and formatter bundles.
+Every Nim version in a split release must list the complete set of Linux
+components with the same hashes, sizes and layer assignments.
+
+Plain HTTP is permitted only on loopback for local editor tests. Use canonical
+HTTPS directory URLs for a release. The source URL must identify a fixed,
+versioned set of downloadable files. Reuse an existing URL only for
+byte-identical sources.
 
 The split build preserves all inputs under `dist/` and prepares these outputs.
 

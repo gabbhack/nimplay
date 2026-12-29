@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import build_sdk
+import linux
 import linux_notices
 import release_sdk
 import static_site
@@ -30,16 +31,20 @@ def write(path, content):
     path.write_text(content)
 
 
-def fixture(root, version, kind, source, links):
+def fixture(root, version, kind, source, links, stale_chunk):
     sdk = kind == 'sdk'
     dest = root / ('sdk/' + version if sdk else 'pages-site')
     artifacts = root if sdk else root / 'objects'
-    files = {}
-    for name in ('nim.js', 'nim.data', 'nim.wasm', *wasi.FILES):
-        sha = hashlib.sha256((version + name).encode()).hexdigest()
+
+    def component(name, content):
+        sha = hashlib.sha256(content.encode()).hexdigest()
         path = artifacts / 'artifacts/sha256' / sha / name
-        write(path, version + name)
-        files.update(metadata(path.parent, [name]))
+        write(path, content)
+        return metadata(path.parent, [name])[name]
+
+    files = {
+        name: component(name, version + name) for name in ('nim.js', 'nim.data', 'nim.wasm', *wasi.FILES)
+    }
     entry = dict(id='2.4.4', version='2.4.4', formats=[], engine='Nim', files=files)
     if sdk:
         for path in ('nimplay.min.d.ts', *build_sdk.support_files(['2.4.4'])):
@@ -59,6 +64,14 @@ def fixture(root, version, kind, source, links):
     chunks.add('assets/index-xx.css')
     for file in static_site.page_files([entry], chunks, 'a b /package.apk'):
         write(dest / file, version)
+    for chunk in ('index', 'format-worker'):
+        base = 'https://old.example.org/artifacts/sha256/' if chunk == stale_chunk else CDN
+        write(dest / f'assets/{chunk}-xx.js', f'const base = "{base}";')
+    entry['linux'] = {
+        name: {**component(name, name), 'layer': layer}
+        for layer, names in linux.LAYERS.items()
+        for name in names
+    }
     write(dest / 'compilers/linux/linux.sha256', 'a b /package.apk')
     write(dest / 'compilers/index.json', json.dumps([entry]))
     write(dest / '.nojekyll', '')
@@ -67,9 +80,7 @@ def fixture(root, version, kind, source, links):
     write(archive.parent / 'SHA256SUMS', digest(archive) + '  archive\n')
     linux_notices.source_page(dest / 'compilers/linux', [Path(name) for name in links], SOURCES, COMMIT)
     for name in ('nimpretty.js', 'nimpretty.wasm', 'wabt.js'):
-        path = artifacts / 'artifacts/sha256' / hashlib.sha256(name.encode()).hexdigest() / name
-        write(path, name)
-        files.update(metadata(path.parent, [name]))
+        files[name] = component(name, name)
     fmt = {name: files[name] for name in ('nimpretty.js', 'nimpretty.wasm')}
     write(dest / 'compilers/nimpretty/manifest.json', json.dumps(dict(files=fmt)))
     wabt = files['wabt.js']['sha256']
@@ -84,7 +95,7 @@ def fixture(root, version, kind, source, links):
         commit=COMMIT,
         artifactBase=CDN,
         sourceBase=SOURCES,
-        artifacts=build_sdk.artifacts([entry]),
+        artifacts=build_sdk.artifacts([entry, {'files': entry['linux']}]),
         pageBytes=sum((dest / p).stat().st_size for p in static_site.regular_files(dest)),
     )
     write(root / 'inventory.json', json.dumps(info))
@@ -122,9 +133,9 @@ class Retention(unittest.TestCase):
         keyring = Path('keys.gpg')
         keyring.write_bytes(gpg('--export', 'test@example.invalid'))
 
-        def record(version, kind, asset_id, source='source', links=('archive',)):
+        def record(version, kind, asset_id, source='source', links=('archive',), stale_chunk=None):
             root = self.root / (kind + version)
-            dest, fields = fixture(root, version, kind, source, links)
+            dest, fields = fixture(root, version, kind, source, links, stale_chunk)
             sums = dest / 'SHA256SUMS'
             write(
                 sums,
@@ -177,6 +188,12 @@ class Retention(unittest.TestCase):
                 invalid = record(f'1.0.{i}', 'editor', i, links=links)
                 with self.assertRaisesRegex(SystemExit, 'Linux source link'):
                     restore('blocked', invalid, [invalid])
+        for i, chunk in enumerate(('index', 'format-worker'), start=9):
+            with self.subTest(chunk=chunk):
+                invalid = record(f'1.0.{i}', 'editor', i, stale_chunk=chunk)
+                with self.assertRaisesRegex(ValueError, 'NIMPLAY_ARTIFACT_BASE'):
+                    restore(f'blocked-{chunk}', invalid, [invalid])
+                self.assertFalse((self.root / f'blocked-{chunk}').exists())
         self.assertFalse((self.root / 'blocked').exists())
         self.assertFalse(store.exists())
         first = restore('first', records[0], records[:2])

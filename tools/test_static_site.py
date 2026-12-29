@@ -95,6 +95,31 @@ class SplitSite(unittest.TestCase):
             with self.assertRaises(ValueError):
                 static_site.split(self.site, self.output, artifacts, sources)
 
+    def test_linux_layers_per_nim_version(self):
+        compilers = self.site / 'compilers'
+        original = (compilers / 'index.json').read_bytes()
+        for issue in ('omitted', 'incomplete', 'extra', 'unassigned', 'misplaced', 'folder', 'nimony'):
+            with self.subTest(issue=issue):
+                entries = json.loads(original)
+                nim = [entry for entry in entries if entry['engine'] == 'Nim']
+                first = nim[0]['linux']
+                if issue == 'omitted':
+                    del nim[-1]['linux']
+                elif issue == 'incomplete':
+                    del first['linux.js.gz']
+                elif issue == 'extra':
+                    first['unexpected.gz'] = first['kernel.gz']
+                elif issue == 'unassigned':
+                    del first['audio.tar.gz']['layer']
+                elif issue == 'misplaced':
+                    nim[-1]['linux']['smp.gz']['layer'] = 'display'
+                elif issue == 'folder':
+                    first['kernel.gz']['folder'] = 'wasi'
+                else:
+                    nim[0]['engine'] = 'Nimony'
+                with self.assertRaisesRegex(ValueError, 'Linux'):
+                    static_site.catalog_paths(compilers, entries)
+
     def test_vite_destinations(self):
         elsewhere = 'https://other.example.org/artifacts/sha256/'
         with self.assertRaisesRegex(ValueError, 'NIMPLAY_ARTIFACT_BASE'):

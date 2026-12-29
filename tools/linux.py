@@ -15,6 +15,12 @@ from common import BUILD, ROOT, fetch
 MODULES = ROOT / 'node_modules'
 PINS = ROOT / 'tools/linux.sha256'
 CACHE = BUILD / 'linux'
+LAYERS = {
+    'core': ['linux.js.gz', 'kernel.gz', 'linux.tar.gz'],
+    'display': ['display.js.gz', 'display.tar.gz', 'wland.gz'],
+    'audio': ['audio.tar.gz'],
+    'smp': ['smp.gz'],
+}
 
 
 def bundle(entry, name):
@@ -261,9 +267,4 @@ def build(folder):
             shutil.copy(MODULES / mod / name, folder / f'{mod}-{name}')
     shutil.copy(PINS, folder)
     linux_notices.publish(folder, packages)
-    return {
-        'core': ['linux.js.gz', 'kernel.gz', 'linux.tar.gz'],
-        'display': ['display.js.gz', 'display.tar.gz', 'wland.gz'],
-        'audio': ['audio.tar.gz'],
-        'smp': ['smp.gz'],
-    }
+    return LAYERS

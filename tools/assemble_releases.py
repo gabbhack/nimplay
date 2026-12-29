@@ -87,6 +87,7 @@ def editor(root, pin, base, keyring):
     )
     pages = root / 'pages-site'
     paths = static_site.regular_files(pages)
+    static_site.verify_vite_base(pages, base)
     compilers = pages / 'compilers'
     entries = json.loads((compilers / 'index.json').read_bytes())
     linux = compilers / 'linux'

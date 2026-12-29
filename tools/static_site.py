@@ -16,6 +16,7 @@ import release_sdk
 import wasi
 from build import metadata, run
 from common import BUILD, ROOT
+from linux import LAYERS as LINUX_LAYERS
 
 
 def offline(site, external_wabt=None):
@@ -160,6 +161,7 @@ def page_files(entries, paths, linux_pins):
 
 def catalog_paths(compilers, entries):
     paths = {}
+    layers = {name: layer for layer, names in LINUX_LAYERS.items() for name in names}
 
     def include(folder, files):
         for name, info in files.items():
@@ -178,7 +180,23 @@ def catalog_paths(compilers, entries):
         if not re.fullmatch(r'[\w-][\w.-]*', folder, re.ASCII):
             raise ValueError('Unexpected compiler ID')
         include(folder, entry['files'])
-        include('linux', entry.get('linux', {}))
+        # The editor takes shared layers from the first Linux-capable entry, not their union.
+        if entry['engine'] == 'Nim':
+            assets = entry.get('linux')
+            if (
+                not isinstance(assets, dict)
+                or assets.keys() != layers.keys()
+                or any(
+                    not isinstance(pin, dict)
+                    or pin.keys() != {'size', 'sha256', 'layer'}
+                    or pin['layer'] != layers[name]
+                    for name, pin in assets.items()
+                )
+            ):
+                raise ValueError(f'Invalid Linux manifest: {folder}')
+            include('linux', assets)
+        elif 'linux' in entry:
+            raise ValueError(f'Unexpected Linux manifest: {folder}')
     formatter = json.loads((compilers / 'nimpretty/manifest.json').read_bytes())['files']
     if set(formatter) != {'nimpretty.js', 'nimpretty.wasm'} or any(
         'folder' in item for item in formatter.values()
