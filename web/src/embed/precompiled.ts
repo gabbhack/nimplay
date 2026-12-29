@@ -111,7 +111,10 @@ export function prepared(script: HTMLScriptElement) {
         const program = await load(item.wasmSha256, '.wasm', item.wasmBytes, signal);
         signal.throwIfAborted();
         progress({ stage: 'starting' });
-        const runtime = new Blob([__NIMPLAY_RUNTIME__], { type: 'text/javascript' });
+        const runtime = {
+          script: new Blob([__NIMPLAY_RUNTIME__], { type: 'text/javascript' }),
+          sha256: item.wasmSha256,
+        };
         const result = await WorkerClient.run<WorkerResult>(runtime, signal, (client, finish) => {
           const { worker } = client;
           client.deadline(finish);
@@ -122,11 +125,12 @@ export function prepared(script: HTMLScriptElement) {
             else if (data.type === 'result' && data.format === 'prepared') finish(data);
             else finish(unavailable());
           };
-          const copy = program.slice(0);
-          worker.postMessage(
-            { type: 'prepared', version: protocol, program: copy, stdin } satisfies RuntimeRequest,
-            [copy],
-          );
+          worker.postMessage({
+            type: 'prepared',
+            version: protocol,
+            program: new Blob([program], { type: 'application/wasm' }),
+            stdin,
+          } satisfies RuntimeRequest);
         });
         if (result instanceof Error) throw result;
         return publicResult(entry.version, result);

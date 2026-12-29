@@ -14,6 +14,14 @@ export interface Devices {
 declare const __NIMPLAY_SDK__: true;
 declare const __NIMPLAY_WORKER__: string;
 type Files = Compilation['payload']['files'];
+interface Runtime {
+  script: Blob;
+  sha256: string;
+}
+
+function isRuntime(source: Files | Runtime): source is Runtime {
+  return source.script instanceof Blob;
+}
 
 export class WorkerTimeoutError extends Error {}
 export class WorkerProtocolError extends Error {}
@@ -32,14 +40,13 @@ export class WorkerClient {
   readonly worker: Worker;
   private timer: number | undefined;
 
-  private constructor(files: Files | Blob | undefined) {
+  private constructor(files: Files | Runtime | undefined) {
     if (typeof __NIMPLAY_SDK__ !== 'undefined') {
       if (!files) throw new WorkerUnavailableError();
-      const url = URL.createObjectURL(
-        files instanceof Blob ? files : sdkWorkerBlob(files, __NIMPLAY_WORKER__),
-      );
+      const runtime = isRuntime(files);
+      const url = URL.createObjectURL(runtime ? files.script : sdkWorkerBlob(files, __NIMPLAY_WORKER__));
       try {
-        this.worker = new Worker(url);
+        this.worker = new Worker(url, runtime ? { name: files.sha256 } : undefined);
       } finally {
         URL.revokeObjectURL(url);
       }
@@ -51,7 +58,7 @@ export class WorkerClient {
   }
 
   static async run<A>(
-    files: Files | Blob | undefined,
+    files: Files | Runtime | undefined,
     signal: AbortSignal,
     submit: (client: WorkerClient, finish: (result: A | Error) => void) => void,
   ) {

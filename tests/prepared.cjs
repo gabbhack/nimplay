@@ -209,6 +209,29 @@ test('Prepared: stale HTML, tampered index or program, wrong toolchain and redir
   assert.equal(workers.length, 1);
 });
 
+test('Prepared: the worker checks the pinned digest again after delivery', async (t) => {
+  const { page, workers, seen } = await setup(t);
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...args) {
+      if (message.type === 'prepared') {
+        // A custom section changes the digest while preserving a valid program.
+        const suffix = new Uint8Array([0, 1, 0]);
+        message.program = new Blob([message.program, suffix], { type: 'application/wasm' });
+        window.sentBytes = message.program.size;
+      }
+      send.call(this, message, ...args);
+    };
+  });
+  await button(page).click();
+  await status(page, /prepared program|Exit code/i);
+  assert.equal(await page.evaluate(() => window.sentBytes), program.length + 3);
+  assert.match(await page.getByRole('status').textContent(), /prepared program/i);
+  assert.equal(await page.textContent('[part=stdout]'), '');
+  assert.equal(workers.length, 1);
+  assert.equal(seen.length, 1);
+});
+
 test('Prepared: a correctly hashed module with Start is rejected before instantiation', async (t) => {
   const { page, files, workers, policy, open, seen } = await setup(t);
   const tools = await require('wabt')();

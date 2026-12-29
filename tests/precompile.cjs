@@ -96,7 +96,7 @@ test('Prepared build: a reviewed snippet produces a reproducible verified pair a
   const src = 'echo stdin.readLine() # & <\n';
   write(
     [spec],
-    src.replace('\n', '\r\n'),
+    src.replaceAll('\n', '\r\n'),
     '<script>throw Error("do not execute")</script><pre data-nim-example="hello"><code class="lang-nim"><span>echo</span> stdin.readLine() # &amp; &lt;\n</code></pre>',
   );
   await build();

@@ -44,6 +44,6 @@ export const stages = ['Checking', 'Compiling', 'Optimizing', 'Starting display'
 export interface RuntimeRequest {
   version: typeof protocol;
   type: 'prepared';
-  program: ArrayBuffer;
+  program: Blob;
   stdin: string;
 }
