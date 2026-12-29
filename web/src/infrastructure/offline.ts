@@ -1,3 +1,5 @@
+import { offlineWabtSaved } from './compiler-cache.ts';
+
 const scope = new URL('./', document.baseURI).href;
 const script = scope + 'sw.js';
 
@@ -46,6 +48,8 @@ export async function toggleOffline(remove: boolean) {
       worker.onstatechange = check;
       check();
     });
+    // Both installation and restore reload WABT with the shell's integrity pin.
+    offlineWabtSaved();
   } catch (error) {
     if (registration.active) await registration.unregister().catch(() => {});
     throw error;

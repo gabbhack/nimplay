@@ -208,6 +208,10 @@ export class Installations {
 // Keep only the failed URLs until a verified download.
 const reloads = new Set<string>();
 
+export function verifiedDownload(url: string) {
+  reloads.delete(url);
+}
+
 export class Component {
   readonly name: string;
   readonly url: string;
@@ -288,13 +292,17 @@ export class Component {
       ? remoteOptions(reload)
       : { cache: reload ? 'reload' : 'no-store' };
     const response = await fetch(url, { ...options, signal });
-    if (!response.ok || !response.body) throw Error(`${this.name}: HTTP ${response.status}`);
+    if (!response.ok || !response.body) {
+      // Even a 404 may carry a positive HTTP cache lifetime.
+      if (this.remote) reloads.add(url);
+      throw Error(`${this.name}: HTTP ${response.status}`);
+    }
     try {
       const data = await this.read(response.body, signal, (offset) => {
         this.bytes = offset;
         this.update('progress');
       });
-      reloads.delete(url);
+      verifiedDownload(url);
       return data;
     } catch (error) {
       if (error instanceof IntegrityError) reloads.add(url);

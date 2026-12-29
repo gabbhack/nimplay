@@ -44,7 +44,10 @@ async function component(cache: Cache | undefined, name: string, metadata: unkno
   const response = remote
     ? await fetch(remote + key, remoteOptions(repair))
     : await fetch(url, { cache: 'no-store' });
-  if (!response.ok || !response.body) throw Error(unavailable);
+  if (!response.ok || !response.body) {
+    integrity(true);
+    throw Error(unavailable);
+  }
   const bytes = await readVerified(response.body, name, meta).catch((error: unknown) => {
     if (!(error instanceof IntegrityError)) throw error;
     integrity(true);

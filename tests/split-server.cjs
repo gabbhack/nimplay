@@ -26,6 +26,8 @@ async function startObjects(
     let body = readFileSync(file);
     if (server.fault?.name === name) {
       switch (server.fault.type) {
+        case 'cached-404':
+          return res.writeHead(404, { 'Cache-Control': 'public, max-age=3600' }).end();
         case '404':
           return res.writeHead(404).end();
         case 'redirect':

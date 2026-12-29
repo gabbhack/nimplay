@@ -1,6 +1,12 @@
 import { sha256 } from '../domain/digest.ts';
 import { readCatalog } from './catalog.ts';
-import { Component, Installations, type Installation, type Update } from './installations.ts';
+import {
+  Component,
+  Installations,
+  verifiedDownload,
+  type Installation,
+  type Update,
+} from './installations.ts';
 
 export { Component, Installation, downloadSize, sizeOf, type Update } from './installations.ts';
 
@@ -10,9 +16,16 @@ declare const __NIMPLAY_WABT__: { size: number; sha256: string };
 // A digest in each cache key keeps rebuilds separate. Inventory reports
 // completeness; only loading and checking the bytes verifies an installation.
 const base = new URL('compilers/', document.baseURI);
+const artifacts = __NIMPLAY_ARTIFACT_BASE__;
+const localWabt = new URL('wabt/wabt.js', base).href;
+const remoteWabt = artifacts ? artifacts + __NIMPLAY_WABT__.sha256 + '/wabt.js' : undefined;
 const cacheName = 'nimplay-compilers-v1';
 const channel = base.pathname === '/compilers/' ? cacheName : cacheName + ':' + base.pathname;
 const revisionKey = channel + ':catalog';
+
+export function offlineWabtSaved() {
+  verifiedDownload(remoteWabt ?? localWabt);
+}
 
 export let cacheChanges: BroadcastChannel | undefined;
 try {
@@ -34,14 +47,7 @@ export async function catalog(update: Update) {
   if (!res.ok) throw Error('Compiler catalog unavailable. Build a compiler before serving NimPlay.');
   // The decoder may reorder keys. Older tabs hash the original JSON order.
   const entries: unknown = await res.json();
-  const artifacts = __NIMPLAY_ARTIFACT_BASE__;
-  const wabt = new Component(
-    'wabt.js',
-    new URL('wabt/wabt.js', base).href,
-    __NIMPLAY_WABT__,
-    update,
-    artifacts ? artifacts + __NIMPLAY_WABT__.sha256 + '/wabt.js' : undefined,
-  );
+  const wabt = new Component('wabt.js', localWabt, __NIMPLAY_WABT__, update, remoteWabt);
   const store = new Installations(readCatalog(entries), update, {
     base,
     cacheName,

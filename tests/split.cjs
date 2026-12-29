@@ -31,10 +31,14 @@ async function editor(t, fragment = '#v=' + version) {
 }
 
 const requests = (name) => objects.seen.filter((entry) => entry.name === name);
-async function format(page, n) {
+async function startFormat(page, n) {
   await setSource(page, 'let n=' + n);
   await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.focus());
   await page.keyboard.press('Shift+Alt+f');
+}
+
+async function format(page, n) {
+  await startFormat(page, n);
   await page.locator('#notice').filter({ hasText: 'Formatted with nimpretty' }).waitFor();
   assert.equal(await source(page), 'let n = ' + n + '\n');
 }
@@ -140,20 +144,41 @@ test('Split: both engines generate WAT and the formatter works after a disconnec
   assert.equal(requests('wabt.js').length, 1);
 });
 
-test('Split: no automatic retry or fallback on a corrupt immutable response', async (t) => {
-  const page = await editor(t);
-  objects.fail('nim.js', 'corrupt');
-  await page.click('#run');
-  await page.locator('.output').filter({ hasText: 'Checksum mismatch: nim.js' }).waitFor();
-  assert.equal(requests('nim.js').length, 1);
-  objects.clear();
-  await run(page);
-  assert.equal(await page.textContent('.output'), '42\n');
-  const retried = requests('nim.js');
+function assertReloaded(name) {
+  const retried = requests(name);
   assert.equal(retried.length, 2);
   assert.equal(retried[0].path, retried[1].path);
   assert.equal(retried[1].headers['cache-control'], 'no-cache');
   assert.equal(objects.seen.filter((r) => r.headers['cache-control']).length, 1);
+}
+
+for (const [fault, hasText, description] of [
+  ['corrupt', 'Checksum mismatch: nim.js', 'corrupt'],
+  ['cached-404', 'nim.js: HTTP 404', 'cached 404'],
+]) {
+  test('Split: only an explicit Run bypasses a ' + description + ' response', async (t) => {
+    const page = await editor(t);
+    objects.fail('nim.js', fault);
+    await page.click('#run');
+    await page.locator('.output').filter({ hasText }).waitFor();
+    assert.equal(requests('nim.js').length, 1);
+    objects.clear();
+    await run(page);
+    assert.equal(await page.textContent('.output'), '42\n');
+    assertReloaded('nim.js');
+  });
+}
+
+test('Split: only an explicit Format bypasses a cached 404 response', async (t) => {
+  const page = await editor(t);
+  objects.fail('nimpretty.js', 'cached-404');
+  await startFormat(page, 1);
+  await page.locator('#notice').filter({ hasText: 'Formatter unavailable' }).waitFor();
+  assert.equal(await source(page), 'let n=1');
+  assert.equal(requests('nimpretty.js').length, 1);
+  objects.clear();
+  await format(page, 1);
+  assertReloaded('nimpretty.js');
 });
 
 test('Split: offline installation bypasses a corrupt immutable WABT response', async (t) => {
@@ -168,6 +193,15 @@ test('Split: offline installation bypasses a corrupt immutable WABT response', a
   assert.equal(await page.textContent('#offline'), 'Disable offline');
   assert.equal(requests('wabt.js').length, 2);
   assert.equal(requests('wabt.js')[1].headers['cache-control'], 'no-cache');
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.click('#dismiss');
+  // The current tab must use the restored shell even before a page reload.
+  await (await page.context().newCDPSession(page)).send('Network.clearBrowserCache');
+  objects.fail('wabt.js', '404');
+  await page.context().setOffline(true);
+  await run(page);
+  assert.match(await page.textContent('.result code'), /^\(module/);
+  assert.equal(requests('wabt.js').length, 2);
 });
 
 test('Split: repairing WABT restores the current shell across a disconnected reload', async (t) => {
