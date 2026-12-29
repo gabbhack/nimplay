@@ -61,6 +61,30 @@ test('Prepared build: validates local files and options before opening Chromium'
   assert.equal(existsSync(output), false);
 });
 
+test('Prepared build: examples sharing an article decode its canonical file once', async (t) => {
+  const { root, output, write, build } = fixture(t);
+  symlinkSync(spec.html, join(root, 'alias.html'));
+  const other = { ...spec, id: 'another', html: 'alias.html' };
+  const html = [spec, other]
+    .map(({ id }) => '<pre data-nim-example="' + id + '" class="lang-nim"><code>echo 42</code></pre>')
+    .join('\n');
+  write([spec, other], 'echo 42', html);
+  let reads = 0;
+  const decode = TextDecoder.prototype.decode;
+  t.mock.method(TextDecoder.prototype, 'decode', function (...args) {
+    const text = decode.apply(this, args);
+    if (text === html) reads++;
+    return text;
+  });
+  const { indexSha256 } = await build();
+  assert.equal(reads, 1);
+  const index = JSON.parse(readFileSync(join(output, indexSha256 + '.json')));
+  assert.deepEqual(
+    index.examples.map((e) => e.id),
+    ['another', 'hello'],
+  );
+});
+
 test('Prepared build: exact final source, no compile-time output, warnings, quits or changing binaries', async (t) => {
   const { output, write, build } = fixture(t);
   for (const [src, error, html] of [
@@ -78,6 +102,11 @@ test('Prepared build: exact final source, no compile-time output, warnings, quit
       'echo 42',
       /hello.*mismatch/i,
       '<pre data-nimplay-ignore data-nim-example="hello"><code class="lang-nim">echo 42</code></pre>',
+    ],
+    [
+      'echo 42',
+      /hello.*mismatch/i,
+      '<pre data-nim-example="hello"><code class="lang-nim">echo 42</code></pre>'.repeat(2),
     ],
     ['{.warning: "review fixture".}\necho 1', /review fixture/],
     ['static: echo "author only"\necho 1', /author only/],

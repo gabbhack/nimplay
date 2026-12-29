@@ -29,18 +29,19 @@ const origin = 'http://127.0.0.1:8080';
 
 function inputs(manifest, catalog) {
   const root = dirname(realpathSync(manifest));
-  function text(name) {
+  function localPath(name) {
     if (typeof name !== 'string' || !name.split('/').every((part) => /^[\w-][\w.-]*$/.test(part)))
       throw Error('Unsafe local path.');
     const path = realpathSync(join(root, name));
     if (!path.startsWith(root + sep) || !statSync(path).isFile()) throw Error('Not a local file.');
-    return decode.decode(readFileSync(path));
+    return path;
   }
   const specs = JSON.parse(decode.decode(readFileSync(manifest)));
   if (!Array.isArray(specs) || !specs.length || specs.length > 1000)
     throw Error('Expected 1 to 1000 examples.');
   const ids = new Set();
-  return specs
+  const articles = new Map();
+  const examples = specs
     .map((spec) => {
       const { id, nimVersion, source, html } = spec;
       if (typeof id !== 'string' || !exampleId.test(id) || Object.keys(spec).length !== 4)
@@ -49,9 +50,50 @@ function inputs(manifest, catalog) {
       ids.add(id);
       const entry = catalog.find((c) => c.version === nimVersion);
       if (!entry) throw Error(id + ': unavailable Nim version.');
-      return { id, nimVersion, entry, source: normalizeSource(text(source)), html: text(html) };
+      const path = localPath(html);
+      if (!articles.has(path)) articles.set(path, { html: decode.decode(readFileSync(path)), blocks: [] });
+      const block = {
+        id,
+        nimVersion,
+        source: normalizeSource(decode.decode(readFileSync(localPath(source)))),
+      };
+      articles.get(path).blocks.push(block);
+      return { ...block, entry };
     })
     .sort((a, b) => (a.id < b.id ? -1 : 1));
+  return { examples, articles };
+}
+
+// Runs inside the local harness. Never attach the parsed article to the live document.
+async function checkArticle({ html, blocks, defaults }) {
+  const { snapshot } = await import('/harness.mjs');
+  const doc = new globalThis.DOMParser().parseFromString(html, 'text/html');
+  const scripts = [...doc.scripts].filter(
+    (tag) => tag.getAttribute('src')?.split(/[?#]/, 1)[0].split('/').at(-1) === 'nimplay-embed.min.js',
+  );
+  const auto = scripts[0]?.getAttribute('data-auto') ?? 'true';
+  const version = scripts[0]?.getAttribute('data-version') ?? defaults.version;
+  if (scripts.length > 1 || !['true', 'false'].includes(auto) || !defaults.versions.includes(version))
+    throw Error('Expected at most one Embed tag with valid data-auto and data-version.');
+
+  const nodes = new Map();
+  for (const element of doc.querySelectorAll('[data-nim-example]')) {
+    const id = element.getAttribute('data-nim-example');
+    nodes.set(id, nodes.has(id) ? null : element);
+  }
+  for (const { id, source, nimVersion } of blocks) {
+    const pre = nodes.get(id);
+    const block = pre instanceof globalThis.HTMLPreElement && snapshot(pre, version);
+    if (
+      !block ||
+      block.error ||
+      block.source !== source ||
+      block.version !== nimVersion ||
+      (auto === 'false' && !pre.closest('nim-play'))
+    )
+      throw Error(id + ': Final HTML source mismatch.');
+  }
+  return { auto, version };
 }
 
 // Only the fixture worker gets a fixed wall clock. Leave performance.now and deadlines alone.
@@ -71,7 +113,7 @@ function freeze(epoch) {
   if (new Date().getTime() !== epoch || Date.now() !== epoch) throw Error('Compiler clock not fixed.');
 }
 
-async function generate(browser, harness, worker, examples, epoch, defaults) {
+async function generate(browser, harness, worker, { examples, articles }, epoch, defaults) {
   const programs = new Map(),
     entries = [];
   let settings;
@@ -100,39 +142,17 @@ async function generate(browser, harness, worker, examples, epoch, defaults) {
       return path ? route.fulfill({ path }) : route.abort();
     });
     await page.goto(origin);
-    for (const { id, source, html, nimVersion, entry } of examples) {
+    for (const article of articles.values()) {
+      const tag = await page.evaluate(checkArticle, { ...article, defaults });
+      if (settings && (tag.auto !== settings.auto || tag.version !== settings.version))
+        throw Error('A shared snippet requires matching data-auto and data-version across articles.');
+      settings = tag;
+    }
+    for (const { id, source, nimVersion, entry } of examples) {
       try {
-        const { base64, tag } = await page.evaluate(
-          async ({ id, source, html, nimVersion, entry, limit, defaults, settings }) => {
-            const { snapshot, sdkInstallations } = await import('/harness.mjs');
-            // DOMParser creates an inert document. Never attach the article to the live harness.
-            const doc = new globalThis.DOMParser().parseFromString(html, 'text/html');
-            const blocks = doc.querySelectorAll('[data-nim-example="' + id + '"]');
-            const pre = blocks[0];
-            const scripts = [...doc.scripts].filter(
-              (tag) =>
-                tag.getAttribute('src')?.split(/[?#]/, 1)[0].split('/').at(-1) === 'nimplay-embed.min.js',
-            );
-            const auto = scripts[0]?.getAttribute('data-auto') ?? 'true';
-            const version = scripts[0]?.getAttribute('data-version') ?? defaults.version;
-            if (
-              scripts.length > 1 ||
-              !['true', 'false'].includes(auto) ||
-              !defaults.versions.includes(version)
-            )
-              throw Error('Expected at most one Embed tag with valid data-auto and data-version.');
-            if (settings && (auto !== settings.auto || version !== settings.version))
-              throw Error('A shared snippet requires matching data-auto and data-version across articles.');
-            const block = pre instanceof globalThis.HTMLPreElement && snapshot(pre, version);
-            if (
-              blocks.length !== 1 ||
-              !block ||
-              block.error ||
-              block.source !== source ||
-              block.version !== nimVersion ||
-              (auto === 'false' && !pre.closest('nim-play'))
-            )
-              throw Error('Final HTML source mismatch.');
+        const base64 = await page.evaluate(
+          async ({ source, nimVersion, entry, limit }) => {
+            const { sdkInstallations } = await import('/harness.mjs');
             const [installation] = sdkInstallations(
               [entry],
               new URL('/artifacts/sha256/', globalThis.location.href),
@@ -158,11 +178,10 @@ async function generate(browser, harness, worker, examples, epoch, defaults) {
                   'Missing or invalid WASM.',
               );
             }
-            return { base64: new Uint8Array(await wasm.arrayBuffer()).toBase64(), tag: { auto, version } };
+            return new Uint8Array(await wasm.arrayBuffer()).toBase64();
           },
-          { id, source, html, nimVersion, entry, limit: maxWasmBytes, defaults, settings },
+          { source, nimVersion, entry, limit: maxWasmBytes },
         );
-        settings = tag;
         const bytes = Buffer.from(base64, 'base64');
         await WebAssembly.compile(bytes);
         validateWasm(bytes);
@@ -199,7 +218,7 @@ export async function precompile(manifest, directory) {
   const sdk = join(site, 'sdk', versions[0]);
   const release = JSON.parse(readFileSync(join(sdk, 'release.json')));
   const catalog = readSdkCatalog(release.catalog);
-  const examples = inputs(manifest, catalog);
+  const input = inputs(manifest, catalog);
   const defaults = { version: release.embed.defaultVersion, versions: catalog.map((c) => c.version) };
   const workers = readdirSync('dist/assets').filter((name) => /^worker-[\w-]+\.js$/.test(name));
   if (workers.length !== 1) throw Error('Expected the full compiler worker from npm run build.');
@@ -221,7 +240,7 @@ export async function precompile(manifest, directory) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
   let result;
   try {
-    const buildAt = (epoch) => generate(browser, bundle.text, worker, examples, epoch, defaults);
+    const buildAt = (epoch) => generate(browser, bundle.text, worker, input, epoch, defaults);
     const epoch = Date.UTC(2020, 0, 1);
     result = await buildAt(epoch);
     for (const time of [epoch, Date.UTC(2021, 5, 1, 12, 34, 56)]) {
@@ -242,7 +261,7 @@ export async function precompile(manifest, directory) {
   const snippet = readFileSync(join(sdk, 'embed-snippet.txt'), 'utf8')
     .replace('<script ', `<script ${attrs}${auto} `)
     .replace(/data-version="[^"]+"/, `data-version="${settings.version}"`);
-  const article = examples
+  const article = input.examples
     .map(
       ({ id, source, nimVersion }) =>
         `<nim-play editable version="${nimVersion}"><pre data-nim-example="${id}"><code class="language-nim">${escape(source)}</code></pre></nim-play>`,
