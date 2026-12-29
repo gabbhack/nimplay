@@ -125,6 +125,48 @@ test('SDK: component bytes, sizes, redirects, CORS and HTTP errors fail closed',
   assert.equal((await run(page)).stdout, '42\n');
 });
 
+test('SDK: disposing the last client preserves HTTP repair for only the failed URL', async (t) => {
+  const { page, policy, seen } = await setup(t, {
+    split: true,
+    httpCache: true,
+    fault: 'corrupt',
+    init: () => {
+      caches.open = () => Promise.reject(Error('Denied'));
+      window.loads = [];
+      const request = window.fetch;
+      window.fetch = (url, options) => {
+        window.loads.push([new URL(url).pathname, options.cache]);
+        return request(url, options);
+      };
+    },
+  });
+  const attempt = (version) =>
+    page.evaluate(async (version) => {
+      const nim = window.NimPlay.createNim({ version });
+      try {
+        return await nim.run('echo NimVersion').then((r) => r.stdout, window.reason);
+      } finally {
+        nim.dispose();
+      }
+    }, version);
+  assert.equal(await attempt(version), 'INTEGRITY');
+  const failed = seen.find(({ url }) => url.endsWith('/nim.js')).url;
+  policy.fault = '';
+  const other = info.catalog.find((entry) => !failed.includes(entry.files['nim.js'].sha256));
+  if (other) assert.equal(await attempt(other.version), other.version + '\n');
+  const repaired = await attempt(version);
+  const modes = () =>
+    page.evaluate((path) => window.loads.filter(([url]) => url === path).map(([, mode]) => mode), failed);
+  assert.deepEqual(await modes(), ['default', 'reload']);
+  assert.equal(repaired, version + '\n');
+  assert.equal(await attempt(version), version + '\n');
+  assert.deepEqual(await modes(), ['default', 'reload', 'default']);
+  assert.deepEqual(await page.evaluate(() => window.loads.filter(([, mode]) => mode !== 'default')), [
+    [failed, 'reload'],
+  ]);
+  assert.equal(seen.filter(({ url }) => url === failed).length, 2);
+});
+
 test('SDK: a named image cannot change the compiler directory', async (t) => {
   const { page, seen, files } = await setup(t, { namedImage: true });
   assert.equal(await page.evaluate(() => document.currentScript instanceof HTMLImageElement), true);

@@ -204,6 +204,10 @@ export class Installations {
   }
 }
 
+// A damaged HTTP response can outlive the last SDK client and its installations.
+// Keep only the failed URLs until a verified download.
+const reloads = new Set<string>();
+
 export class Component {
   readonly name: string;
   readonly url: string;
@@ -220,7 +224,6 @@ export class Component {
   bytes = 0;
 
   private readonly remote: string | undefined;
-  private reload = false;
 
   constructor(name: string, url: string, meta: CompilerFile, update: Update, remote?: string) {
     this.remote = remote;
@@ -279,20 +282,22 @@ export class Component {
   }
 
   async download(signal: AbortSignal) {
+    const url = this.remote ?? this.url;
+    const reload = reloads.has(url);
     const options: RequestInit = this.remote
-      ? remoteOptions(this.reload)
-      : { cache: this.reload ? 'reload' : 'no-store' };
-    const response = await fetch(this.remote ?? this.url, { ...options, signal });
+      ? remoteOptions(reload)
+      : { cache: reload ? 'reload' : 'no-store' };
+    const response = await fetch(url, { ...options, signal });
     if (!response.ok || !response.body) throw Error(`${this.name}: HTTP ${response.status}`);
     try {
       const data = await this.read(response.body, signal, (offset) => {
         this.bytes = offset;
         this.update('progress');
       });
-      this.reload = false;
+      reloads.delete(url);
       return data;
     } catch (error) {
-      if (error instanceof IntegrityError) this.reload = true;
+      if (error instanceof IntegrityError) reloads.add(url);
       throw error;
     }
   }
