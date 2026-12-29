@@ -146,6 +146,43 @@ test('Prepared: changing input and Reset use only the pinned index and program u
   assert.equal(seen.length, 9);
 });
 
+test('Prepared: the 16 MiB program cache evicts old bytes but keeps the index and recently used code', async (t) => {
+  function padded(marker) {
+    // WASM custom section, 8 MiB payload (unsigned LEB128), empty name.
+    const section = Buffer.alloc(8 * 1024 * 1024);
+    section[1] = marker;
+    return Buffer.concat([program, Buffer.from([0, 0x80, 0x80, 0x80, 4]), section]);
+  }
+  const programs = [program, padded(1), padded(2)];
+  const examples = programs.map((bytes, i) => ({
+    ...entry,
+    id: 'example' + i,
+    wasmSha256: hash(bytes),
+    wasmBytes: bytes.length,
+  }));
+  examples.push({ ...entry, id: 'wrong-size', wasmBytes: program.length + 1 });
+  const data = Buffer.from(JSON.stringify({ schema: 1, examples }));
+  const body = examples.map(({ id }) => block.replace('hello', id)).join('');
+  const { page, files, requests, seen } = await setup(t, body, { attrs: pin(data) });
+  const indexURL = '/examples/' + hash(data) + '.json';
+  const urls = examples.map(({ wasmSha256 }) => '/examples/' + wasmSha256 + '.wasm');
+  files.set(indexURL, data);
+  programs.forEach((bytes, i) => files.set(urls[i], bytes));
+  const controls = page.locator('nim-play-controls');
+  // Either large program fits alongside the small one. Both large programs cannot fit.
+  for (const i of [0, 1, 0, 2, 0, 1]) {
+    assert.equal((await run(controls.nth(i), String(i))).stdout, '[' + i + ']');
+  }
+  // A cache hit must still validate each ID's expected byte length.
+  await button(controls.last()).click();
+  await status(controls.last(), /prepared program/i);
+  assert.deepEqual(
+    requests.map((r) => r.url),
+    [indexURL, urls[0], urls[1], urls[2], urls[1]],
+  );
+  assert.equal(seen.length, 1);
+});
+
 test('Prepared: live and fresh WASI instances agree on output, errors, byte escaping and limits', async (t) => {
   const { page, seen, requests } = await setup(t, block + live);
   const controls = page.locator('nim-play-controls');

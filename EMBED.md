@@ -119,9 +119,12 @@ Save `manifest.json` alongside those files. Paths are relative to the manifest.
 
 Run `node tools/precompile.mjs manifest.json build/programs` with Chromium and
 a new output directory. Use 1–1,000 unique IDs of up to 64 ASCII letters,
-digits, underscores or hyphens, starting with a letter or digit. The tool
-checks the final HTML against the local source. Source CRLF and CR become
-LF. All other characters, including the BOM and trailing newlines, matter.
+digits, underscores or hyphens, starting with a letter or digit. Each ID must
+appear exactly once in its declared HTML file. On every page in the manifest,
+each runnable `data-nim-example` must match an entry by ID, source and Nim
+version. To keep a block live-only, remove its `data-nim-example` attribute.
+Source CRLF and CR become LF. All other characters, including the BOM and
+trailing newlines, matter.
 Warnings, compile-time output, missing programs and different binaries across
 two builds and a second UTC clock fail preparation. This cannot prove purity.
 
@@ -138,8 +141,10 @@ directory such as `/guide/programs/`. Keep previous objects for older pages.
 See `examples.html` for the markup and `csp.txt` for the connection policy.
 
 An unchanged prepared example fetches the verified index and its own program
-on Run. Changing stdin reuses the program. Editing source reveals the compiler
-download and requires an explicit compile action. Reset returns to the prepared
+on Run. Changing stdin reuses the program while it is cached. The page keeps
+up to 16 MiB of verified programs in memory. Running an evicted example
+downloads its program again. Editing source reveals the compiler download
+and requires an explicit compile action. Reset returns to the prepared
 path. A missing, altered or incompatible program stops the run. There is no
 automatic compiler retry. Only the site owner's trusted build can associate a
 source with a program. Hashes protect that association in transit.

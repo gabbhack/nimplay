@@ -2,7 +2,7 @@ import { waitFor } from '../application/abort.ts';
 import { scheduler } from '../application/run-job.ts';
 import type { CompilerSpec } from '../domain/compiler.ts';
 import { sha256 } from '../domain/digest.ts';
-import { exampleId, indexPin, readIndex, toolchainSha256 } from '../domain/prepared.ts';
+import { exampleId, indexPin, maxWasmBytes, readIndex, toolchainSha256 } from '../domain/prepared.ts';
 import { readVerified } from '../infrastructure/artifacts.ts';
 import { WorkerClient, WorkerTimeoutError } from '../infrastructure/worker-client.ts';
 import { isReply, type WorkerResult } from '../infrastructure/worker-replies.ts';
@@ -38,7 +38,10 @@ export function prepared(script: HTMLScriptElement) {
     return;
   }
   const { base, sha256: indexHash, size: indexSize } = pin;
+  // Keep the pinned index and in-flight requests independent of program eviction.
   const transfers = new Map<string, Transfer>();
+  const programs = new Map<string, ArrayBuffer>();
+  let cachedBytes = 0;
 
   async function fetchFile(url: string, size: number, hash: string, signal: AbortSignal) {
     const response = await fetch(url, {
@@ -56,6 +59,13 @@ export function prepared(script: HTMLScriptElement) {
   async function load(hash: string, suffix: string, size: number, signal: AbortSignal) {
     signal.throwIfAborted();
     const url = base + hash + suffix;
+    const cached = programs.get(url);
+    if (cached) {
+      if (cached.byteLength !== size) throw unavailable();
+      programs.delete(url);
+      programs.set(url, cached);
+      return cached;
+    }
     let transfer = transfers.get(url);
     if (!transfer) {
       const request = new AbortController();
@@ -72,6 +82,17 @@ export function prepared(script: HTMLScriptElement) {
     try {
       const data = await waitFor(task.data, signal);
       signal.throwIfAborted();
+      // Count each verified transfer once, even if a second ID declares a different size.
+      if (suffix === '.wasm' && transfers.get(url) === task) {
+        transfers.delete(url);
+        programs.set(url, data);
+        cachedBytes += data.byteLength;
+        for (const [oldest, bytes] of programs) {
+          if (cachedBytes <= maxWasmBytes) break;
+          programs.delete(oldest);
+          cachedBytes -= bytes.byteLength;
+        }
+      }
       if (data.byteLength !== size) throw unavailable();
       return data;
     } finally {
