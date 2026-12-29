@@ -196,7 +196,7 @@ export function createEditor(host: HTMLElement, starter: string) {
   function position(file: string, line: number, column: number): SourceLocation | undefined {
     const doc = project.docs.get(file);
     if (!doc || !Number.isInteger(line) || line < 1 || line > doc.lineCount()) return;
-    const ch = utf16Column(doc.getLine(line - 1), column);
+    const ch = utf16Column(doc.getLine(line - 1), column, line === 1);
     if (ch !== undefined) return { file, line, column, ch };
   }
 

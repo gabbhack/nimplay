@@ -1647,6 +1647,16 @@ test('runtime navigation preserves an unterminated stderr prefix', { skip: !nim 
   }
 });
 
+test('diagnostic after the initial BOM points to the identifier', { skip: !nim }, async (t) => {
+  const page = await open(t, '#v=' + nim.id);
+  const text = '\ufeffecho abcdefghijk';
+  await setSource(page, text);
+  await run(page, 1);
+  await page.locator('button.issue').filter({ hasText: 'main.nim:1:6' }).first().click();
+  assert.equal(await source(page), text);
+  assert.equal(await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getCursor().ch), 6);
+});
+
 test(
   'runtime links prefer structured locations, then the innermost user frame',
   { skip: !nim },

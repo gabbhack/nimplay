@@ -1,6 +1,6 @@
 import { mb } from '../application/run-job.ts';
 import { maxLength } from '../domain/project.ts';
-import { sourceOffset } from '../domain/position.ts';
+import { sourceOffsets } from '../domain/position.ts';
 import type { Progress, RunResult } from '../sdk/types.ts';
 import type { Block } from './blocks.ts';
 
@@ -195,11 +195,11 @@ export function view(block: Block, bytes: number | undefined) {
     stderr.textContent = value.stderr;
     stdout.hidden = !value.stdout;
     stderr.hidden = !value.stderr;
+    const offsetAt = editable && !stale && value.diagnostics.length ? sourceOffsets(source) : undefined;
     for (const { file, line, column, level, message } of value.diagnostics) {
       const row = element('div', 'diagnostic');
       const location = `${file}:${line}:${column}`;
-      const offset =
-        editable && !stale && file === 'main.nim' ? sourceOffset(source, line, column) : undefined;
+      const offset = file === 'main.nim' ? offsetAt?.(line, column) : undefined;
       if (offset !== undefined) {
         const jump = button('location', location);
         jump.onclick = () => showEditor().setSelectionRange(offset, offset);

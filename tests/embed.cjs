@@ -344,6 +344,28 @@ test('Embed: frozen run, stale diagnostics, Stop, retry and persisted pagehide',
   assert.equal(seen.length, 9);
 });
 
+test('Embed: warning links share the line index for this run', async (t) => {
+  const warnings = 100;
+  const source = '{.warning: "review".}\n'.repeat(warnings) + 'echo unknownName';
+  const { page } = await embed(t, '<nim-play editable><pre>' + source + '</pre></nim-play>');
+  await page.evaluate((source) => {
+    const indexOf = String.prototype.indexOf;
+    window.newlineSearches = 0;
+    String.prototype.indexOf = function (needle, start) {
+      if (needle === '\n' && String(this) === source) window.newlineSearches++;
+      return indexOf.call(this, needle, start);
+    };
+  }, source);
+  await button(page, 'Run').click();
+  await status(page, /Compilation failed/);
+  const links = page.locator('[part=diagnostics] button');
+  assert.ok((await links.count()) >= warnings);
+  const searches = await page.evaluate(() => window.newlineSearches);
+  assert.ok(searches <= warnings + 2, searches + ' newline searches');
+  await links.filter({ hasText: 'main.nim:101:6' }).first().click();
+  assert.equal(await editor(page).evaluate((el) => el.selectionStart), source.indexOf('unknownName'));
+});
+
 test('Embed: byte columns select the current UTF-16 position, read-only errors stay plain', async (t) => {
   const source = 'echo "🎉", unknownName';
   const { page } = await embed(t, block + '<nim-play><pre>' + source + '</pre></nim-play>');
@@ -363,6 +385,13 @@ test('Embed: byte columns select the current UTF-16 position, read-only errors s
   );
   await editor(a).fill('echo 43');
   assert.equal(await a.locator('[part=diagnostics] button').count(), 0);
+  const bom = '\ufeffecho abcdefghijk';
+  await editor(a).fill(bom);
+  await button(a, 'Run').click();
+  await status(a, /Compilation failed/);
+  await a.locator('[part=diagnostics] button').filter({ hasText: 'main.nim:1:6' }).first().click();
+  assert.equal(await editor(a).inputValue(), bom);
+  assert.equal(await editor(a).evaluate((el) => el.selectionStart), 6);
   await button(b, 'Run').click();
   await status(b, /Compilation failed/);
   assert.match(await b.locator('[part=diagnostics]').textContent(), /unknownName/);
