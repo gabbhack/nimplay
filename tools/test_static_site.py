@@ -95,6 +95,22 @@ class SplitSite(unittest.TestCase):
             with self.assertRaises(ValueError):
                 static_site.split(self.site, self.output, artifacts, sources)
 
+    def test_vite_destinations(self):
+        elsewhere = 'https://other.example.org/artifacts/sha256/'
+        with self.assertRaisesRegex(ValueError, 'NIMPLAY_ARTIFACT_BASE'):
+            static_site.split(self.site, self.output, elsewhere, SOURCES)
+        for chunk in ('index', 'format-worker'):
+            with self.subTest(chunk=chunk):
+                (path,) = self.site.glob(f'assets/{chunk}-*.js')
+                original = path.read_bytes()
+                self.assertIn(ARTIFACTS.encode(), original)
+                path.unlink()  # Detach the fixture hard link before simulating a single-host bundle.
+                path.write_bytes(original.replace(ARTIFACTS.encode(), b''))
+                with self.assertRaisesRegex(ValueError, 'NIMPLAY_ARTIFACT_BASE'):
+                    static_site.split(self.site, self.output, ARTIFACTS, SOURCES)
+                self.assertFalse((self.output / 'pages-site').exists())
+                path.write_bytes(original)
+
 
 if __name__ == '__main__':
     unittest.main()

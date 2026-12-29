@@ -43,6 +43,21 @@ def offline(site, external_wabt=None):
     (site / 'sw.js').write_text(f'const revision = "{revision}";\n' + script)
 
 
+def verify_vite_base(site, base):
+    # Vite inlines this URL independently in the editor and the formatter worker.
+    for chunk in ('index', 'format-worker'):
+        paths = list(site.glob(f'assets/{chunk}-*.js'))
+        if len(paths) != 1:
+            raise ValueError(f'Expected one {chunk} js asset')
+        script = paths[0].read_text()
+        if base:
+            matches = any(f'{quote}{base}{quote}' in script for quote in ('"', "'", '`'))
+        else:
+            matches = '/artifacts/sha256/' not in script
+        if not matches:
+            raise ValueError(f'Rebuild {chunk} with the same NIMPLAY_ARTIFACT_BASE as the site')
+
+
 def build():
     public = ROOT / 'public'
     base = os.environ.get('NIMPLAY_ARTIFACT_BASE')
@@ -52,6 +67,7 @@ def build():
         if not base or not sources:
             raise ValueError('Set both NIMPLAY_ARTIFACT_BASE and NIMPLAY_SOURCE_BASE for a split build')
     dest = ROOT / 'dist'
+    verify_vite_base(dest, base)
     for name in ('compilers', 'codemirror'):
         shutil.copytree(public / name, dest / name, dirs_exist_ok=True)
     shutil.copy(ROOT / 'LICENSE', dest)
@@ -198,6 +214,7 @@ def split(site, output, base, source_base):
     if not build_sdk.canonical_bases(source_base):
         raise ValueError('Expected a canonical HTTPS source release directory')
     paths = regular_files(site)
+    verify_vite_base(site, base)
     compilers = site / 'compilers'
     entries = json.loads((compilers / 'index.json').read_bytes())
     allowed = page_files(entries, paths, (ROOT / 'tools/linux.sha256').read_text())

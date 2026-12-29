@@ -27,8 +27,10 @@ NIMPLAY_PREVIOUS_SITE=build/previous NIMPLAY_SITE=build/pages-site npm run test:
 ```
 
 Omit both variables for the usual single-host editor. Setting both embeds the
-artifact directory into the editor and formatter at build time. Plain HTTP is
-permitted only on loopback for local editor tests. Use canonical HTTPS directory
+artifact directory into the editor and formatter at build time. Run `npm run build`
+again when changing the artifact URL or switching hosting modes. The site step
+rejects bundles built with a different URL. Plain HTTP is permitted only on
+loopback for local editor tests. Use canonical HTTPS directory
 URLs for a release. The source URL must identify a fixed, versioned set of
 downloadable files. Reuse an existing URL only for byte-identical sources.
 
