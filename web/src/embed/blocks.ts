@@ -151,6 +151,38 @@ function unchanged(a: Block, b: Block) {
   );
 }
 
+const inherited = ['data-nimplay-ignore', 'contenteditable', 'inert', 'hidden'];
+
+function affectsBlocks(record: MutationRecord) {
+  const { target, attributeName } = record;
+  // Observed template contents live in separate document fragments.
+  if (target.getRootNode() instanceof DocumentFragment) return true;
+  const element = target instanceof Element ? target : target.parentElement;
+  if (element?.closest('pre, nim-play')) return true;
+  if (attributeName && element) {
+    if (inherited.includes(attributeName)) return !!element.querySelector('pre');
+    // Language markers can also live on a highlighter wrapper.
+    return (
+      (attributeName === 'class' || attributeName === 'data-lang') &&
+      element.matches('div, figure') &&
+      !!element.querySelector(':scope > pre, :scope > div.highlight > pre')
+    );
+  }
+  if (record.type !== 'childList') return false;
+  // A sibling inserted between a listing and its controls breaks adjacency.
+  if (record.previousSibling instanceof HTMLPreElement) return true;
+  for (const nodes of [record.addedNodes, record.removedNodes]) {
+    for (const node of nodes) {
+      if (
+        node instanceof Element &&
+        (node.matches('pre, nim-play-controls') || node.querySelector('pre, nim-play-controls'))
+      )
+        return true;
+    }
+  }
+  return false;
+}
+
 export function observeBlocks(auto: boolean, attach: (block: Block) => Controls, defaultVersion: string) {
   const registry = new Map<HTMLPreElement, { block: Block; controls: Controls }>();
   let pending = false;
@@ -161,7 +193,9 @@ export function observeBlocks(auto: boolean, attach: (block: Block) => Controls,
   }
 
   const explicit = registerElement(schedule);
-  const observer = new MutationObserver(schedule);
+  const observer = new MutationObserver((records) => {
+    if (!pending && records.some(affectsBlocks)) schedule();
+  });
   function reconcile() {
     pending = false;
     // Drop old template fragments and ignore our own control insertions.
@@ -201,10 +235,7 @@ export function observeBlocks(auto: boolean, attach: (block: Block) => Controls,
       attributeFilter: [
         'class',
         'data-lang',
-        'data-nimplay-ignore',
-        'contenteditable',
-        'inert',
-        'hidden',
+        ...inherited,
         'aria-hidden',
         'editable',
         'version',

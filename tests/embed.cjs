@@ -209,6 +209,65 @@ test('Embed: 15 article fences, native keyboard controls and no compiler traffic
   );
 });
 
+test('Embed: unrelated article updates do not rescan or encode highlighted examples', async (t) => {
+  const fence = block.replace('42', '42 #'.padEnd(64 * 1024 - 'echo '.length, 'x'));
+  const { page } = await embed(t, '<nav><time>0</time></nav><article>' + fence.repeat(15) + '</article>');
+  assert.equal(await page.locator(host).count(), 15);
+  const { unrelated, afterEdit } = await page.evaluate(async () => {
+    let scans = 0,
+      bytes = 0;
+    const find = document.querySelectorAll;
+    document.querySelectorAll = function (selector) {
+      if (selector.includes('pre')) scans++;
+      return find.call(this, selector);
+    };
+    const encode = TextEncoder.prototype.encode;
+    TextEncoder.prototype.encode = function (source) {
+      const data = encode.call(this, source);
+      if (source.startsWith('echo ')) bytes += data.length;
+      return data;
+    };
+    const frame = () => new Promise(requestAnimationFrame);
+    const time = document.querySelector('time');
+    time.firstChild.data = '1';
+    await frame();
+    time.textContent = '2';
+    document.querySelector('nav').classList.add('active');
+    document.body.classList.toggle('dark');
+    document.body.insertAdjacentHTML('beforeend', '<aside><div>News</div></aside>');
+    await frame();
+    const unrelated = { scans, bytes };
+    document.querySelector('code span').firstChild.data = 'echo 1 #';
+    await frame();
+    return { unrelated, afterEdit: bytes };
+  });
+  assert.deepEqual(unrelated, { scans: 0, bytes: 0 });
+  assert.ok(afterEdit > unrelated.bytes);
+});
+
+test('Embed: wrapper markers, nested clones and ancestor exclusions update discovery', async (t) => {
+  const { page } = await embed(
+    t,
+    '<main><div><div class="highlight"><pre><code>echo 1</code></pre></div></div></main>',
+  );
+  const controls = page.locator(host);
+  assert.equal(await controls.count(), 0);
+  await page.locator('main > div').evaluate((wrapper) => wrapper.classList.add('language-nim'));
+  assert.equal(await controls.count(), 1);
+  await page.locator('pre').evaluate((pre) => {
+    const section = document.createElement('section');
+    section.append(pre.cloneNode(true));
+    pre.parentNode.append(section);
+  });
+  assert.equal(await controls.count(), 0);
+  await page.locator('section').evaluate((section) => section.remove());
+  assert.equal(await controls.count(), 1);
+  await page.locator('main').evaluate((main) => (main.inert = true));
+  assert.equal(await controls.count(), 0);
+  await page.locator('main').evaluate((main) => (main.inert = false));
+  assert.equal(await controls.count(), 1);
+});
+
 test('Embed: cancellation and SPA removal preserve shared transfers and verified memory', async (t) => {
   const { page, held, seen, workers } = await embed(t, '<article>' + block.repeat(2) + '</article>', {
     fault: 'hold',
