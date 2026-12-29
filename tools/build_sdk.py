@@ -290,16 +290,18 @@ def banner(version, entries, playground=None):
     return f'/*! NimPlay {"Embed" if playground else "SDK"} {version} {digest} */'
 
 
-def script_info(data, url):
+def script_info(data, url, *, gzip_size=None):
+    if gzip_size is None:
+        gzip_size = len(gzip.compress(data, compresslevel=9, mtime=0))
     return {
         'url': url,
         'integrity': sri(data),
         'size': len(data),
-        'gzipSize': len(gzip.compress(data, compresslevel=9, mtime=0)),
+        'gzipSize': gzip_size,
     }
 
 
-def manifest(dest, version, bases, commit, entries):
+def manifest(dest, version, bases, commit, entries, *, sdk_gzip_size=None, embed_gzip_size=None):
     prefix = f'{bases["publicBase"]}sdk/{version}/'
     sdk = (dest / 'nimplay.min.js').read_bytes()
     embed = (dest / 'nimplay-embed.min.js').read_bytes()
@@ -312,9 +314,9 @@ def manifest(dest, version, bases, commit, entries):
         'version': version,
         'commit': commit,
         **bases,
-        **script_info(sdk, prefix + 'nimplay.min.js'),
+        **script_info(sdk, prefix + 'nimplay.min.js', gzip_size=sdk_gzip_size),
         'embed': {
-            **script_info(embed, prefix + 'nimplay-embed.min.js'),
+            **script_info(embed, prefix + 'nimplay-embed.min.js', gzip_size=embed_gzip_size),
             'defaultVersion': entries[0]['version'],
         },
         'nimVersions': [entry['version'] for entry in entries],

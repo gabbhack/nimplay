@@ -45,6 +45,13 @@ def signed_files(root, release, keyring):
     return files
 
 
+def signed_gzip_size(script):
+    # Keep the signed build measurement because gzip lengths vary across zlib versions.
+    size = script.get('gzipSize') if isinstance(script, dict) else None
+    check(type(size) is int and size > 0, 'Invalid SDK gzipSize.')
+    return size
+
+
 def verify(root, version, bases, keyring):
     release = Path('sdk') / version
     files = signed_files(root, release, keyring)
@@ -79,7 +86,15 @@ def verify(root, version, bases, keyring):
         check(isinstance(commit, str) and re.fullmatch('[a-f0-9]{40}', commit), 'Unexpected SDK commit.')
         entries = info.get('catalog')
         validate_catalog(entries)
-        expected = manifest(directory, version, bases, commit, entries)
+        expected = manifest(
+            directory,
+            version,
+            bases,
+            commit,
+            entries,
+            sdk_gzip_size=signed_gzip_size(info),
+            embed_gzip_size=signed_gzip_size(info.get('embed')),
+        )
         check(info == expected, 'Unexpected SDK release manifest.')
         for name, content in examples(expected):
             required.add(name)

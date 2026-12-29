@@ -167,11 +167,17 @@ class Retention(unittest.TestCase):
         conflict = record('1.0.2', 'editor', 5, source='new sources')
         with self.assertRaisesRegex(SystemExit, 'Conflicting Linux sources'):
             restore('blocked', records[0], [*records, conflict])
+        with patch('build_sdk.gzip.compress', side_effect=[b'sdk', b'']):
+            invalid = record('1.0.2', 'sdk', 6)
+        with self.assertRaisesRegex(SystemExit, 'Invalid SDK gzipSize'):
+            restore('blocked', records[0], [records[0], invalid])
         self.assertFalse((self.root / 'blocked').exists())
         self.assertFalse(store.exists())
         first = restore('first', records[0], records[:2])
         second = restore('second', records[2], records)
-        rollback = restore('rollback', records[0], records)
+        # A verifier with a different zlib can produce different lengths for the same signed scripts.
+        with patch('build_sdk.gzip.compress', side_effect=AssertionError('Recompressing signed scripts')):
+            rollback = restore('rollback', records[0], records)
         self.assertEqual((rollback / 'pages-site/index.html').read_text(), '1.0.0')
         self.assertEqual((second / 'pages-site/index.html').read_text(), '1.0.1')
         self.assertEqual(
