@@ -156,6 +156,59 @@ test('Split: no automatic retry or fallback on a corrupt immutable response', as
   assert.equal(objects.seen.filter((r) => r.headers['cache-control']).length, 1);
 });
 
+test('Split: offline installation bypasses a corrupt immutable WABT response', async (t) => {
+  const page = await editor(t, '#v=' + version + '&f=wat');
+  objects.fail('wabt.js', 'corrupt');
+  await page.click('#run');
+  await page.locator('.output').filter({ hasText: 'Checksum mismatch: wabt.js' }).waitFor();
+  objects.clear();
+  await page.click('#manage');
+  await page.click('#offline');
+  await page.locator('#offline:enabled').waitFor();
+  assert.equal(await page.textContent('#offline'), 'Disable offline');
+  assert.equal(requests('wabt.js').length, 2);
+  assert.equal(requests('wabt.js')[1].headers['cache-control'], 'no-cache');
+});
+
+test('Split: repairing WABT restores the current shell across a disconnected reload', async (t) => {
+  const page = await editor(t, '#v=' + version + '&f=wat');
+  await page.click('#manage');
+  await page.click('#offline');
+  await page.getByRole('button', { name: 'Disable offline' }).waitFor();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.click('#dismiss');
+  const wabt = await page.evaluate(async () => {
+    const shell = await caches.open((await caches.keys()).find((k) => k.startsWith('nimplay-shell:')));
+    const request = (await shell.keys()).find((r) => r.url.endsWith('/wabt.js'));
+    const bytes = new Uint8Array(await (await shell.match(request)).arrayBuffer());
+    bytes[0] ^= 1;
+    await shell.put(request, new Response(bytes));
+    return request.url;
+  });
+  await page.click('#run');
+  await page.locator('.output').filter({ hasText: 'Checksum mismatch: wabt.js' }).waitFor();
+  assert.equal(requests('wabt.js').length, 1);
+  await run(page);
+  assert.match(await page.textContent('.result code'), /^\(module/);
+  assert.equal(requests('wabt.js').length, 2);
+  // A later bad response must not replace the repaired copy.
+  objects.fail('wabt.js', 'corrupt');
+  await assert.rejects(
+    page.evaluate((url) => fetch(url, { cache: 'reload', credentials: 'omit' }), wabt),
+    /Failed to fetch/,
+  );
+  assert.equal(requests('wabt.js').length, 3);
+  await (await page.context().newCDPSession(page)).send('Network.clearBrowserCache');
+  objects.fail('wabt.js', '404');
+  await page.context().setOffline(true);
+  assert.ok((await page.reload()).fromServiceWorker());
+  await page.waitForSelector('#run:enabled');
+  await setSource(page, hello);
+  await run(page);
+  assert.match(await page.textContent('.result code'), /^\(module/);
+  assert.equal(requests('wabt.js').length, 3);
+});
+
 test('Split: corrupt WABT prevents offline installation and WAT without blocking ordinary Run', async (t) => {
   const page = await editor(t);
   objects.fail('wabt.js', 'corrupt');
