@@ -1,0 +1,6 @@
+baseURL = 'https://example.org/guide/'
+title = 'A first Nim program'
+disableKinds = ['taxonomy', 'term', 'RSS', 'sitemap']
+
+[markup.highlight]
+  noClasses = false

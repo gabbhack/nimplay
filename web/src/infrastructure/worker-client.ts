@@ -29,13 +29,15 @@ export function sdkWorkerBlob(files: Files, source: string) {
 
 // Worker termination is required even if a running WASM module stops yielding.
 export class WorkerClient {
-  private readonly worker: Worker;
+  readonly worker: Worker;
   private timer: number | undefined;
 
-  private constructor(files: Files | undefined) {
+  private constructor(files: Files | Blob | undefined) {
     if (typeof __NIMPLAY_SDK__ !== 'undefined') {
       if (!files) throw new WorkerUnavailableError();
-      const url = URL.createObjectURL(sdkWorkerBlob(files, __NIMPLAY_WORKER__));
+      const url = URL.createObjectURL(
+        files instanceof Blob ? files : sdkWorkerBlob(files, __NIMPLAY_WORKER__),
+      );
       try {
         this.worker = new Worker(url);
       } finally {
@@ -48,8 +50,8 @@ export class WorkerClient {
     }
   }
 
-  private static async run<A>(
-    files: Files | undefined,
+  static async run<A>(
+    files: Files | Blob | undefined,
     signal: AbortSignal,
     submit: (client: WorkerClient, finish: (result: A | Error) => void) => void,
   ) {
@@ -74,6 +76,16 @@ export class WorkerClient {
     }
   }
 
+  deadline(finish: (error: Error) => void, seconds = 30) {
+    this.timer = window.setTimeout(
+      () => finish(new WorkerTimeoutError(`Execution timed out after ${seconds} seconds.`)),
+      seconds * 1000,
+    );
+  }
+
+  // The formatter worker is disposable. Only the next explicit Format may bypass a bad HTTP response.
+  private static readonly retryFormat = new Set<string>();
+
   static format(source: string, signal: AbortSignal) {
     return this.run<string>(undefined, signal, (client, finish) => {
       const unavailable = () => finish(Error('Formatter unavailable.'));
@@ -82,10 +94,18 @@ export class WorkerClient {
       client.worker.onmessage = ({ data }: MessageEvent<unknown>) => {
         if (!isReply(data)) unavailable();
         else if (data.type === 'error') finish(Error(data.error));
-        else if (data.type === 'formatted') finish(data.output);
+        else if (data.type === 'formatter-integrity') {
+          if (data.reload) this.retryFormat.add(data.key);
+          else this.retryFormat.delete(data.key);
+        } else if (data.type === 'formatted') finish(data.output);
         else unavailable();
       };
-      client.worker.postMessage({ version: protocol, type: 'format', source } satisfies WorkerRequest);
+      client.worker.postMessage({
+        version: protocol,
+        type: 'format',
+        source,
+        retry: [...this.retryFormat],
+      } satisfies WorkerRequest);
     });
   }
 
@@ -105,11 +125,6 @@ export class WorkerClient {
       const fail = (message: string) => finish(Error(message));
       const incompatible = () =>
         finish(new WorkerProtocolError('Incompatible compiler worker. Reload the page.'));
-      const deadline = (seconds: number) =>
-        window.setTimeout(
-          () => finish(new WorkerTimeoutError(`Execution timed out after ${seconds} seconds.`)),
-          seconds * 1000,
-        );
       // Large GUI programs can embed several MiB in C. Extend only their startup.
       let startingDisplay = linux?.display;
       const large =
@@ -117,7 +132,7 @@ export class WorkerClient {
         packages &&
         packages.reduce((n, pkg) => n + pkg.files.reduce((sum, f) => sum + f.data.size, 0), 0) >=
           4 * 1024 * 1024;
-      client.timer = deadline(large ? 120 : 30);
+      client.deadline(finish, large ? 120 : 30);
       worker.onerror = (event) => {
         event.preventDefault();
         fail(event.message || 'Compiler worker stopped.');
@@ -151,7 +166,7 @@ export class WorkerClient {
               if (startingDisplay && data.stage === 'Running') {
                 startingDisplay = false;
                 clearTimeout(client.timer);
-                if (cases?.[0]?.expected !== undefined) client.timer = deadline(30);
+                if (cases?.[0]?.expected !== undefined) client.deadline(finish);
               }
               progress(data.stage);
               break;

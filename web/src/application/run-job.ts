@@ -4,13 +4,14 @@ import { WorkerClient, type Devices } from '../infrastructure/worker-client.ts';
 import type { RunInput } from '../workers/protocol.ts';
 import { Scheduler } from './scheduler.ts';
 
+declare const __NIMPLAY_SDK__: true;
 const device = globalThis.navigator as
   (Navigator & { deviceMemory?: number; userAgentData?: { mobile: boolean } }) | undefined;
 const serial =
   (device?.deviceMemory ?? Infinity) <= 4 ||
   device?.userAgentData?.mobile ||
   (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
-const scheduler = new Scheduler(serial ? 1 : 2);
+export const scheduler = new Scheduler(serial ? 1 : 2);
 export const jspi =
   typeof WebAssembly !== 'undefined' &&
   typeof Reflect.get(WebAssembly, 'Suspending') === 'function' &&
@@ -136,6 +137,12 @@ export abstract class CompilerTask {
             throw new CompilerFilesError(asError(cause).message, { cause });
           });
         signal.throwIfAborted();
+        if (typeof __NIMPLAY_SDK__ === 'undefined' && format === 'wat') {
+          const tool = await disassembler(this, signal);
+          signal.throwIfAborted();
+          files['wabt.js'] = tool;
+          transfer.push(tool);
+        }
         for (const layer of installation.layersFor(linux)) layer.verified = true;
         this.stage = 'Starting';
         this.update();
@@ -186,4 +193,23 @@ export class RunJob extends CompilerTask {
   get revision() {
     return this.installation.revision;
   }
+}
+
+// The shell owns WABT. A disposable worker can only take a private copy.
+async function disassembler(job: CompilerTask, signal: AbortSignal) {
+  const installation = job.installation;
+  const file = installation.store.source.editor?.wabt;
+  if (!file) throw new CompilerFilesError('WABT unavailable.');
+  if (!file.memory) {
+    try {
+      const [result] = await installation.download(job, [file], signal);
+      if (!result) throw Error('WABT unavailable.');
+      file.memory = result[1];
+    } catch (cause) {
+      throw new CompilerFilesError('Cannot download WABT. ' + asError(cause).message, { cause });
+    } finally {
+      file.release(job);
+    }
+  }
+  return file.memory.slice(0);
 }

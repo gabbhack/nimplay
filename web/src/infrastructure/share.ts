@@ -1,3 +1,4 @@
+import { encode, encoder, linkLimit, loneSurrogate } from '../domain/fragment.ts';
 import { archiveTools } from './fflate.ts';
 import { denseArray, linuxMode, optionalBoolean, optionalString, record } from '../workers/requests.ts';
 import { readProject, validateInputs, type ProjectState, type Pane } from '../domain/project.ts';
@@ -61,20 +62,11 @@ export function readSettings(value: unknown) {
   };
 }
 
-const linkLimit = 1900000;
 const payloadLimit = 8 * 1024 * 1024;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-const encoder = new TextEncoder();
-
 function bytes(value: string) {
   const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
   return Uint8Array.from(binary, (c) => c.charCodeAt(0));
-}
-
-function encode(data: Uint8Array) {
-  let binary = '';
-  for (let i = 0; i < data.length; i += 8192) binary += String.fromCharCode(...data.subarray(i, i + 8192));
-  return btoa(binary).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
 }
 
 const jsonBytes = (value: unknown) => encoder.encode(JSON.stringify(value));
@@ -230,9 +222,6 @@ function settings({ selected, flags, packages, locks }: ProjectState) {
   if (Object.keys(locks).length) payload += '&r=' + encodeJSON(locks);
   return payload;
 }
-
-// In Unicode mode a matched surrogate is unpaired. TextEncoder would replace it with U+FFFD.
-const loneSurrogate = /[\uD800-\uDFFF]/u;
 
 export async function shareURL(
   state: ProjectState,

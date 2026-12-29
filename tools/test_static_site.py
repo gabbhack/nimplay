@@ -1,0 +1,100 @@
+"""Check split output using the local distribution and no external network."""
+
+import hashlib
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+import static_site
+from common import ROOT
+
+ARTIFACTS = 'http://127.0.0.1:8951/artifacts/sha256/'
+SOURCES = 'https://example.org/releases/download/linux-1.0.0/'
+
+
+class SplitSite(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(dir=ROOT)
+        self.addCleanup(temp.cleanup)
+        self.output = Path(temp.name)
+        self.site = self.output / 'dist'
+        shutil.copytree(ROOT / 'dist', self.site, copy_function=os.link)
+
+    def test_inventory(self):
+        static_site.split(self.site, self.output, ARTIFACTS, SOURCES)
+        info = json.loads((self.output / 'inventory.json').read_bytes())
+        pages = self.output / 'pages-site'
+        objects = self.output / 'objects'
+        self.assertEqual(info['pageBytes'], sum(p.stat().st_size for p in pages.rglob('*') if p.is_file()))
+        shell = (pages / 'sw.js').read_text()
+        self.assertIn('const externalWabt = {"url": "' + ARTIFACTS, shell)
+        self.assertNotIn('compilers/wabt/wabt.js', shell.split('const externalWabt =')[0])
+        self.assertTrue((pages / '.nojekyll').is_file())
+        self.assertTrue((pages / 'compilers/fflate.js').is_file())
+        self.assertEqual(len([p for p in objects.rglob('*') if p.is_file()]), len(info['artifacts']))
+        for item in info['artifacts']:
+            path = objects / item['path']
+            data = path.read_bytes()
+            self.assertEqual(path.parent.name, hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(data), item['size'])
+            self.assertFalse(any((pages / 'compilers').rglob(path.name)))
+        page = (pages / 'compilers/linux/index.html').read_text()
+        for source in (self.site / 'compilers/linux/sources').iterdir():
+            self.assertIn(f'href="{SOURCES}{source.name}"', page)
+            self.assertTrue((self.output / 'linux-sources' / source.name).is_file())
+            self.assertFalse((pages / source.relative_to(self.site)).exists())
+
+    def test_unknown_file(self):
+        (self.site / 'compilers/private.js').touch()
+        with self.assertRaisesRegex(ValueError, 'Unclassified'):
+            static_site.split(self.site, self.output, ARTIFACTS, SOURCES)
+
+    def test_link(self):
+        (self.site / 'compilers/link').symlink_to('index.json')
+        with self.assertRaisesRegex(ValueError, 'link'):
+            static_site.split(self.site, self.output, ARTIFACTS, SOURCES)
+
+    def test_corrupt_bytes(self):
+        for relative in ('wabt/wabt.js', 'nimpretty/nimpretty.wasm', 'linux/sources/SHA256SUMS'):
+            with self.subTest(relative=relative):
+                path = self.site / 'compilers' / relative
+                path.unlink()
+                path.write_bytes(b'changed')
+                with self.assertRaises(ValueError):
+                    static_site.split(self.site, self.output, ARTIFACTS, SOURCES)
+                self.assertFalse((self.output / 'pages-site').exists())
+                path.unlink()
+                os.link(ROOT / 'dist/compilers' / relative, path)
+
+    def test_bad_catalog(self):
+        path = self.site / 'compilers/index.json'
+        original = path.read_bytes()
+        path.unlink()
+        for issue in ('conflict', 'traversal', 'omission'):
+            with self.subTest(issue=issue):
+                entries = json.loads(original)
+                if issue == 'conflict':
+                    entries[0]['files']['wasi.js']['size'] += 1
+                elif issue == 'traversal':
+                    entries[0]['files']['wasi.js']['folder'] = '..'
+                else:
+                    del entries[0]['files']['stdlib.json']
+                path.write_text(json.dumps(entries))
+                with self.assertRaises((ValueError, SystemExit)):
+                    static_site.split(self.site, self.output, ARTIFACTS, SOURCES)
+
+    def test_invalid_destinations(self):
+        for artifacts, sources in [
+            (ARTIFACTS, ''),
+            ('https://cdn.example.org/', SOURCES),
+            ('http://invalid.example.org/artifacts/sha256/', SOURCES),
+        ]:
+            with self.assertRaises(ValueError):
+                static_site.split(self.site, self.output, artifacts, sources)
+
+
+if __name__ == '__main__':
+    unittest.main()

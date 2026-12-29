@@ -1,17 +1,17 @@
 """Verify a signed SDK tree and optionally install it on a static host without replacing versions."""
 
 import argparse
-import base64
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
 import tempfile
 from pathlib import Path
 
-from build_sdk import VERSION, support_files, tag
+from build_sdk import VERSION, destinations, examples, manifest, sri, support_files, tag, validate_catalog
 
 
 def check(ok, message):
@@ -24,13 +24,15 @@ def inventory(root):
     for path in sorted(root.rglob('*')):
         check(not path.is_symlink(), f'Unexpected link: {path}')
         if not path.is_dir():
-            check(path.is_file() and path.stat().st_size, f'Invalid SDK file: {path}')
+            check(
+                path.is_file() and (path.stat().st_size or path == root / 'pages-site/.nojekyll'),
+                f'Invalid release file: {path}',
+            )
             files[path.relative_to(root)] = hashlib.sha256(path.read_bytes()).hexdigest()
     return files
 
 
-def verify(root, version, base, keyring):
-    release = Path('sdk') / version
+def signed_files(root, release, keyring):
     sums = release / 'SHA256SUMS'
     signature = release / 'SHA256SUMS.sig'
     # gpgv uses only the explicitly pinned keyring. Never import keys from the release.
@@ -40,6 +42,12 @@ def verify(root, version, base, keyring):
         f'{digest}  {path.as_posix()}\n' for path, digest in files.items() if path not in (sums, signature)
     )
     check(expected.encode() == (root / sums).read_bytes(), 'SDK contents do not match the signed checksums.')
+    return files
+
+
+def verify(root, version, bases, keyring):
+    release = Path('sdk') / version
+    files = signed_files(root, release, keyring)
     directory = root / release
     info = json.loads((directory / 'release.json').read_bytes())
     versions = info.get('nimVersions')
@@ -49,14 +57,47 @@ def verify(root, version, base, keyring):
         and all(isinstance(v, str) and VERSION.fullmatch(v) for v in versions),
         'Invalid SDK compiler versions.',
     )
-    for path in ('nimplay.min.d.ts', 'index.html', 'example.js', *support_files(versions)):
+    required = {
+        'release.json',
+        'SHA256SUMS',
+        'SHA256SUMS.sig',
+        'nimplay.min.js',
+        'nimplay.min.d.ts',
+        'snippet.txt',
+        'index.html',
+        'example.js',
+        *support_files(versions),
+    }
+    if 'schema' in info:
+        check(info['schema'] == 2, 'Unsupported SDK release schema.')
+        required.update(('nimplay-embed.min.js', 'embed-snippet.txt', 'embed.html'))
+    for path in required:
         check(release / path in files, f'Missing required SDK file: {path}')
-    js = (directory / 'nimplay.min.js').read_bytes()
-    url = f'{base}sdk/{version}/nimplay.min.js'
-    sri = 'sha384-' + base64.b64encode(hashlib.sha384(js).digest()).decode('ascii')
-    check(info['version'] == version and info['url'] == url, 'Unexpected SDK version or URL.')
-    check(info['integrity'] == sri and info['size'] == len(js), 'Unexpected SDK hash or size.')
-    check((directory / 'snippet.txt').read_text() == tag(url, sri), 'Unexpected installation snippet.')
+    base = bases['publicBase']
+    if 'schema' in info:
+        commit = info.get('commit')
+        check(isinstance(commit, str) and re.fullmatch('[a-f0-9]{40}', commit), 'Unexpected SDK commit.')
+        entries = info.get('catalog')
+        validate_catalog(entries)
+        expected = manifest(directory, version, bases, commit, entries)
+        check(info == expected, 'Unexpected SDK release manifest.')
+        for name, content in examples(expected):
+            required.add(name)
+            check(release / name in files, f'Missing required SDK file: {name}')
+            check((directory / name).read_bytes() == content.encode(), f'Unexpected SDK example: {name}')
+    else:
+        # Original SDK-only releases used relative artifacts and had no editor destination.
+        check(
+            bases['artifactBase'] == base + 'artifacts/sha256/' and bases['playgroundBase'] == base,
+            'Unexpected SDK-only release destinations.',
+        )
+        js = (directory / 'nimplay.min.js').read_bytes()
+        url = f'{base}sdk/{version}/nimplay.min.js'
+        check(info['version'] == version and info['url'] == url, 'Unexpected SDK version or URL.')
+        check(info['integrity'] == sri(js) and info['size'] == len(js), 'Unexpected SDK hash or size.')
+        check(
+            (directory / 'snippet.txt').read_text() == tag(url, sri(js)), 'Unexpected installation snippet.'
+        )
     artifacts = {}
     for item in info['artifacts']:
         path = Path(item['path'])
@@ -70,7 +111,8 @@ def verify(root, version, base, keyring):
         )
         artifacts[path] = digest
     check(
-        artifacts and all(p in artifacts or p.is_relative_to(release) for p in files), 'Unexpected SDK tree.'
+        artifacts and files.keys() == artifacts.keys() | {release / p for p in required},
+        'Unexpected SDK tree.',
     )
     return release, artifacts
 
@@ -114,12 +156,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('site', type=Path)
     parser.add_argument('--keyring', required=True, type=Path)
-    parser.add_argument('--version', required=True)
-    parser.add_argument('--public-base', required=True)
     parser.add_argument('--publish-to', type=Path, help='existing dedicated directory on a static host')
-    args = parser.parse_args()
-    if not VERSION.fullmatch(args.version):
-        parser.error('Expected an exact SDK version X.Y.Z')
+    args, bases = destinations(parser)
     site = args.site.resolve()
     keyring = args.keyring.resolve()
     check(keyring.is_file() and not keyring.is_relative_to(site), 'Use a separate trusted SDK keyring.')
@@ -131,10 +169,10 @@ def main():
         with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
             stage = Path(tmp) / 'candidate'
             shutil.copytree(site, stage, symlinks=True)
-            release, artifacts = verify(stage, args.version, args.public_base, keyring)
+            release, artifacts = verify(stage, args.version, bases, keyring)
             install(stage, dest, release, artifacts)
     else:
-        verify(site, args.version, args.public_base, keyring)
+        verify(site, args.version, bases, keyring)
     print(f'Verified SDK {args.version}')
 
 

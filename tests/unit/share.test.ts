@@ -169,3 +169,23 @@ void test('read original padded links, Directory pins and gzip projects', async 
     legacy,
   );
 });
+
+void test('Embed opens just the current source and exact compiler in the full editor', async () => {
+  const { programURL, linkLimit } = await import('../../web/src/domain/fragment.ts');
+  const root = 'https://play.invalid/tools/nim/';
+  for (const source of ['', 'echo 42', project.source, '\t\n\n', '😀'.repeat(10000)]) {
+    const url = new URL(programURL(root, source, '2.4.4'));
+    assert.equal(url.origin + url.pathname, root);
+    assert.equal(url.search, '');
+    assert.match(url.hash, /^#b=[A-Za-z0-9_-]*&v=2\.4\.4$/);
+    const state = await readLink(url.hash, 'fallback');
+    assert.equal(state.files.get('main.nim'), source);
+    assert.deepEqual(
+      state.selected.map(({ id }) => id),
+      ['2.4.4'],
+    );
+    assert.deepEqual(state.inputs, []);
+  }
+  assert.throws(() => programURL(root, 'a\ud800', '2.4.4'));
+  assert.throws(() => programURL(root + 'x'.repeat(linkLimit), '', '2.4.4'));
+});

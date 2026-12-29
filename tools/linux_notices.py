@@ -6,6 +6,7 @@ import re
 import shutil
 import tarfile
 from concurrent.futures import ThreadPoolExecutor
+from html import escape
 from xml.etree import ElementTree
 
 from common import BUILD, ROOT, fetch
@@ -183,8 +184,41 @@ def publish(folder, packages):
     with (output / 'SHA256SUMS').open('w') as sums:
         for path in files:
             print(hashlib.sha256(path.read_bytes()).hexdigest(), path.name, sep='  ', file=sums)
-    links = '\n'.join(f'<li><a href="sources/{p.name}" download>{p.name}</a></li>' for p in files)
+    source_page(folder, files)
+
+
+def source_page(folder, files, base='sources/', commit='master'):
+    links = '\n'.join(
+        f'<li><a href="{escape(base + p.name)}" download>{escape(p.name)}</a></li>' for p in files
+    )
     page = (ROOT / 'tools/linux-sources.html').read_text()
     (folder / 'index.html').write_text(
-        page.replace('<!-- files -->', links).replace('KERNEL_SHA256', KERNEL_SHA)
+        page.replace('<!-- files -->', links)
+        .replace('KERNEL_SHA256', KERNEL_SHA)
+        .replace('SOURCE_CHECKSUMS', escape(base + 'SHA256SUMS'))
+        .replace('SOURCE_COMMIT', commit)
     )
+
+
+def verified_sources(folder):
+    expected = {f'{name}-{commit}.tar.gz': digest for name, (_, commit, digest) in ARCHIVES.items()}
+    for line in PINS.read_text().splitlines():
+        digest, key, filename, *_ = line.split()
+        if key.split('@')[0] in HOSTED:
+            expected[filename] = digest
+    kernel = hashlib.sha256()
+    for part, file in enumerate(sorted(folder.glob(f'{KERNEL}.??'))):
+        if file.name != f'{KERNEL}.{part:02}':
+            raise ValueError(f'Unexpected Linux source part: {file}')
+        data = file.read_bytes()
+        kernel.update(data)
+        expected[file.name] = hashlib.sha256(data).hexdigest()
+    if kernel.hexdigest() != KERNEL_SHA:
+        raise ValueError('Linux kernel source does not match the pinned archive')
+    sums = ''.join(f'{digest}  {name}\n' for name, digest in sorted(expected.items()))
+    if (folder / 'SHA256SUMS').read_bytes() != sums.encode():
+        raise ValueError('Invalid Linux source checksums')
+    for name, digest in expected.items():
+        if hashlib.sha256((folder / name).read_bytes()).hexdigest() != digest:
+            raise ValueError(f'Invalid corresponding source: {name}')
+    return [folder / name for name in sorted(expected)]

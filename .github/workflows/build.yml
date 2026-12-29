@@ -12,6 +12,12 @@ on:
       sdk_public_base:
         description: 'Canonical HTTPS directory URL for this SDK release, with trailing slash'
         type: string
+      sdk_artifact_base:
+        description: 'Optional candidate HTTPS compiler directory ending in /artifacts/sha256/'
+        type: string
+      sdk_playground_base:
+        description: 'Optional candidate HTTPS Playground directory with trailing slash'
+        type: string
   schedule:
     - cron: '17 4 * * *'
 
@@ -29,6 +35,15 @@ jobs:
   check:
     runs-on: ubuntu-24.04
     steps:
+      - name: Require a complete SDK candidate dispatch on master
+        if: inputs.sdk_version || inputs.sdk_public_base || inputs.sdk_artifact_base || inputs.sdk_playground_base
+        env:
+          SDK_VERSION: ${{ inputs.sdk_version }}
+          SDK_BASE: ${{ inputs.sdk_public_base }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/master
+          test -n "$SDK_VERSION"
+          test -n "$SDK_BASE"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -216,19 +231,17 @@ jobs:
           if-no-files-found: error
           compression-level: 1
           retention-days: 1
-      - name: Assemble a standalone SDK from the same compiler catalog
+      - name: Assemble the SDK and Embed from the same compiler catalog
         env:
-          SDK_VERSION: ${{ inputs.sdk_version }}
-          SDK_BASE: ${{ inputs.sdk_public_base }}
+          SDK_VERSION: ${{ inputs.sdk_version || '0.0.0' }}
+          SDK_BASE: ${{ inputs.sdk_public_base || 'https://static.example.org/nimplay/' }}
+          ARTIFACT_BASE: ${{ inputs.sdk_artifact_base }}
+          PLAYGROUND_BASE: ${{ inputs.sdk_playground_base }}
         run: |
-          if [[ -z "$SDK_VERSION" && -z "$SDK_BASE" ]]; then
-            SDK_VERSION=0.0.0
-            SDK_BASE=https://static.example.org/nimplay/
-          else
-            test "$GITHUB_REF" = refs/heads/master
-            test -n "$SDK_VERSION" && test -n "$SDK_BASE"
-          fi
-          npm run build:sdk -- --release --version "$SDK_VERSION" --public-base "$SDK_BASE"
+          args=(--release --version "$SDK_VERSION" --public-base "$SDK_BASE")
+          if [[ -n "$ARTIFACT_BASE" ]]; then args+=(--artifact-base "$ARTIFACT_BASE"); fi
+          if [[ -n "$PLAYGROUND_BASE" ]]; then args+=(--playground-base "$PLAYGROUND_BASE"); fi
+          npm run build:sdk -- "${args[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sdk-site
@@ -297,6 +310,20 @@ jobs:
           name: sdk-site
           path: build/sdk-site
       - run: npm run test:sdk
+      - run: npm run test:embed
+      - run: npm run test:prepared
+      - name: Rehearse the split deployment with local objects and the same compilers
+        env:
+          NIMPLAY_ARTIFACT_BASE: http://127.0.0.1:8951/artifacts/sha256/
+          NIMPLAY_SOURCE_BASE: https://example.org/releases/download/linux-1.0.0/
+        run: |
+          mv dist build/previous
+          cp -R build/previous/compilers public/compilers
+          npm run build
+          python3 tools/test_static_site.py
+          python3 tools/test_assemble_releases.py
+          npm run test:split
+          NIMPLAY_PREVIOUS_SITE=build/previous NIMPLAY_SITE=build/pages-site npm run test:upgrade
 
   # Signing and publication use a separate trusted machine. Never handle a signing key here.
   sdk-candidate:
@@ -323,8 +350,8 @@ jobs:
           retention-days: 14
 
   deploy:
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && !inputs.sdk_version && !inputs.sdk_public_base
-    needs: [test, advisories]
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && !inputs.sdk_version && !inputs.sdk_public_base && !inputs.sdk_artifact_base && !inputs.sdk_playground_base
+    needs: [test, test-sdk, advisories]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

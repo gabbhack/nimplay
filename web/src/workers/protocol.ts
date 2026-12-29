@@ -28,7 +28,7 @@ export type WorkerRequest =
         project: RunInput;
       };
     }
-  | { version: typeof protocol; type: 'format'; source: string }
+  | { version: typeof protocol; type: 'format'; source: string; retry: string[] }
   | {
       version: typeof protocol;
       type: 'input';
@@ -40,3 +40,10 @@ export type WorkerRequest =
     };
 
 export const stages = ['Checking', 'Compiling', 'Optimizing', 'Starting display', 'Running'] as const;
+
+export interface RuntimeRequest {
+  version: typeof protocol;
+  type: 'prepared';
+  program: ArrayBuffer;
+  stdin: string;
+}

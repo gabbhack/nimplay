@@ -19,7 +19,7 @@ module.exports = ({ test, assert, open, run, setSource, nim, nimony }) => {
       assert.equal(await pane.locator('.result').textContent(), `Built main.wasm (${bytes.length} bytes).\n`);
       assert.doesNotMatch(await pane.locator('.wasm-bar span').textContent(), /Run/);
     }
-    assert.ok(!requests.some((url) => url.includes('/wabt/')));
+    assert.ok(!requests.some((url) => url.endsWith('/wabt.js')));
     if (nimony) {
       await page.click('#manage');
       const row = page.locator('#inventory .entry').filter({ hasText: 'Nimony' }).first();
@@ -30,11 +30,17 @@ module.exports = ({ test, assert, open, run, setSource, nim, nimony }) => {
   test('WAT disassembles the downloadable module without starting it', async (t) => {
     const engines = [nim, nimony].filter(Boolean);
     const page = await open(t, `#v=${engines.map((c) => c.id)}&f=${engines.map(() => 'wat')}`);
+    const requests = [];
+    page.on('request', (req) => {
+      if (req.url().endsWith('/wabt.js')) requests.push(req.url());
+    });
     await setSource(
       page,
       'when not declared(echo): import std/syncio\nvar items = [10, 20]\nvar i = 2\necho items[i]',
     );
     await run(page);
+    await run(page);
+    assert.equal(requests.length, 1);
     const wabt = await require('wabt')();
     for (const [i, engine] of engines.entries()) {
       const pane = page.locator('article').nth(i);

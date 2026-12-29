@@ -1,3 +1,4 @@
+import { utf16Column } from '../domain/position.ts';
 import type { Editor, Mode, TextMarker } from 'codemirror';
 import { asError } from '../application/run-job.ts';
 import { CodeMirror } from './codemirror.ts';
@@ -192,24 +193,11 @@ export function createEditor(host: HTMLElement, starter: string) {
     indexWords();
   });
 
-  // Nim counts bytes in UTF-8. Reject invalid locations rather than letting
-  // CodeMirror clamp them to an unrelated position in the editor.
   function position(file: string, line: number, column: number): SourceLocation | undefined {
     const doc = project.docs.get(file);
-    if (
-      !doc ||
-      !Number.isInteger(line) ||
-      line < 1 ||
-      line > doc.lineCount() ||
-      !Number.isInteger(column) ||
-      column < 1
-    )
-      return;
-    const bytes = new TextEncoder().encode(doc.getLine(line - 1));
-    const offset = column - 1;
-    if (offset > bytes.length || ((bytes[offset] ?? 0) & 0xc0) === 0x80) return;
-    const ch = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes.subarray(0, offset)).length;
-    return { file, line, column, ch };
+    if (!doc || !Number.isInteger(line) || line < 1 || line > doc.lineCount()) return;
+    const ch = utf16Column(doc.getLine(line - 1), column);
+    if (ch !== undefined) return { file, line, column, ch };
   }
 
   function sourceLocation(issue: Diagnostic, stderr: string) {

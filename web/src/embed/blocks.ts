@@ -1,0 +1,221 @@
+import { maxLength } from '../domain/project.ts';
+import { registerElement } from './element.ts';
+import { normalizeSource } from './source.ts';
+
+export interface Block {
+  pre: HTMLPreElement;
+  source: string;
+  version: string;
+  editable: boolean;
+  theme: 'auto' | 'light' | 'dark';
+  stdin: string;
+  example?: string;
+  expected?: string;
+  error?: string;
+}
+
+interface Controls {
+  host: HTMLElement;
+  destroy(): void;
+}
+
+const excluded =
+  '[data-nimplay-ignore], [inert], [contenteditable]:not([contenteditable=false i]), nim-play-controls';
+const unsupported = [
+  'mode',
+  'flags',
+  'packages',
+  'wasm',
+  'src',
+  'exercise',
+  'data-exercise',
+  'data-artifacts',
+];
+const numbered = '.ln, .lnt, .lineno, .linenos, .line-number, .line-numbers, [class*="codeLineNumber"]';
+
+function nimLanguage(pre: HTMLPreElement, code: Element) {
+  const markers = [pre, code];
+  const wrapper = pre.parentElement;
+  if (wrapper?.matches('div, figure')) {
+    markers.push(wrapper);
+    if (wrapper.matches('div.highlight') && wrapper.parentElement?.matches('div'))
+      markers.push(wrapper.parentElement);
+  }
+  let nim = false;
+  for (const element of markers) {
+    const languages = [...element.classList]
+      .filter((c) => /^lang(uage)?-/i.test(c))
+      .map((c) => c.slice(c.indexOf('-') + 1));
+    const data = element.getAttribute('data-lang');
+    if (data !== null) languages.push(data);
+    if (languages.length === 0) continue;
+    if (languages.some((lang) => lang.toLowerCase() !== 'nim')) return false;
+    if (element !== code && element !== pre && element.querySelectorAll('pre').length !== 1) return false;
+    nim = true;
+  }
+  return nim;
+}
+
+// Only one code island may supply the source. Whitespace outside it is layout.
+function extractSource(pre: HTMLPreElement, explicit: boolean) {
+  const codes = pre.querySelectorAll('code');
+  const code = codes[0];
+  if (codes.length > 1 || (!explicit && (!code || code.parentElement !== pre || !nimLanguage(pre, code))))
+    return;
+  const source = code ?? pre;
+  const parts: string[] = [];
+  const nodes = document.createTreeWalker(pre, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+    if (node instanceof Element) {
+      if (node.matches(excluded + ', [hidden], ' + numbered)) return;
+      if (node === code || node instanceof HTMLSpanElement) {
+        if (node.matches('[aria-hidden=true], .line-numbers-rows') && node.textContent) return;
+      } else if (node instanceof HTMLBRElement && source.contains(node)) parts.push('\n');
+      else return;
+    } else if (source.contains(node)) parts.push(node.textContent ?? '');
+    else if (node.textContent?.trim()) return;
+  }
+  return normalizeSource(parts.join(''));
+}
+
+export function snapshot(
+  pre: HTMLPreElement,
+  version: string,
+  observer?: MutationObserver,
+  editing = false,
+): Block | undefined {
+  if (pre.closest(excluded) || pre.parentElement?.closest('[hidden], pre') || (pre.hidden && !editing))
+    return;
+  const element = pre.closest('nim-play');
+  if (
+    element &&
+    (pre.parentElement !== element ||
+      element.parentElement?.closest('nim-play') ||
+      element.querySelectorAll('pre').length !== 1)
+  )
+    return;
+  const theme = element?.getAttribute('theme') ?? 'auto';
+  const block: Block = {
+    pre,
+    version: element?.getAttribute('version') ?? version,
+    editable: !element || element.hasAttribute('editable'),
+    theme: 'auto',
+    source: '',
+    stdin: '',
+  };
+  const example = pre.getAttribute('data-nim-example');
+  if (example !== null) block.example = example;
+  if (theme === 'light' || theme === 'dark' || theme === 'auto') block.theme = theme;
+  else block.error = 'Unsupported theme.';
+  if (unsupported.some((key) => element?.hasAttribute(key) || pre.hasAttribute(key)))
+    block.error = 'Unsupported NimPlay configuration.';
+  for (const key of ['stdin', 'expected'] as const) {
+    const templates = element?.querySelectorAll(`:scope > template[data-${key}]`);
+    if (!templates?.length) continue;
+    const template = templates[0];
+    if (
+      templates.length !== 1 ||
+      !(template instanceof HTMLTemplateElement) ||
+      template.matches('[data-stdin][data-expected]')
+    )
+      return;
+    const fragment = template.content;
+    observer?.observe(fragment, { characterData: true, childList: true, subtree: true });
+    const name = key === 'stdin' ? 'Standard input' : 'Expected output';
+    if ([...fragment.childNodes].some((node) => node.nodeType !== Node.TEXT_NODE))
+      block.error = name + ' must contain text only.';
+    block[key] = fragment.textContent;
+    if (block[key].length > maxLength) block.error = name + ' exceeds the length limit.';
+  }
+  try {
+    const source = extractSource(pre, !!element);
+    if (source === undefined) return;
+    block.source = source;
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    block.error = error.message;
+  }
+  return block;
+}
+
+function unchanged(a: Block, b: Block) {
+  return (
+    a.source === b.source &&
+    a.version === b.version &&
+    a.editable === b.editable &&
+    a.theme === b.theme &&
+    a.stdin === b.stdin &&
+    a.example === b.example &&
+    a.expected === b.expected &&
+    a.error === b.error
+  );
+}
+
+export function observeBlocks(auto: boolean, attach: (block: Block) => Controls, defaultVersion: string) {
+  const registry = new Map<HTMLPreElement, { block: Block; controls: Controls }>();
+  let pending = false;
+  function schedule() {
+    if (pending) return;
+    pending = true;
+    queueMicrotask(reconcile);
+  }
+
+  const explicit = registerElement(schedule);
+  const observer = new MutationObserver(schedule);
+  function reconcile() {
+    pending = false;
+    // Drop old template fragments and ignore our own control insertions.
+    observer.disconnect();
+    const seen = new Set<HTMLPreElement>();
+    function visit(pre: HTMLPreElement) {
+      const current = registry.get(pre);
+      const editing = pre.hidden && !!current?.controls.host.shadowRoot?.querySelector('[part=source]');
+      const block = snapshot(pre, defaultVersion, observer, editing);
+      if (!block) return;
+      seen.add(pre);
+      if (current && unchanged(current.block, block)) {
+        const { host } = current.controls;
+        if (pre.nextSibling !== host) pre.after(host);
+        return;
+      }
+      current?.controls.destroy();
+      registry.set(pre, { block, controls: attach(block) });
+    }
+    if (explicit) {
+      for (const pre of document.querySelectorAll<HTMLPreElement>('nim-play > pre')) visit(pre);
+    }
+    if (auto) {
+      for (const pre of document.querySelectorAll('pre')) {
+        if (!pre.closest('nim-play')) visit(pre);
+      }
+    }
+    for (const [pre, { controls }] of registry) {
+      if (seen.has(pre)) continue;
+      controls.destroy();
+      registry.delete(pre);
+    }
+    observer.observe(document, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributeFilter: [
+        'class',
+        'data-lang',
+        'data-nimplay-ignore',
+        'contenteditable',
+        'inert',
+        'hidden',
+        'aria-hidden',
+        'editable',
+        'version',
+        'theme',
+        'data-stdin',
+        'data-expected',
+        'data-nim-example',
+        ...unsupported,
+      ],
+    });
+  }
+  reconcile();
+  return reconcile;
+}

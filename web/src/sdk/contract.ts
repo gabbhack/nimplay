@@ -1,3 +1,4 @@
+import { allowedHost } from '../domain/hosting.ts';
 import { validateInputs } from '../domain/project.ts';
 import { stableVersion } from '../infrastructure/catalog.ts';
 import type { WorkerResult } from '../infrastructure/worker-replies.ts';
@@ -25,7 +26,7 @@ export function versionOf(options: unknown) {
   return version;
 }
 
-const sourceLimit = 1024 * 1024;
+export const sourceLimit = 1024 * 1024;
 export function runOptions(source: unknown, options: unknown = {}) {
   if (
     typeof source !== 'string' ||
@@ -50,23 +51,14 @@ export function runOptions(source: unknown, options: unknown = {}) {
   return { stdin, signal, onProgress: onProgress as RunOptions['onProgress'] };
 }
 
-function allowed(url: URL) {
-  return (
-    !url.username &&
-    !url.password &&
-    (url.protocol === 'https:' ||
-      (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))
-  );
-}
-
 export function artifactBase(src: string, override: string | null) {
   try {
     const script = new URL(src);
-    if (!allowed(script)) throw Error();
+    if (!allowedHost(script)) throw Error();
     if (override === null) return new URL('../../artifacts/sha256/', script);
     const base = new URL(override);
     // URL also normalizes missing slashes, which could silently change the requested directory.
-    if (!allowed(base) || !/^https?:\/\/[^?#\s]+\/$/i.test(override)) throw Error();
+    if (!allowedHost(base) || !/^https?:\/\/[^?#\s]+\/$/i.test(override)) throw Error();
     return base;
   } catch {
     throw new NimPlayError('UNAVAILABLE', 'NimPlay requires a valid HTTPS script and artifact directory.');

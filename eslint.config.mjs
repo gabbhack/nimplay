@@ -45,8 +45,15 @@ export default defineConfig(
   },
   {
     files: ['src/offline.js'],
-    // The site generator prepends both constants to the service worker.
-    languageOptions: { globals: { ...globals.serviceworker, files: 'readonly', revision: 'readonly' } },
+    // The site generator prepends these constants to the service worker.
+    languageOptions: {
+      globals: {
+        ...globals.serviceworker,
+        files: 'readonly',
+        revision: 'readonly',
+        externalWabt: 'readonly',
+      },
+    },
   },
   {
     files: ['**/*.{ts,svelte}'],

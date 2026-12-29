@@ -1,0 +1,233 @@
+"""Rehearse release retention with tiny local signed archives and disposable keys."""
+
+import base64
+import hashlib
+import json
+import os
+import subprocess
+import tarfile
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import build_sdk
+import linux_notices
+import release_sdk
+import static_site
+import wasi
+from assemble_releases import assemble, digest, extract, store_objects
+from build import metadata
+
+BASE = 'https://static.example.org/play/'
+CDN = 'https://cdn.example.org/artifacts/sha256/'
+SOURCES = 'https://example.org/releases/linux/'
+COMMIT = '4' * 40
+
+
+def write(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content)
+
+
+def fixture(root, version, kind, source):
+    sdk = kind == 'sdk'
+    dest = root / ('sdk/' + version if sdk else 'pages-site')
+    artifacts = root if sdk else root / 'objects'
+    files = {}
+    for name in ('nim.js', 'nim.data', 'nim.wasm', *wasi.FILES):
+        sha = hashlib.sha256((version + name).encode()).hexdigest()
+        path = artifacts / 'artifacts/sha256' / sha / name
+        write(path, version + name)
+        files.update(metadata(path.parent, [name]))
+    entry = dict(id='2.4.4', version='2.4.4', formats=[], engine='Nim', files=files)
+    if sdk:
+        for path in ('nimplay.min.d.ts', *build_sdk.support_files(['2.4.4'])):
+            write(dest / path, 'fixture')
+        write(dest / 'nimplay.min.js', build_sdk.banner(version, [entry]))
+        write(dest / 'nimplay-embed.min.js', build_sdk.banner(version, [entry], BASE))
+        info = build_sdk.manifest(
+            dest, version, dict(publicBase=BASE, artifactBase=CDN, playgroundBase=BASE), COMMIT, [entry]
+        )
+        write(dest / 'release.json', json.dumps(info))
+        for name, content in build_sdk.examples(info):
+            write(dest / name, content)
+        return dest, dict(version=version, playgroundBase=BASE, schema=2)
+    chunks = {
+        f'assets/{chunk}-xx.js' for chunk in ('index', 'format-worker', 'workspace', 'worker', 'share-v1')
+    }
+    chunks.add('assets/index-xx.css')
+    for file in static_site.page_files([entry], chunks, 'a b /package.apk'):
+        write(dest / file, version)
+    write(dest / 'compilers/linux/linux.sha256', 'a b /package.apk')
+    write(dest / 'compilers/index.json', json.dumps([entry]))
+    write(dest / '.nojekyll', '')
+    archive = root / 'linux-sources/archive'
+    write(archive, source)
+    write(archive.parent / 'SHA256SUMS', digest(archive) + '  archive\n')
+    linux_notices.source_page(dest / 'compilers/linux', [archive], SOURCES, COMMIT)
+    for name in ('nimpretty.js', 'nimpretty.wasm', 'wabt.js'):
+        path = artifacts / 'artifacts/sha256' / hashlib.sha256(name.encode()).hexdigest() / name
+        write(path, name)
+        files.update(metadata(path.parent, [name]))
+    fmt = {name: files[name] for name in ('nimpretty.js', 'nimpretty.wasm')}
+    write(dest / 'compilers/nimpretty/manifest.json', json.dumps(dict(files=fmt)))
+    wabt = files['wabt.js']['sha256']
+    static_site.offline(
+        dest,
+        dict(
+            url=CDN + wabt + '/wabt.js', integrity='sha256-' + base64.b64encode(bytes.fromhex(wabt)).decode()
+        ),
+    )
+    info = dict(
+        schema=1,
+        commit=COMMIT,
+        artifactBase=CDN,
+        sourceBase=SOURCES,
+        artifacts=build_sdk.artifacts([entry]),
+        pageBytes=sum((dest / p).stat().st_size for p in static_site.regular_files(dest)),
+    )
+    write(root / 'inventory.json', json.dumps(info))
+    return root, dict(sourceBase=SOURCES, schema=1)
+
+
+class Retention(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.archives = self.root / 'archives'
+        self.archives.mkdir()
+
+    def test_recovery(self):
+        env = dict(os.environ, GNUPGHOME=str(self.root))
+        self.addCleanup(subprocess.run, ['gpgconf', '--kill', 'gpg-agent'], env=env)
+
+        def gpg(*args):
+            return subprocess.check_output(['gpg', '--batch', '--no-options', *args], env=env)
+
+        gpg(
+            '--pinentry-mode',
+            'loopback',
+            '--passphrase',
+            '',
+            '--quick-generate-key',
+            'test@example.invalid',
+            'ed25519',
+            'sign',
+            '1d',
+        )
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root)
+        keyring = Path('keys.gpg')
+        keyring.write_bytes(gpg('--export', 'test@example.invalid'))
+
+        def record(version, kind, asset_id, source='source'):
+            root = self.root / (kind + version)
+            dest, fields = fixture(root, version, kind, source)
+            sums = dest / 'SHA256SUMS'
+            write(
+                sums,
+                ''.join(f'{sha}  {path.as_posix()}\n' for path, sha in release_sdk.inventory(root).items()),
+            )
+            gpg('--detach-sign', sums)
+            archive = self.root / 'release.tar'
+            with tarfile.open(archive, 'w') as tar:
+                for part in root.iterdir():
+                    tar.add(part, arcname=part.name)
+            sha = digest(archive)
+            archive.rename(self.archives / (sha + '.tar'))
+            return dict(
+                kind=kind,
+                commit=COMMIT,
+                assetId=asset_id,
+                archiveSha256=sha,
+                sumsSha256=digest(sums),
+                **fields,
+            )
+
+        records = [
+            record('1.0.0', 'editor', 1),
+            record('1.0.0', 'sdk', 2),
+            record('1.0.1', 'editor', 3),
+            record('1.0.1', 'sdk', 4),
+        ]
+        inventory = self.root / 'approved.json'
+        store = self.root / 'store'
+        data = dict(schema=1, publicBase=BASE, artifactBase=CDN, maxPagesBytes=5000000, maxObjectBytes=50000)
+
+        def restore(name, revision, pins):
+            write(inventory, json.dumps(dict(data, editor=revision['archiveSha256'], releases=pins)))
+            output = self.root / name
+            # A bare keyring name must resolve from the caller's directory, independent of GnuPG's home.
+            with patch.dict(os.environ, GNUPGHOME=str(self.archives)):
+                assemble(inventory, self.archives, output, keyring, digest(inventory), store)
+            return output
+
+        conflict = record('1.0.2', 'editor', 5, source='new sources')
+        with self.assertRaisesRegex(SystemExit, 'Conflicting Linux sources'):
+            restore('blocked', records[0], [*records, conflict])
+        self.assertFalse((self.root / 'blocked').exists())
+        self.assertFalse(store.exists())
+        first = restore('first', records[0], records[:2])
+        second = restore('second', records[2], records)
+        rollback = restore('rollback', records[0], records)
+        self.assertEqual((rollback / 'pages-site/index.html').read_text(), '1.0.0')
+        self.assertEqual((second / 'pages-site/index.html').read_text(), '1.0.1')
+        self.assertEqual(
+            release_sdk.inventory(rollback / 'pages-site/sdk'),
+            release_sdk.inventory(second / 'pages-site/sdk'),
+        )
+        self.assertEqual(
+            release_sdk.inventory(first / 'pages-site/sdk/1.0.0'),
+            release_sdk.inventory(second / 'pages-site/sdk/1.0.0'),
+        )
+        self.assertEqual(release_sdk.inventory(rollback / 'objects'), release_sdk.inventory(store))
+        with self.assertRaisesRegex(SystemExit, 'Stale'):
+            assemble(inventory, self.archives, self.root / 'stale', keyring, '0' * 64)
+        data['maxObjectBytes'] = 1
+        with self.assertRaisesRegex(SystemExit, 'Exceeded'):
+            restore('blocked', records[0], records)
+        cached = self.archives / (records[1]['archiveSha256'] + '.tar')
+        cached.write_text('broken cache')
+        with self.assertRaisesRegex(SystemExit, 'corrupt'):
+            restore('blocked', records[0], records)
+        cached.unlink()
+        with self.assertRaisesRegex(SystemExit, 'Missing'):
+            restore('blocked', records[0], records)
+        self.assertFalse((self.root / 'blocked').exists())
+
+    def test_unsafe_archives(self):
+        for i, name in enumerate(('../escape', '/absolute', 'link', 'duplicate')):
+            with tarfile.open(self.root / 'sample', 'w') as tar:
+                item = tarfile.TarInfo(name)
+                if name == 'link':
+                    item.type = tarfile.SYMTYPE
+                tar.addfile(item)
+                if name == 'duplicate':
+                    tar.addfile(item)
+            sha = digest(self.root / 'sample')
+            (self.root / 'sample').rename(self.archives / (sha + '.tar'))
+            with self.assertRaisesRegex(SystemExit, 'Invalid archive member'):
+                extract(self.archives, sha, self.root / str(i))
+
+    def test_interruption_and_conflict(self):
+        objects = self.root / 'objects'
+        store = self.root / 'store'
+        for name in ('a', 'b'):
+            write(objects / name, name)
+        hashes = release_sdk.inventory(objects)
+        with patch('os.link', side_effect=InterruptedError), self.assertRaises(InterruptedError):
+            store_objects(store, objects, hashes)
+        write(store / 'b', 'tampered')
+        with self.assertRaisesRegex(SystemExit, 'Conflict'):
+            store_objects(store, objects, hashes)
+        self.assertFalse((store / 'a').exists())
+        (store / 'b').unlink()
+        store_objects(store, objects, hashes)
+        store_objects(store, objects, hashes)
+        self.assertEqual(release_sdk.inventory(store), hashes)
+
+
+if __name__ == '__main__':
+    unittest.main()

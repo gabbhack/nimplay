@@ -1,7 +1,11 @@
+import { sha256 } from '../domain/digest.ts';
 import { readCatalog } from './catalog.ts';
-import { Installations, sha256, type Installation, type Update } from './installations.ts';
+import { Component, Installations, type Installation, type Update } from './installations.ts';
 
 export { Component, Installation, downloadSize, sizeOf, type Update } from './installations.ts';
+
+declare const __NIMPLAY_ARTIFACT_BASE__: string;
+declare const __NIMPLAY_WABT__: { size: number; sha256: string };
 
 // A digest in each cache key keeps rebuilds separate. Inventory reports
 // completeness; only loading and checking the bytes verifies an installation.
@@ -30,10 +34,18 @@ export async function catalog(update: Update) {
   if (!res.ok) throw Error('Compiler catalog unavailable. Build a compiler before serving NimPlay.');
   // The decoder may reorder keys. Older tabs hash the original JSON order.
   const entries: unknown = await res.json();
+  const artifacts = __NIMPLAY_ARTIFACT_BASE__;
+  const wabt = new Component(
+    'wabt.js',
+    new URL('wabt/wabt.js', base).href,
+    __NIMPLAY_WABT__,
+    update,
+    artifacts ? artifacts + __NIMPLAY_WABT__.sha256 + '/wabt.js' : undefined,
+  );
   const store = new Installations(readCatalog(entries), update, {
     base,
     cacheName,
-    editor: { revisionKey, cacheChanges },
+    editor: { revisionKey, cacheChanges, artifacts, wabt },
   });
   try {
     // Without cross-tab locking, keep downloads private to this tab.

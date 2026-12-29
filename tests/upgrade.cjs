@@ -1,4 +1,4 @@
-const { after } = require('node:test');
+const { after, before } = require('node:test');
 const { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync } = require('node:fs');
 const { resolve, join } = require('node:path');
 const { tmpdir } = require('node:os');
@@ -7,6 +7,43 @@ if (!process.env.NIMPLAY_PREVIOUS_SITE) throw Error('Set NIMPLAY_PREVIOUS_SITE t
 const previous = resolve(process.env.NIMPLAY_PREVIOUS_SITE);
 const current = resolve(__dirname, '..', process.env.NIMPLAY_SITE || 'dist');
 const changed = !readFileSync(join(previous, 'sw.js')).equals(readFileSync(join(current, 'sw.js')));
+
+// Each build records its own object destination. A recovered Pages tree
+// need not have the original builder's inventory.json alongside it.
+const bases = new Set();
+for (const build of [previous, current]) {
+  const match = /^const externalWabt = (\{.*\});$/m.exec(readFileSync(join(build, 'sw.js'), 'utf8'));
+  if (match) bases.add(new URL('../', JSON.parse(match[1]).url).href);
+}
+
+let objects;
+if (bases.size) {
+  const { startObjects } = require('./split-server.cjs');
+  before(async () => {
+    const local = [...bases].find((base) => base.startsWith('http://127.0.0.1:'));
+    objects = await startObjects({ artifactBase: local || 'http://127.0.0.1:0/artifacts/sha256/' });
+  });
+  after(() => objects?.close());
+}
+
+async function serveObjects(context) {
+  if (!objects) return;
+  // Keep the shipped bytes, CORS origin and browser cache keys intact.
+  // Never send a rehearsal request to the actual release host.
+  await context.route(/^https?:/, async (route) => {
+    const url = route.request().url();
+    if (url.startsWith(fixtures.url)) return route.continue();
+    const base = [...bases].find((base) => url.startsWith(base));
+    if (!base) return route.abort();
+    if (base === objects.base) return route.continue();
+    const response = await context.request.get(objects.base + url.slice(base.length));
+    try {
+      await route.fulfill({ response });
+    } finally {
+      await response.dispose();
+    }
+  });
+}
 
 // Serve each complete release at the same origin, without changing either build.
 const dir = mkdtempSync(join(tmpdir(), 'nimplay-upgrade-'));
@@ -18,7 +55,9 @@ function publish(build) {
 }
 publish(previous);
 process.env.NIMPLAY_SITE = site;
-const { test, assert, open, run, source, setSource, sharedProject } = require('./fixtures.cjs');
+const fixtures = require('./fixtures.cjs');
+const { test, assert, run, source, setSource, sharedProject } = fixtures;
+const open = (t, fragment) => fixtures.open(t, fragment, { configure: serveObjects });
 
 const pins = { greeting: 'a'.repeat(40) };
 const pinned = '#b=&p=greeting&r=' + Buffer.from(JSON.stringify(pins)).toString('base64url');
@@ -56,7 +95,7 @@ function runFiles(build) {
   assert.ok(nim, 'Both sites need Nim ' + compiler);
   return Object.entries(nim.files)
     .filter(([name]) => name !== 'stdlib.json')
-    .map(([name, meta]) => `compilers/${meta.folder || compiler}/${name}?v=${meta.sha256}`);
+    .map(([name, meta]) => `${meta.sha256}/${name}`);
 }
 
 async function runProgram(page) {
@@ -152,8 +191,11 @@ test('Offline: upgrade and rollback preserve open tabs, drafts, saved projects a
     const probe = await context.newPage();
     const downloads = [];
     probe.on('request', (req) => {
-      const path = req.url().slice(url.length);
-      if (path.startsWith('compilers/') && path.includes('?v=')) downloads.push(path);
+      const { pathname, searchParams } = new URL(req.url());
+      const name = pathname.split('/').at(-1);
+      if (pathname.includes('/artifacts/sha256/')) downloads.push(pathname.split('/').slice(-2).join('/'));
+      else if (pathname.includes('/compilers/') && searchParams.has('v'))
+        downloads.push(searchParams.get('v') + '/' + name);
     });
     await offlinePage(probe, url + program, to);
     assert.deepEqual(downloads, []);
@@ -214,7 +256,7 @@ for (const mixed of legacyRegistry ? [false, true] : [false]) {
       'https://raw.githubusercontent.com/nim-lang/packages/master/packages.json',
       JSON.stringify(registry),
     );
-    await context.route(/^https:\/\//, (route) => {
+    await context.route(/^https:\/\/(api\.github\.com|raw\.githubusercontent\.com)\//, (route) => {
       const file = files.get(route.request().url());
       return route.fulfill({
         status: file ? 200 : 404,

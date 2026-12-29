@@ -7,6 +7,17 @@ async function save() {
   const requests = Object.entries(files).map(
     ([path, integrity]) => new Request(scope + path, { integrity, cache: 'reload' }),
   );
+  if (externalWabt) {
+    requests.push(
+      new Request(externalWabt.url, {
+        integrity: externalWabt.integrity,
+        mode: 'cors',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        redirect: 'error',
+      }),
+    );
+  }
   const cache = await caches.open(cacheName);
   await cache.addAll(requests);
 }
@@ -40,9 +51,16 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET' || !request.url.startsWith(scope)) return;
+  if (request.method !== 'GET') return;
+  if (request.url === externalWabt?.url) {
+    if (request.cache !== 'reload')
+      event.respondWith(caches.match(request, { cacheName }).then((hit) => hit || fetch(request)));
+    return;
+  }
+  if (!request.url.startsWith(scope)) return;
   const path = request.url.slice(scope.length).split(/[?#]/, 1)[0] || 'index.html';
   // Compiler downloads and the formatter manage their own verified caches.
-  if (!Object.hasOwn(files, path)) return;
+  if (!Object.hasOwn(files, path) || (path === 'compilers/wabt/wabt.js' && request.cache === 'reload'))
+    return;
   event.respondWith(caches.match(scope + path, { cacheName }).then((hit) => hit || fetch(request)));
 });

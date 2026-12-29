@@ -138,6 +138,14 @@ Select the Nim logo to open the current edited example in a full playground.
 The query options are `?embed=1&theme=light` or `?embed=1&theme=dark`. Keep
 the project fragment after the query.
 
+### Run code fences in an article
+
+Add one [NimPlay Embed](EMBED.md) script to the layout to give existing Nim
+fences Run, Stop, Edit, Copy and Open in NimPlay. The article remains readable
+if the script fails. A prepared example can run with new input without a
+compiler download. Try the [Hugo article](examples/blog/README.md) locally.
+The public SDK and Embed release is pending verification.
+
 ### Headless SDK for blogs and sites
 
 Use the [Headless SDK](SDK.md) to run a single Nim file from your own controls.
@@ -598,6 +606,10 @@ Generated files under `build/`, `public/compilers/` and `dist/` are ignored.
 The compiler download is not part of the initial page load.
 
 ### Release and rollback
+
+For a split-host build, immutable objects and signed version recovery see
+[Split hosting and recovery](RELEASES.md). The following procedure applies
+to the current single-host editor deployment.
 
 CI uploads `dist/` once and uses that same artifact for testing and publication.
 Before replacing a site, keep its complete release. The previous `gh-pages`

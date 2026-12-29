@@ -16,7 +16,8 @@ const nimony = packages.find((p) => p.engine === 'Nimony');
 let server, browser, url;
 
 before(async () => {
-  server = spawn('python3', ['-u', '-m', 'http.server', '0', '--bind', '127.0.0.1', '--directory', root], {
+  const mount = process.env.NIMPLAY_TEST_MOUNT || root;
+  server = spawn('python3', ['-u', '-m', 'http.server', '0', '--bind', '127.0.0.1', '--directory', mount], {
     stdio: ['ignore', 'pipe', 'ignore'],
   });
   const [message] = await Promise.race([
@@ -33,8 +34,9 @@ after(async () => {
   await browser?.close();
 });
 
-async function open(t, fragment = '', { memory, touch = false } = {}) {
+async function open(t, fragment = '', { memory, touch = false, configure } = {}) {
   const context = await browser.newContext({ hasTouch: touch });
+  await configure?.(context);
   if (workspace)
     await context.addInitScript((path) => {
       window.workspace = path;

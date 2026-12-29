@@ -3,20 +3,30 @@
 import base64
 import hashlib
 import json
+import os
+import re
 import shutil
 import subprocess
+import tempfile
+from pathlib import Path
 
-from common import ROOT
+import build_sdk
+import linux_notices
+import release_sdk
+import wasi
+from build import metadata, run
+from common import BUILD, ROOT
 
 
-def offline(site):
+def offline(site, external_wabt=None):
     paths = [
         'index.html',
         'manifest.webmanifest',
         'compilers/index.json',
         'compilers/fflate.js',
-        'compilers/wabt/wabt.js',
     ]
+    if not external_wabt:
+        paths.append('compilers/wabt/wabt.js')
     for folder in ('assets', 'codemirror'):
         paths.extend(
             path.relative_to(site).as_posix() for path in (site / folder).rglob('*') if path.is_file()
@@ -25,13 +35,22 @@ def offline(site):
     for path in sorted(paths):
         digest = hashlib.sha256((site / path).read_bytes()).digest()
         files[path] = 'sha256-' + base64.b64encode(digest).decode()
-    script = f'const files = {json.dumps(files, indent=2)};\n' + (ROOT / 'src/offline.js').read_text()
+    script = (
+        f'const files = {json.dumps(files, indent=2)};\n'
+        f'const externalWabt = {json.dumps(external_wabt)};\n' + (ROOT / 'src/offline.js').read_text()
+    )
     revision = hashlib.sha256(script.encode()).hexdigest()
     (site / 'sw.js').write_text(f'const revision = "{revision}";\n' + script)
 
 
 def build():
     public = ROOT / 'public'
+    base = os.environ.get('NIMPLAY_ARTIFACT_BASE')
+    sources = os.environ.get('NIMPLAY_SOURCE_BASE')
+    if base is not None or sources is not None:
+        regular_files(public)
+        if not base or not sources:
+            raise ValueError('Set both NIMPLAY_ARTIFACT_BASE and NIMPLAY_SOURCE_BASE for a split build')
     dest = ROOT / 'dist'
     for name in ('compilers', 'codemirror'):
         shutil.copytree(public / name, dest / name, dirs_exist_ok=True)
@@ -58,3 +77,188 @@ def build():
         )
         path.write_bytes(header + output)
     offline(dest)
+
+    if base:
+        split(dest, BUILD, base, sources)
+
+
+def regular_files(root):
+    paths = set()
+    for path in root.rglob('*'):
+        if path.is_symlink() or not (path.is_dir() or path.is_file()):
+            raise ValueError(f'Unexpected link or special file: {path}')
+        if path.is_file():
+            paths.add(path.relative_to(root).as_posix())
+    return paths
+
+
+def page_files(entries, paths, linux_pins):
+    allowed = {
+        'index.html',
+        'manifest.webmanifest',
+        'CNAME',
+        'LICENSE',
+        'THIRD-PARTY-NOTICES.md',
+        'assets/logo.svg',
+        'assets/logo_bw.png',
+        'codemirror/lib/codemirror.js',
+        'codemirror/lib/codemirror.css',
+        'codemirror/mode/nim/nim.js',
+        'compilers/index.json',
+        'compilers/fflate.js',
+        'compilers/LICENSE-fflate',
+        'compilers/wabt/LICENSE-wabt',
+        'compilers/nimpretty/manifest.json',
+        *(
+            f'compilers/nimpretty/{name}'
+            for name in ['copying.txt', 'LICENSE-emscripten', 'LICENSE-musl', 'LICENSE-nimony']
+        ),
+        *(f'compilers/wasi/{name}' for name in wasi.NOTICES),
+        *(f'compilers/wasi/wasi-libc/{name}' for name in wasi.LIBC_NOTICES),
+    }
+    for entry in entries:
+        license_file = 'copying.txt' if entry['engine'] == 'Nim' else 'license.txt'
+        allowed.add(f'compilers/{entry["id"]}/{license_file}')
+    for chunk in ('index', 'format-worker', 'worker', 'workspace', 'share-v1'):
+        for ext in ('js', 'css') if chunk == 'index' else ('js',):
+            matches = [p for p in paths if re.fullmatch(rf'assets/{chunk}-[a-zA-Z0-9_-]+\.{ext}', p)]
+            if len(matches) != 1:
+                raise ValueError(f'Expected one {chunk} {ext} asset')
+            allowed.update(matches)
+    for name in (
+        'THIRD-PARTY-NOTICES.txt',
+        'linux.sha256',
+        'linux-sources.sha256',
+        'libglvnd-LICENSE',
+        'unkernel-LICENSE',
+        'unkernel-LICENSE-MIT',
+        'unkernel-THIRD-PARTY.md',
+        'wland-LICENSE',
+    ):
+        allowed.add('compilers/linux/' + name)
+    for line in linux_pins.splitlines():
+        archive = Path(line.split()[2])
+        allowed.add('compilers/linux/' + archive.name + ('.plist' if archive.suffix == '.xbps' else '.txt'))
+    return allowed
+
+
+def catalog_paths(compilers, entries):
+    paths = {}
+
+    def include(folder, files):
+        for name, info in files.items():
+            source = info.get('folder', folder)
+            if not all(re.fullmatch(r'[\w-][\w.-]*', part, re.ASCII) for part in (name, source)):
+                raise ValueError(f'Unexpected component path: {source}/{name}')
+            relative = f'{source}/{name}'
+            pin = {'size': info['size'], 'sha256': info['sha256']}
+            if paths.setdefault(relative, pin) != pin:
+                raise ValueError(f'Conflicting metadata for {relative}')
+
+    if len({entry['id'] for entry in entries}) != len(entries):
+        raise ValueError('Duplicate compiler IDs')
+    for entry in entries:
+        folder = entry['id']
+        if not re.fullmatch(r'[\w-][\w.-]*', folder, re.ASCII):
+            raise ValueError('Unexpected compiler ID')
+        include(folder, entry['files'])
+        include('linux', entry.get('linux', {}))
+    formatter = json.loads((compilers / 'nimpretty/manifest.json').read_bytes())['files']
+    if set(formatter) != {'nimpretty.js', 'nimpretty.wasm'} or any(
+        'folder' in item for item in formatter.values()
+    ):
+        raise ValueError('Incomplete formatter manifest')
+    include('nimpretty', formatter)
+    return paths
+
+
+def components(compilers, entries):
+    paths = catalog_paths(compilers, entries)
+    for entry in entries:
+        folder = entry['id']
+        package = json.loads((compilers / folder / 'package.json').read_bytes())
+        if any(entry['files'].get(name) != pin for name, pin in package['files'].items()):
+            raise ValueError(f'Incomplete compiler manifest: {folder}')
+    paths['wabt/wabt.js'] = metadata(ROOT / 'node_modules/wabt', ['index.js'])['index.js']
+    objects = {}
+    for relative, pin in paths.items():
+        path = compilers / relative
+        if not path.is_file() or metadata(path.parent, [path.name])[path.name] != pin:
+            raise ValueError(f'Invalid component: {relative}')
+        objects[f'artifacts/sha256/{pin["sha256"]}/{path.name}'] = path
+    for item in build_sdk.artifacts(build_sdk.catalog(False, compilers)):
+        if item['path'] not in objects:
+            raise ValueError(f'Missing editor object: {item["path"]}')
+    return paths, objects
+
+
+def split(site, output, base, source_base):
+    if not build_sdk.canonical_bases(base, loopback=True) or not base.endswith('/artifacts/sha256/'):
+        raise ValueError('Expected a canonical artifact directory ending in /artifacts/sha256/')
+    if not build_sdk.canonical_bases(source_base):
+        raise ValueError('Expected a canonical HTTPS source release directory')
+    paths = regular_files(site)
+    compilers = site / 'compilers'
+    entries = json.loads((compilers / 'index.json').read_bytes())
+    allowed = page_files(entries, paths, (ROOT / 'tools/linux.sha256').read_text())
+    local, objects = components(compilers, entries)
+    linux = compilers / 'linux'
+    archives = linux_notices.verified_sources(linux / 'sources')
+    excluded = {
+        'sw.js',
+        'compilers/linux/index.html',
+        'compilers/linux/sources/SHA256SUMS',
+        *(f'compilers/{entry["id"]}/package.json' for entry in entries),
+        *(f'compilers/{name}' for name in local),
+        *(path.relative_to(site).as_posix() for path in archives),
+    }
+    if allowed & excluded:
+        raise ValueError('Pages assets overlap with compiler components')
+    if unexpected := paths - allowed - excluded:
+        raise ValueError(f'Unclassified site files: {sorted(unexpected)}')
+    if missing := (allowed | excluded) - paths:
+        raise ValueError(f'Missing site files: {sorted(missing)}')
+    commit = run('git', 'rev-parse', 'HEAD', capture_output=True, text=True).stdout.strip()
+    output.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output) as temp:
+        stage = Path(temp)
+        pages = stage / 'pages-site'
+        for path in sorted(allowed):
+            (pages / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(site / path, pages / path)
+        (pages / '.nojekyll').touch()
+        shutil.copytree(linux / 'sources', stage / 'linux-sources')
+        linux_notices.source_page(pages / 'compilers/linux', archives, source_base, commit)
+        digest = local['wabt/wabt.js']['sha256']
+        offline(
+            pages,
+            {
+                'url': base + digest + '/wabt.js',
+                'integrity': 'sha256-' + base64.b64encode(bytes.fromhex(digest)).decode(),
+            },
+        )
+        artifacts = []
+        for path, source in sorted(objects.items()):
+            dest = stage / 'objects' / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, dest)
+            artifacts.append({'path': path, **local[source.relative_to(compilers).as_posix()]})
+        info = {
+            'schema': 1,
+            'commit': commit,
+            'artifactBase': base,
+            'sourceBase': source_base,
+            'artifacts': artifacts,
+            'pageBytes': sum((pages / path).stat().st_size for path in regular_files(pages)),
+        }
+        (stage / 'inventory.json').write_text(json.dumps(info, indent=2) + '\n')
+        hashes = release_sdk.inventory(stage)
+        (stage / 'SHA256SUMS').write_text(
+            ''.join(f'{digest}  {path.as_posix()}\n' for path, digest in hashes.items())
+        )
+        for path in ('linux-sources', 'objects', 'pages-site', 'inventory.json', 'SHA256SUMS'):
+            target = output / path
+            if target.is_dir():
+                shutil.rmtree(target)
+            (stage / path).replace(target)
+        print(f'Split site: {info["pageBytes"]:,} Pages bytes, {len(objects)} objects')

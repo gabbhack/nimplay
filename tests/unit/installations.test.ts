@@ -194,3 +194,24 @@ void test('SDK cancellation waits for the cache write and rollback', { timeout: 
   });
   assert.equal(file.cached, false);
 });
+
+void test('Only a failed immutable component bypasses the HTTP cache on explicit retry', async (t) => {
+  const [nim] = install();
+  const bad = nim?.files[0],
+    good = nim?.files[1];
+  assert.ok(bad && good);
+  const modes: unknown[] = [];
+  t.mock.method(globalThis, 'fetch', (_url: string, options: RequestInit) => {
+    modes.push(options.cache);
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.referrerPolicy, 'no-referrer');
+    assert.equal(options.redirect, 'error');
+    return Promise.resolve(new Response(modes.length === 1 ? 'bad' : 'abc'));
+  });
+  const signal = new AbortController().signal;
+  await assert.rejects(bad.download(signal), IntegrityError);
+  await good.download(signal);
+  await bad.download(signal);
+  await bad.download(signal);
+  assert.deepEqual(modes, ['default', 'default', 'reload', 'default']);
+});

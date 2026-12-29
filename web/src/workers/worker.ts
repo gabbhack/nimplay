@@ -1,3 +1,4 @@
+import { account, bytesWritten, limitMessage, maxBytes, preview, stream } from './output.ts';
 import { readLibrary } from '../domain/compiler.ts';
 import { resourcePath, resourceKind } from '../domain/package-resources.ts';
 import { ansiColor, protocol, type RunInput } from './protocol.ts';
@@ -32,34 +33,6 @@ const encoder = new TextEncoder();
 const tccPathLimit = 1023;
 const tccPathError = `Linux TinyCC paths must fit in ${tccPathLimit} bytes including /packages/<name>/.`;
 const diagnostics: WorkerResult['diagnostics'][number][] = [];
-const maxBytes = 256 * 1024;
-const limitMessage = 'Output limit reached (256 KiB)';
-let bytesWritten = 0;
-
-function account(bytes: number) {
-  bytesWritten += bytes;
-  if (bytesWritten > maxBytes) throw Error(limitMessage);
-}
-
-// Decode each stream once. A UTF-8 sequence can span multiple writes, even
-// when the program writes to the other descriptor between them.
-function stream() {
-  const data = new Uint8Array(maxBytes);
-  let length = 0;
-  return {
-    put: (byte: number) => {
-      account(1);
-      data[length++] = byte;
-    },
-    write: (bytes: Uint8Array) => {
-      account(bytes.byteLength);
-      data.set(bytes, length);
-      length += bytes.byteLength;
-    },
-    text: () => decoder.decode(data.subarray(0, length)),
-    preview: () => preview(data.subarray(0, length)),
-  };
-}
 const stdout = stream(),
   stderr = stream();
 
@@ -84,28 +57,6 @@ function factory(files: Files, name: string) {
 async function unpack(data: ArrayBuffer) {
   const zipped = new Blob([data]).stream();
   return new Response(zipped.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-}
-
-// NIF and stdout can contain arbitrary bytes. Replacement characters would
-// make different byte streams look identical to a comparison.
-function preview(bytes: Uint8Array): Output {
-  try {
-    const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-    return { output: strict.decode(bytes) };
-  } catch (error) {
-    if (!(error instanceof TypeError)) throw error;
-  }
-  // Escape backslashes too so literal escape sequences stay distinguishable.
-  const escapes = Array.from({ length: 256 }, (_, byte) => {
-    const char = String.fromCharCode(byte);
-    if (char === '\\') return '\\\\';
-    return /[\t\n -~]/.test(char) ? char : '\\x' + byte.toString(16).toUpperCase().padStart(2, '0');
-  });
-  let output = '';
-  for (let i = 0; i < bytes.length; i += 8192) {
-    output += Array.from(bytes.subarray(i, i + 8192), (byte) => escapes[byte]).join('');
-  }
-  return { output, escaped: true };
 }
 
 // Generated files can include the entire JS runtime. Keep them separate
@@ -276,6 +227,7 @@ const linksWasm = (format: string) => ['run', 'wasm', 'wat'].includes(format);
 const runtime: { -readonly [K in keyof WorkerResult]?: WorkerResult[K] } = {};
 let started: number;
 async function runWasm(
+  files: Files,
   bytes: Bytes,
   format: string,
   execute: (module: WebAssembly.Module) => Promise<number>,
@@ -293,7 +245,7 @@ async function runWasm(
     return 0;
   }
   if (!self.headless && format === 'wat') {
-    importScripts('../compilers/wabt/wabt.js');
+    loadScript(files, 'wabt');
     const wabt = await self.WabtModule();
     const binary = wabt.readWasm(bytes, { readDebugNames: true });
     try {
@@ -425,7 +377,7 @@ async function runNim(job: Job) {
   const clang = await WebAssembly.compile(await unpack(component(files, 'clang.wasm.gz')));
   const lld = await WebAssembly.compile(await unpack(component(files, 'lld.wasm.gz')));
   const bytes = await self.nimWasi.build(clang, lld, sysroot, sources, stderr.write, options.opt);
-  return runWasm(bytes, format, (module) =>
+  return runWasm(files, bytes, format, (module) =>
     runCases((input, write) => self.nimWasi.run(module, write, stderr.write, input), project.cases),
   );
 }
@@ -655,7 +607,7 @@ async function runNimony({
   }
   const { fs } = await stage('jorogumo', ['w', ...platform, '-o:main.wasm', input], artifacts);
   if (format === 'run' && project.cases?.length) runtime.inputIgnored = true;
-  return runWasm(fs.readFile('main.wasm'), format, runStandalone);
+  return runWasm(files, fs.readFile('main.wasm'), format, runStandalone);
 }
 
 function entryPoint(value: unknown): value is () => void {

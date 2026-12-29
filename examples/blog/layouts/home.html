@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ .Site.Title }}</title>
+    {{ readFile "tag.html" | safeHTML }}
+  </head>
+  <body>
+    <main>
+      <h1>{{ .Site.Title }}</h1>
+      {{ .Content }}
+    </main>
+  </body>
+</html>

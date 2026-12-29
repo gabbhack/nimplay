@@ -1,10 +1,11 @@
+import { waitFor } from '../application/abort.ts';
 import type { CompilerSpec, CompilerFile } from '../domain/compiler.ts';
 import { CompilerTask, DownloadFailure, asError, mb } from '../application/run-job.ts';
 import type { RunInput } from '../workers/protocol.ts';
 import { IntegrityError, readSdkCatalog } from './catalog.ts';
 
-export { IntegrityError };
-export class DigestError extends Error {}
+import { DigestError, readVerified, remoteOptions } from './artifacts.ts';
+export { DigestError, IntegrityError };
 
 type Layer = NonNullable<CompilerFile['layer']>;
 export type Update = (event?: 'progress') => void;
@@ -16,22 +17,6 @@ type LayerSpec = {
   layer: Layer;
   files: CompilerSpec['files'];
 };
-
-// Cache Storage has no abort parameter. Only abandon reads, never a write or its rollback.
-function cacheRead<T>(request: Promise<T>, signal?: AbortSignal) {
-  if (!signal) return request;
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(asError(signal.reason));
-    if (signal.aborted) abort();
-    else signal.addEventListener('abort', abort, { once: true });
-    void request.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
-  });
-}
-
-export async function sha256(bytes: BufferSource) {
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  return Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('');
-}
 
 // A shared SDK component is the same object in every compiler that uses it.
 // Count its bytes once, not once per pane or per entry in the manager.
@@ -50,7 +35,11 @@ export function downloadSize(
   }[],
 ) {
   return sizeOf(
-    panes.map(({ compiler, format, linux }) => ({ files: compiler.installation.filesFor(format, linux) })),
+    panes.map(({ compiler: { installation }, format, linux }) => {
+      const files = installation.filesFor(format, linux);
+      const wabt = installation.store.source.editor?.wabt;
+      return { files: format === 'wat' && wabt ? [...files, wabt] : files };
+    }),
     true,
   );
 }
@@ -58,7 +47,12 @@ export function downloadSize(
 interface Source {
   base: URL;
   cacheName: string;
-  editor?: { revisionKey: string; cacheChanges: BroadcastChannel | undefined };
+  editor?: {
+    revisionKey: string;
+    cacheChanges: BroadcastChannel | undefined;
+    artifacts: string;
+    wabt: Component;
+  };
 }
 
 // The SDK already holds the catalog. A lookup for an unknown release should
@@ -113,7 +107,7 @@ export class Installations {
       // Only SDK installations defer their first cache access until Run.
       signal?.throwIfAborted();
       try {
-        this.cache = 'locks' in navigator ? await cacheRead(caches.open(cacheName), signal) : null;
+        this.cache = 'locks' in navigator ? await waitFor(caches.open(cacheName), signal) : null;
       } catch {
         signal?.throwIfAborted();
         this.cache = null;
@@ -134,7 +128,7 @@ export class Installations {
       for (const file of this.files.values()) file.cached = false;
       return false;
     }
-    const keys = new Set((await cacheRead(cache.keys(), signal)).map((req) => req.url));
+    const keys = new Set((await waitFor(cache.keys(), signal)).map((req) => req.url));
     for (const file of this.files.values()) file.cached = keys.delete(file.url);
     if (!editor) return true;
     // If deletion leaves only SDK files, keep them removable on the last
@@ -225,10 +219,11 @@ export class Component {
   cached = false;
   bytes = 0;
 
-  private readonly sdk: boolean;
+  private readonly remote: string | undefined;
+  private reload = false;
 
-  constructor(name: string, url: string, meta: CompilerFile, update: Update, sdk: boolean) {
-    this.sdk = sdk;
+  constructor(name: string, url: string, meta: CompilerFile, update: Update, remote?: string) {
+    this.remote = remote;
     this.name = name;
     this.url = url;
     this.update = update;
@@ -268,50 +263,15 @@ export class Component {
     }
   }
 
-  // Network and cached bodies are both untrusted. Hash the exact buffer
-  // sent to the worker and stop reading at the first excess byte.
-  private async read(body: ReadableStream<Uint8Array>, network: boolean, signal?: AbortSignal) {
-    const buffer = new Uint8Array(this.size);
-    const reader = body.getReader();
-    const cancel = () => {
-      void reader.cancel().catch(() => {});
-    };
-    signal?.addEventListener('abort', cancel, { once: true });
-    let offset = 0;
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (offset + value.byteLength > this.size) {
-          await reader.cancel().catch(() => {});
-          throw new IntegrityError('Oversized download: ' + this.name);
-        }
-        buffer.set(value, offset);
-        offset += value.byteLength;
-        if (network) {
-          this.bytes = offset;
-          this.update('progress');
-        }
-      }
-    } finally {
-      signal?.removeEventListener('abort', cancel);
-      reader.releaseLock();
-    }
-    if (offset !== this.size) throw new IntegrityError('Incomplete download: ' + this.name);
-    if (this.sdk || 'subtle' in crypto) {
-      const digest = await sha256(buffer).catch((cause: unknown) => {
-        throw new DigestError('Cannot verify compiler files.', { cause });
-      });
-      if (digest !== this.sha256) throw new IntegrityError('Checksum mismatch: ' + this.name);
-    }
-    return buffer.buffer;
+  private read(body: ReadableStream<Uint8Array>, signal?: AbortSignal, progress?: (offset: number) => void) {
+    return readVerified(body, this.name, this, signal, progress, !!this.remote || 'subtle' in crypto);
   }
 
   async readCached(cache: Pick<Cache, 'match'> | null | undefined, signal?: AbortSignal) {
     try {
       const response = await cache?.match(this.url);
       signal?.throwIfAborted();
-      if (response?.body) return await this.read(response.body, false, signal);
+      if (response?.body) return await this.read(response.body, signal);
     } catch (error) {
       // An unreadable cache entry can be repaired, a missing verifier cannot.
       if (error instanceof DigestError) throw error;
@@ -319,16 +279,22 @@ export class Component {
   }
 
   async download(signal: AbortSignal) {
-    const options: RequestInit = { signal, cache: 'no-store' };
-    if (this.sdk) {
-      options.mode = 'cors';
-      options.credentials = 'omit';
-      options.redirect = 'error';
-      options.referrerPolicy = 'no-referrer';
-    }
-    const response = await fetch(this.url, options);
+    const options: RequestInit = this.remote
+      ? remoteOptions(this.reload)
+      : { cache: this.reload ? 'reload' : 'no-store' };
+    const response = await fetch(this.remote ?? this.url, { ...options, signal });
     if (!response.ok || !response.body) throw Error(`${this.name}: HTTP ${response.status}`);
-    return this.read(response.body, true);
+    try {
+      const data = await this.read(response.body, signal, (offset) => {
+        this.bytes = offset;
+        this.update('progress');
+      });
+      this.reload = false;
+      return data;
+    } catch (error) {
+      if (error instanceof IntegrityError) this.reload = true;
+      throw error;
+    }
   }
 }
 
@@ -380,7 +346,12 @@ export class Installation extends CompilerTask {
       const url = new URL(path, base).href;
       const cached = store.files.get(url);
       if (cached) return cached;
-      const file = new Component(name, url, meta, update, !editor);
+      const remote = editor
+        ? editor.artifacts
+          ? editor.artifacts + meta.sha256 + '/' + name
+          : undefined
+        : url;
+      const file = new Component(name, url, meta, update, remote);
       store.files.set(url, file);
       return file;
     });
@@ -477,7 +448,7 @@ export class Installation extends CompilerTask {
     this.update();
   }
 
-  private async download(job: CompilerTask, files: Component[], signal: AbortSignal) {
+  async download(job: CompilerTask, files: Component[], signal: AbortSignal) {
     job.stage = 'Downloading';
     job.downloading = files;
     job.transferSize = files.reduce((sum, f) => sum + f.size, 0);
@@ -540,7 +511,7 @@ export class Installation extends CompilerTask {
             if (data.has(file)) return;
             if (file.memory) return data.set(file, file.memory);
             if (!persistent) return;
-            const buffer = await cacheRead(file.readCached(this.store.cache, readSignal), readSignal);
+            const buffer = await waitFor(file.readCached(this.store.cache, readSignal), readSignal);
             if (buffer) {
               transfer.push(buffer);
               return data.set(file, buffer);

@@ -1,3 +1,4 @@
+import { src, artifacts } from './script.ts';
 import { CompilerFilesError, DownloadFailure } from '../application/run-job.ts';
 import {
   DigestError,
@@ -15,14 +16,6 @@ import type { Nim, Progress } from './types.ts';
 
 export { NimPlayError };
 declare const __NIMPLAY_CATALOG__: unknown;
-
-// Read the native getter during script evaluation, bypassing named elements on the page.
-const current: unknown =
-  typeof document === 'undefined' ? null : Reflect.get(Document.prototype, 'currentScript', document);
-const script =
-  typeof HTMLScriptElement !== 'undefined' && current instanceof HTMLScriptElement ? current : null;
-const src = script?.src ?? '';
-const artifacts = script?.getAttribute('data-artifacts') ?? null;
 
 let installations: Installation[] | undefined;
 let clients = 0;

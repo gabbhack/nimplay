@@ -5,10 +5,13 @@ SDK uses the standard library and WASI. It accepts a single `main.nim` and
 optional text input. It has no editor, iframe, package installation, flags,
 Linux runtime or server execution. It does not register a service worker.
 
+For generated controls on existing fences use [NimPlay Embed](EMBED.md).
+Both scripts ship in one candidate with separate hashes. The public release
+is pending. The example addresses below are for local testing only.
+
 ## Add it to an article
 
-1. Obtain a [signed SDK release](https://github.com/gabbhack/nimplay/releases)
-   or [build your own](#build-and-test). The SDK is distributed separately from the playground.
+1. [Build your own](#build-and-test) or obtain a signed release once available. The SDK is distributed separately from the playground.
 2. [Verify the release](#verify-a-release) when installing or updating it.
    Copy **the whole tag** from `sdk/<version>/snippet.txt` or the verified example's
    **Copy** button. Keep it in the site's HTML. The release already includes
@@ -137,6 +140,25 @@ loopback servers, disposable test keys and the exact built script. Supply the
 previous verified SDK tree in `build/previous-sdk/` to test an upgrade. Without
 one the test uses two different local scripts. The editor tests remain separate.
 
+For a full candidate add `--release` to require all stable pins. The build
+writes `release.json` with the shared catalog, sizes, SRI values, Embed
+default and resolved destinations. The default editor is at the public base.
+For independent hosts, use canonical HTTPS directories with a trailing slash.
+
+```sh
+npm run build:sdk -- --release --version 1.0.0 \
+  --public-base https://static.example.org/nimplay/ \
+  --artifact-base https://cdn.example.org/artifacts/sha256/ \
+  --playground-base https://editor.example.org/play/
+npm run test:sdk
+npm run test:embed
+npm run test:prepared
+```
+
+Split tags carry the artifact directory. In a complete local mirror of a
+split build use `portable.html` or `portable-embed.html`. The portable snippets
+assume an article at the mirror root. The editor destination stays pinned.
+
 ## Verify a release
 
 Use a current, independently authenticated signing fingerprint. Confirm the
@@ -151,6 +173,12 @@ python3 tools/release_sdk.py build/sdk-site --keyring "$HOME/nimplay-release.gpg
   --version "$VERSION" --public-base "$PUBLIC_BASE"
 ```
 
+For a split release add the same `--artifact-base` and, when applicable,
+`--playground-base` to the verification command. Verify against the approved
+values from outside the archive. Historical SDK-only archives use the original
+two arguments for version and public base. The verifier checks the complete
+signed inventory before installation.
+
 Use a trusted checkout of the verification tools. To check just the tag from
 the root of an unpacked release with GNU tools, verify the signature first:
 
@@ -164,7 +192,8 @@ gpgv --keyring "$HOME/nimplay-release.gpg" "$dir/SHA256SUMS.sig" "$dir/SHA256SUM
 ## Publish or roll back
 
 1. On protected `master`, dispatch **Build** with both `sdk_version` and
-   `sdk_public_base`. This skips the daily Pages deployment. The release
+   `sdk_public_base`. Supply `sdk_artifact_base` and `sdk_playground_base` when
+   using separate destinations. This dispatch skips Pages deployment. The release
    build requires all stable pins. Only after the browser, SDK and advisory
    checks pass, download `nimplay-sdk-<version>-unsigned` into a fresh
    `build/sdk-site/`. Ordinary builds use a test URL and no release key.
@@ -178,7 +207,9 @@ gpgv --keyring "$HOME/nimplay-release.gpg" "$dir/SHA256SUMS.sig" "$dir/SHA256SUM
      gpg --local-user "$FINGERPRINT" --detach-sign "build/sdk-site/sdk/$VERSION/SHA256SUMS"
    ```
 
-3. Verify as above. Add `--publish-to "$STATIC_ROOT"` to the Python command to
+3. Verify as above. For split hosting follow the [retention and deployment
+   gates](RELEASES.md). For a complete self-hosted mirror only, add
+   `--publish-to "$STATIC_ROOT"` to the Python command to
    install outside the editor deployment. Use an existing subdirectory of the
    target filesystem, such as `/mnt/releases/public` when `/mnt/releases` is the
    mount point. The installer stages files in the writable parent directory.

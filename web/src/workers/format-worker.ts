@@ -1,40 +1,56 @@
 import { ansiColor, protocol } from './protocol.ts';
 import type { WorkerReply } from '../infrastructure/worker-replies.ts';
-import { record } from './requests.ts';
+import { readVerified, remoteOptions } from '../infrastructure/artifacts.ts';
+import { IntegrityError } from '../infrastructure/catalog.ts';
+import { denseArray, record } from './requests.ts';
+
+declare const __NIMPLAY_ARTIFACT_BASE__: string;
 
 // One module per worker. Only the formatter and its manifest cross the network.
 const base = new URL('../compilers/nimpretty/', self.location.href);
 const unavailable = 'Formatter unavailable. Connect or build it with tools/formatter.py.';
 
-async function component(cache: Cache | undefined, name: string, metadata: unknown) {
+async function component(cache: Cache | undefined, name: string, metadata: unknown, retry: string[]) {
   if (!record(metadata)) throw Error(unavailable);
   const { size, sha256 } = metadata;
   if (
     typeof size !== 'number' ||
     !Number.isSafeInteger(size) ||
     size <= 0 ||
+    size > 512 * 1024 * 1024 ||
     typeof sha256 !== 'string' ||
     !/^[a-f0-9]{64}$/.test(sha256)
   )
     throw Error(unavailable);
   const url = new URL(`${name}?v=${sha256}`, base);
-  async function verified(response: Response | undefined) {
-    if (!response?.ok) return;
-    const bytes = await response.arrayBuffer();
-    if (bytes.byteLength !== size) return;
-    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-    if (Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('') === sha256) return bytes;
+  const meta = { size, sha256 };
+  const key = sha256 + '/' + name;
+  const remote = __NIMPLAY_ARTIFACT_BASE__;
+  const repair = retry.includes(key);
+  function integrity(reload: boolean) {
+    if (remote && (reload || repair))
+      postMessage({ version: protocol, type: 'formatter-integrity', key, reload } satisfies WorkerReply);
   }
   try {
-    const cached = await verified(await cache?.match(url));
-    if (cached) return cached;
+    const cached = await cache?.match(url);
+    if (cached?.ok && cached.body) {
+      const bytes = await readVerified(cached.body, name, meta);
+      integrity(false);
+      return bytes;
+    }
   } catch {
     /* Repair unreadable entries from the network. */
   }
-  const response = await fetch(url, { cache: 'no-store' });
-  if (!response.ok) throw Error(unavailable);
-  const bytes = await verified(response);
-  if (!bytes) throw Error(`Checksum mismatch: ${name}`);
+  const response = remote
+    ? await fetch(remote + key, remoteOptions(repair))
+    : await fetch(url, { cache: 'no-store' });
+  if (!response.ok || !response.body) throw Error(unavailable);
+  const bytes = await readVerified(response.body, name, meta).catch((error: unknown) => {
+    if (!(error instanceof IntegrityError)) throw error;
+    integrity(true);
+    throw Error(`Checksum mismatch: ${name}`);
+  });
+  integrity(false);
   try {
     await cache?.put(url, new Response(bytes));
   } catch {
@@ -43,7 +59,7 @@ async function component(cache: Cache | undefined, name: string, metadata: unkno
   return bytes;
 }
 
-async function format(source: string) {
+async function format(source: string, retry: string[]) {
   if (!('subtle' in crypto)) throw Error('Formatting requires HTTPS or localhost.');
   let cache: Cache | undefined;
   try {
@@ -59,8 +75,8 @@ async function format(source: string) {
   if (!record(metadata) || !record(metadata.files)) throw Error(unavailable);
   const { files } = metadata;
   const [js, wasmBinary] = await Promise.all([
-    component(cache, 'nimpretty.js', files['nimpretty.js']),
-    component(cache, 'nimpretty.wasm', files['nimpretty.wasm']),
+    component(cache, 'nimpretty.js', files['nimpretty.js'], retry),
+    component(cache, 'nimpretty.wasm', files['nimpretty.wasm'], retry),
   ]);
   try {
     await cache?.put(manifest, response);
@@ -94,14 +110,16 @@ self.onmessage = async ({ data }: MessageEvent<unknown>) => {
       !record(data) ||
       data.version !== protocol ||
       data.type !== 'format' ||
-      typeof data.source !== 'string'
+      typeof data.source !== 'string' ||
+      !denseArray(data.retry) ||
+      !data.retry.every((key): key is string => typeof key === 'string')
     ) {
       throw Error('Incompatible formatter client. Reload the page.');
     }
     postMessage({
       version: protocol,
       type: 'formatted',
-      output: await format(data.source),
+      output: await format(data.source, data.retry),
     } satisfies WorkerReply);
   } catch (error) {
     postMessage({

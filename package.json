@@ -6,7 +6,10 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/browser.cjs",
+    "test:embed": "node --test tests/embed.cjs",
+    "test:prepared": "node --test --test-concurrency=1 tests/precompile.cjs tests/prepared.cjs",
     "test:sdk": "node --test tests/sdk.cjs",
+    "test:split": "node --test tests/split.cjs",
     "test:upgrade": "node --test tests/upgrade.cjs",
     "build": "vite build web && python3 tools/build.py site",
     "build:sdk": "python3 tools/build_sdk.py",

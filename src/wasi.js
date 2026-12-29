@@ -3,7 +3,7 @@ import { WASI, OpenFile, File, PreopenDirectory, Directory, ConsoleStdout } from
 
 // Only the build tools get the in-memory sysroot. Each program gets fresh
 // stdin and no preopened directories or environment variables.
-async function command(module, args, out, err, root, input = []) {
+async function instantiate(module, args, out, err, root, input = []) {
   const fds = [
     new OpenFile(new File(input, { readonly: true })),
     new ConsoleStdout(out),
@@ -11,8 +11,11 @@ async function command(module, args, out, err, root, input = []) {
   ];
   if (root) fds.push(new PreopenDirectory('/', root));
   const wasi = new WASI(args, [], fds, { debug: false });
-  const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi.wasiImport });
-  return wasi.start(instance);
+  const imports = root
+    ? wasi.wasiImport
+    : Object.fromEntries(WebAssembly.Module.imports(module).map(({ name }) => [name, wasi.wasiImport[name]]));
+  const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: imports });
+  return () => wasi.start(instance);
 }
 
 export async function build(clang, lld, library, sources, log, opt) {
@@ -28,7 +31,8 @@ export async function build(clang, lld, library, sources, log, opt) {
     dir.set(file, new File(data));
   }
   async function tool(module, ...args) {
-    const code = await command(module, args, log, log, root);
+    const start = await instantiate(module, args, log, log, root);
+    const code = start();
     if (code) throw Error(`${args[0]} exited with code ${code}`);
   }
 
@@ -90,6 +94,11 @@ export async function build(clang, lld, library, sources, log, opt) {
   return root.get('main.wasm').data;
 }
 
-export function run(program, out, err, input) {
-  return command(program, ['main'], out, err, null, input);
+export function prepare(program, out, err, input) {
+  return instantiate(program, ['main'], out, err, null, input);
+}
+
+export async function run(program, out, err, input) {
+  const start = await prepare(program, out, err, input);
+  return start();
 }

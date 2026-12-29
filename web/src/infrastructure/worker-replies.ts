@@ -53,6 +53,7 @@ export type WorkerReply =
       | { type: 'stage'; stage: (typeof stages)[number] }
       | { type: 'frame'; frame: Frame }
       | { type: 'pcm'; pcm: Pcm }
+      | { type: 'formatter-integrity'; key: string; reload: boolean }
       | { type: 'formatted'; output: string }
       | { type: 'error'; error: string }
     ));
@@ -139,6 +140,12 @@ export function isReply(value: unknown): value is WorkerReply {
     }
     case 'pcm':
       return validPcm(value.pcm);
+    case 'formatter-integrity':
+      return (
+        typeof value.key === 'string' &&
+        /^[a-f0-9]{64}\/nimpretty\.(js|wasm)$/.test(value.key) &&
+        typeof value.reload === 'boolean'
+      );
     case 'formatted':
       return typeof value.output === 'string';
     case 'error':

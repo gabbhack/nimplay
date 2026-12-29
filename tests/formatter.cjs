@@ -59,11 +59,11 @@ module.exports = ({ root, test, assert, open, source, setSource, addFile, fileTa
       const gate = new Promise((resolve) => {
         release = resolve;
       });
-      await page.route('**/nimpretty.wasm?*', async (route) => {
+      await page.route(/\/nimpretty\.wasm(?:\?|$)/, async (route) => {
         await gate;
         await route.continue();
       });
-      const started = page.waitForRequest('**/nimpretty.wasm?*');
+      const started = page.waitForRequest(/\/nimpretty\.wasm(?:\?|$)/);
       try {
         await format(page);
         await started;
@@ -96,7 +96,7 @@ module.exports = ({ root, test, assert, open, source, setSource, addFile, fileTa
         await cache.put(key, new Response(changed));
         return changed;
       });
-      await page.route('**/nimpretty.js?*', (route) => route.fulfill({ body: corrupt }), { times: 1 });
+      await page.route(/\/nimpretty\.js(?:\?|$)/, (route) => route.fulfill({ body: corrupt }), { times: 1 });
       await setSource(page, 'let n=2');
       await format(page, 'Checksum mismatch');
       assert.equal(await source(page), 'let n=2');
