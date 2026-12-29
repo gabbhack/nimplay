@@ -19,6 +19,21 @@ interface Controls {
   destroy(): void;
 }
 
+// A clone inherits attributes but not its controller. Scope the marker to this page.
+const editMarker = 'data-nimplay-edit-' + Math.random().toString(36).slice(2);
+
+export function hideForEdit(pre: HTMLPreElement) {
+  if (pre.hidden) return;
+  pre.setAttribute(editMarker, '');
+  pre.setAttribute('hidden', 'hidden');
+}
+
+export function restoreAfterEdit(pre: HTMLPreElement) {
+  if (!pre.hasAttribute(editMarker)) return;
+  pre.removeAttribute(editMarker);
+  if (pre.getAttribute('hidden') === 'hidden') pre.hidden = false;
+}
+
 const excluded =
   '[data-nimplay-ignore], [inert], [contenteditable]:not([contenteditable=false i]), nim-play-controls';
 const unsupported = [
@@ -82,8 +97,8 @@ export function snapshot(
   pre: HTMLPreElement,
   version: string,
   observer?: MutationObserver,
-  editing = false,
 ): Block | undefined {
+  const editing = pre.hasAttribute(editMarker) && pre.getAttribute('hidden') === 'hidden';
   if (pre.closest(excluded) || pre.parentElement?.closest('[hidden], pre') || (pre.hidden && !editing))
     return;
   const element = pre.closest('nim-play');
@@ -203,8 +218,8 @@ export function observeBlocks(auto: boolean, attach: (block: Block) => Controls,
     const seen = new Set<HTMLPreElement>();
     function visit(pre: HTMLPreElement) {
       const current = registry.get(pre);
-      const editing = pre.hidden && !!current?.controls.host.shadowRoot?.querySelector('[part=source]');
-      const block = snapshot(pre, defaultVersion, observer, editing);
+      if (!current) restoreAfterEdit(pre);
+      const block = snapshot(pre, defaultVersion, observer);
       if (!block) return;
       seen.add(pre);
       if (current && unchanged(current.block, block)) {

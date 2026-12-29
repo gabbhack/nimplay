@@ -2,7 +2,7 @@ import { mb } from '../application/run-job.ts';
 import { maxLength } from '../domain/project.ts';
 import { sourceOffsets } from '../domain/position.ts';
 import type { Progress, RunResult } from '../sdk/types.ts';
-import type { Block } from './blocks.ts';
+import { hideForEdit, restoreAfterEdit, type Block } from './blocks.ts';
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, part: string, text = '') {
   const el = document.createElement(tag);
@@ -85,7 +85,6 @@ export function view(block: Block, bytes: number | undefined) {
     output,
   );
 
-  const hidden = pre.getAttribute('hidden');
   let editor: HTMLTextAreaElement | undefined;
   const estimate = mb(bytes);
   function updateAction() {
@@ -104,7 +103,7 @@ export function view(block: Block, bytes: number | undefined) {
     if (!editor) {
       editor = area('source', 'Source', Math.max(3, Math.min(16, block.source.split('\n', 16).length)));
       editor.value = block.source;
-      pre.hidden = true;
+      hideForEdit(pre);
       edit.hidden = true;
       const row = element('div', 'editor');
       row.append(editor);
@@ -116,8 +115,7 @@ export function view(block: Block, bytes: number | undefined) {
 
   function restore() {
     if (!editor) return;
-    if (hidden === null) pre.removeAttribute('hidden');
-    else pre.setAttribute('hidden', hidden);
+    restoreAfterEdit(pre);
     editor.parentElement?.remove();
     editor = undefined;
     edit.hidden = false;

@@ -188,6 +188,49 @@ test('Embed: moves and token changes retain edits while source and option change
   assert.equal(await page.locator(host).count(), 1);
 });
 
+test('Embed: replacing a pre during Edit restores only the visibility owned by Embed', async (t) => {
+  const { page, seen } = await embed(
+    t,
+    '<article>' +
+      fence +
+      '</article><nim-play editable>' +
+      fence +
+      '</nim-play>' +
+      fence.replace('<pre>', '<pre hidden>') +
+      fence.replace('<pre>', '<pre hidden="until-found">'),
+  );
+  for (const selector of ['article', 'nim-play']) {
+    const section = page.locator(selector);
+    const pre = section.locator('pre');
+    await section.getByRole('button', { name: 'Edit' }).click();
+    assert.equal(await pre.isVisible(), false);
+    await pre.evaluate((original) => {
+      window.original = original;
+      original.replaceWith(original.cloneNode(true));
+    });
+    assert.equal(await pre.isVisible(), true);
+    assert.equal(await page.evaluate(() => window.original.outerHTML), fence);
+    assert.equal(await section.locator(host).count(), 1);
+    await section.getByRole('button', { name: 'Edit' }).click();
+    assert.equal(await section.getByLabel('Source').inputValue(), 'echo 42');
+    await section.getByRole('button', { name: 'Reset' }).click();
+    assert.equal(await pre.evaluate((el) => el.outerHTML), fence);
+  }
+  assert.equal(await page.locator(host).count(), 2);
+  await page.locator('article').getByRole('button', { name: 'Edit' }).click();
+  await page.locator('article pre').evaluate((original) => {
+    const replacement = original.cloneNode(true);
+    replacement.setAttribute('hidden', 'until-found');
+    original.replaceWith(replacement);
+  });
+  assert.equal(await page.locator('article ' + host).count(), 0);
+  assert.deepEqual(
+    await page.locator('pre[hidden]').evaluateAll((nodes) => nodes.map((el) => el.getAttribute('hidden'))),
+    ['until-found', '', 'until-found'],
+  );
+  assert.equal(seen.length, 1);
+});
+
 test('Embed: unsupported modes are explained without execution', async (t) => {
   const { page, seen } = await embed(
     t,
