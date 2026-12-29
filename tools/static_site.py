@@ -71,6 +71,8 @@ def build():
     verify_vite_base(dest, base)
     for name in ('compilers', 'codemirror'):
         shutil.copytree(public / name, dest / name, dirs_exist_ok=True)
+    # Vite pins the installed WABT package, which can be newer than the cached compiler catalog.
+    wasi.build_wabt(dest / 'compilers/wabt')
     shutil.copy(ROOT / 'LICENSE', dest)
     with (dest / 'THIRD-PARTY-NOTICES.md').open('a', encoding='utf-8') as notices:
         notices.write('\n\n## Nim 2.4.4 standard library (share dictionary)\n\n')

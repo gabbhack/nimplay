@@ -1,5 +1,6 @@
-"""Check split output using the local distribution and no external network."""
+"""Check static output using the local distribution and no external network."""
 
+import base64
 import hashlib
 import json
 import os
@@ -7,12 +8,39 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import static_site
 from common import ROOT
 
 ARTIFACTS = 'http://127.0.0.1:8951/artifacts/sha256/'
 SOURCES = 'https://example.org/releases/download/linux-1.0.0/'
+
+
+class SingleHost(unittest.TestCase):
+    def test_stale_wabt(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ):
+            root = Path(temp)
+            for name in ('LICENSE', 'web', 'src', 'node_modules'):
+                (root / name).symlink_to(ROOT / name)
+            shutil.copytree(ROOT / 'public', root / 'public', ignore=shutil.ignore_patterns('compilers'))
+            compilers = root / 'public/compilers'
+            (compilers / 'wabt').mkdir(parents=True)
+            (compilers / 'wabt/wabt.js').write_bytes(b'stale')
+            for name in ('index.json', 'fflate.js'):
+                shutil.copyfile(ROOT / 'dist/compilers' / name, compilers / name)
+            dist = root / 'dist'
+            (dist / 'assets').mkdir(parents=True)
+            for name in ('index.html', 'assets/index-test.js', 'assets/format-worker-test.js'):
+                (dist / name).touch()
+            os.environ.pop('NIMPLAY_ARTIFACT_BASE', None)
+            os.environ.pop('NIMPLAY_SOURCE_BASE', None)
+            with patch.object(static_site, 'ROOT', root):
+                static_site.build()
+            expected = (ROOT / 'node_modules/wabt/index.js').read_bytes()
+            self.assertEqual((dist / 'compilers/wabt/wabt.js').stat().st_size, len(expected))
+            sri = 'sha256-' + base64.b64encode(hashlib.sha256(expected).digest()).decode()
+            self.assertIn(f'"compilers/wabt/wabt.js": "{sri}"', (dist / 'sw.js').read_text())
 
 
 class SplitSite(unittest.TestCase):
