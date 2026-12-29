@@ -97,6 +97,8 @@ export function prepared(script: HTMLScriptElement) {
       const signal = AbortSignal.any([stop, timeout.signal]);
       if (!exampleId.test(id)) throw unavailable();
       progress({ stage: 'queued' });
+      // Match the SDK's microtask before job.start so mixed clicks enter the queue in order.
+      await Promise.resolve();
       return await scheduler.run(false, signal, async () => {
         progress({ stage: 'loading' });
         const index = await load(indexHash, '.json', indexSize, signal);

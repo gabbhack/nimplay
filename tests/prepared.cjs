@@ -279,6 +279,21 @@ test('Prepared: Stop releases a consumer during a shared fetch and the second re
   assert.equal(requests.length, 2);
 });
 
+for (const first of ['live', 'prepared']) {
+  test('Prepared: same-task clicks preserve FIFO with ' + first + ' first', async (t) => {
+    const { page, indexURL } = await setup(t, live + block, { memory: 4 });
+    const requested = page.waitForRequest(/\/examples\/|\/artifacts\/sha256\//);
+    await page.locator('nim-play-controls [part=run]').evaluateAll(([live, prepared], first) => {
+      const pair = first === 'live' ? [live, prepared] : [prepared, live];
+      for (const button of pair) button.click();
+    }, first);
+    const path = new URL((await requested).url()).pathname;
+    if (first === 'live') assert.match(path, /\/artifacts\/sha256\//);
+    else assert.equal(path, indexURL);
+    await page.getByRole('status').filter({ hasText: 'Exit code 0' }).nth(1).waitFor({ timeout: 45000 });
+  });
+}
+
 test('Prepared: one low-memory slot covers both paths, Stop terminates the worker and allows retry', async (t) => {
   const { page, seen, requests } = await setup(t, block + live, { memory: 4 });
   const controls = page.locator('nim-play-controls');
