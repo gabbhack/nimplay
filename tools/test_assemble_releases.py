@@ -30,7 +30,7 @@ def write(path, content):
     path.write_text(content)
 
 
-def fixture(root, version, kind, source):
+def fixture(root, version, kind, source, links):
     sdk = kind == 'sdk'
     dest = root / ('sdk/' + version if sdk else 'pages-site')
     artifacts = root if sdk else root / 'objects'
@@ -65,7 +65,7 @@ def fixture(root, version, kind, source):
     archive = root / 'linux-sources/archive'
     write(archive, source)
     write(archive.parent / 'SHA256SUMS', digest(archive) + '  archive\n')
-    linux_notices.source_page(dest / 'compilers/linux', [archive], SOURCES, COMMIT)
+    linux_notices.source_page(dest / 'compilers/linux', [Path(name) for name in links], SOURCES, COMMIT)
     for name in ('nimpretty.js', 'nimpretty.wasm', 'wabt.js'):
         path = artifacts / 'artifacts/sha256' / hashlib.sha256(name.encode()).hexdigest() / name
         write(path, name)
@@ -122,9 +122,9 @@ class Retention(unittest.TestCase):
         keyring = Path('keys.gpg')
         keyring.write_bytes(gpg('--export', 'test@example.invalid'))
 
-        def record(version, kind, asset_id, source='source'):
+        def record(version, kind, asset_id, source='source', links=('archive',)):
             root = self.root / (kind + version)
-            dest, fields = fixture(root, version, kind, source)
+            dest, fields = fixture(root, version, kind, source, links)
             sums = dest / 'SHA256SUMS'
             write(
                 sums,
@@ -171,6 +171,12 @@ class Retention(unittest.TestCase):
             invalid = record('1.0.2', 'sdk', 6)
         with self.assertRaisesRegex(SystemExit, 'Invalid SDK gzipSize'):
             restore('blocked', records[0], [records[0], invalid])
+        # Both signed checksum lists omit the missing part, but the page still advertises it.
+        for i, links in enumerate([(), ('archive', 'linux-7.3.8.tar.xz.01')], start=7):
+            with self.subTest(links=links):
+                invalid = record(f'1.0.{i}', 'editor', i, links=links)
+                with self.assertRaisesRegex(SystemExit, 'Linux source link'):
+                    restore('blocked', invalid, [invalid])
         self.assertFalse((self.root / 'blocked').exists())
         self.assertFalse(store.exists())
         first = restore('first', records[0], records[:2])

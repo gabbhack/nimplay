@@ -9,7 +9,7 @@ import re
 import shutil
 import tarfile
 import tempfile
-from html import escape
+from html.parser import HTMLParser
 from pathlib import Path
 
 import build_sdk
@@ -59,6 +59,20 @@ def extract(archives, pin, dest):
                     shutil.copyfileobj(stream, output)
 
 
+class SourceLinks(HTMLParser):
+    def __init__(self, base):
+        super().__init__()
+        self.base = base
+        self.urls = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'a':
+            attributes = dict(attrs)
+            url = attributes.get('href') or ''
+            if 'download' in attributes or url.startswith(self.base):
+                self.urls.append(url)
+
+
 def editor(root, pin, base, keyring):
     files = release_sdk.signed_files(root, Path(), keyring)
     info = json.loads((root / 'inventory.json').read_bytes())
@@ -80,9 +94,14 @@ def editor(root, pin, base, keyring):
     check(paths == allowed | {'sw.js', '.nojekyll', 'compilers/linux/index.html'}, 'Unexpected editor files')
     check(info['pageBytes'] == sum((pages / p).stat().st_size for p in paths), 'Incorrect editor size')
     source_files = sorted((root / 'linux-sources').iterdir())
-    page = (linux / 'index.html').read_text()
-    for path in source_files:
-        check(path.is_file() and f'href="{escape(sources + path.name)}"' in page, 'Missing Linux source link')
+    links = SourceLinks(sources)
+    links.feed((linux / 'index.html').read_text())
+    links.close()
+    check(
+        all(p.is_file() for p in source_files)
+        and sorted(links.urls) == [sources + p.name for p in source_files],
+        'Inconsistent Linux source links',
+    )
     sums = ''.join(
         f'{files[p.relative_to(root)]}  {p.name}\n' for p in source_files if p.name != 'SHA256SUMS'
     )
