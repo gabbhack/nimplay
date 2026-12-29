@@ -12,8 +12,8 @@
   ],
   "files": {
     "stdlib.gz": {
-      "size": 1826368,
-      "sha256": "3b1e7cde043a5f987d25498fa46c3f0843cc573299f7301267c8f7de0406d8cf"
+      "size": 1823977,
+      "sha256": "5f9fc658a356116c4c617089a0f98f9aed635dbef2920078eb367f6526654c3e"
     },
     "webparse.js": {
       "size": 66608,
@@ -21,41 +21,41 @@
     },
     "webparse.wasm": {
       "size": 625078,
-      "sha256": "cb4810b7dacf685e39c82bc39578ca1147f995ad2afa9c0eba508d54ff9506cd"
+      "sha256": "a680720463aa042d5690d5804329f2b1f612b3700d8ff2650e79ce3eddff1dce"
     },
     "nimsem.js": {
       "size": 72047,
       "sha256": "5e6e75c3ac981916fb7e0fdd69c74fb798bbffa4fd4bfbf2548501dea328bf35"
     },
     "nimsem.wasm": {
-      "size": 2903971,
-      "sha256": "a84648d3841b0a365d139830d3195ccd0abba5e54951ab202a47e6ed80e91efa"
+      "size": 2906182,
+      "sha256": "97be8eb68a002be2b6f8b69cd0dae119cdaa176697441ccc0ae9a319fcc17b97"
     },
     "shoggoth.js": {
       "size": 71427,
       "sha256": "4c508f2e1b6155339f2b904af1f9f734aac846bbd753cf50f479c1cb6db411a3"
     },
     "shoggoth.wasm": {
-      "size": 2229249,
-      "sha256": "85467e3ee67c2c52cc4fb30bc8443a85fceaa7495eabd857f7609210f31d78cb"
+      "size": 2231752,
+      "sha256": "67b344f5dfb234dbde860510e969332960d7495249ce625ea97f5c9e15f2ba5e"
     },
     "jorogumo.js": {
       "size": 64784,
       "sha256": "97b756be91c1325da75120ee3f1059de9d91ec53e1161363ba636b5cd33380a4"
     },
     "jorogumo.wasm": {
-      "size": 604579,
-      "sha256": "cbfe4104d368e1ccaa74f77d5ecd518f65e2afda7200a8b1c7dbf264331f4000"
+      "size": 605361,
+      "sha256": "816d2174d7278053402d1f10b556e352f0bbbb5645ac3ba71068a2a805a03c66"
     },
     "lengc.js": {
       "size": 64329,
       "sha256": "43ef7e697bc953a7f7330ccaccf78bac711cf09113f0c339071b1e0506c1d67c"
     },
     "lengc.wasm": {
-      "size": 704631,
-      "sha256": "db4e5b65ff16702ad1ff4a335cad04a18d02232c9fe140e542cf0f53f275aec1"
+      "size": 704912,
+      "sha256": "cba3ff61cc1b3240af47db4ff39d6208ce8f568adbcd4fe31ea07fd34bb4d019"
     }
   },
   "bridgeVersion": 1,
-  "revision": "b424be8f0a2cca326093f9987d558585ca1db374"
+  "revision": "77bf2effb6bd55fa8685fe80223bca9c560eae6b"
 }
