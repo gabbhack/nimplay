@@ -169,16 +169,44 @@ for (const [fault, hasText, description] of [
   });
 }
 
-test('Split: only an explicit Format bypasses a cached 404 response', async (t) => {
+for (const [fault, description] of [
+  ['cached-404', 'cached 404'],
+  ['redirect', 'cached redirect'],
+  ['cors', 'CORS failure'],
+]) {
+  test('Split: only an explicit Format bypasses a ' + description, async (t) => {
+    const page = await editor(t);
+    objects.fail('nimpretty.js', fault);
+    await startFormat(page, 1);
+    await page.locator('#notice').filter({ hasText: 'Formatter unavailable' }).waitFor();
+    assert.equal(await source(page), 'let n=1');
+    assert.equal(requests('nimpretty.js').length, 1);
+    assert.equal(requests('unexpected').length, 0);
+    objects.clear();
+    await format(page, 1);
+    assertReloaded('nimpretty.js');
+  });
+}
+
+test('Split: Stop and replacing a pending Format leave HTTP caching enabled', async (t) => {
   const page = await editor(t);
-  objects.fail('nimpretty.js', 'cached-404');
-  await startFormat(page, 1);
-  await page.locator('#notice').filter({ hasText: 'Formatter unavailable' }).waitFor();
-  assert.equal(await source(page), 'let n=1');
-  assert.equal(requests('nimpretty.js').length, 1);
+  const held = objects.fail('nim.js', 'hold');
+  await page.click('#run');
+  const release = await held;
+  await page.click('.single');
+  await page.waitForSelector('.compiler:enabled');
+  release();
   objects.clear();
-  await format(page, 1);
-  assertReloaded('nimpretty.js');
+  await run(page);
+  assert.equal(requests('nim.js').length, 2);
+  const pending = objects.fail('nimpretty.js', 'hold');
+  await startFormat(page, 1);
+  const finish = await pending;
+  objects.clear();
+  await format(page, 2);
+  finish();
+  assert.equal(requests('nimpretty.js').length, 2);
+  assert.ok(objects.seen.every((r) => !r.headers['cache-control']));
 });
 
 test('Split: offline installation bypasses a corrupt immutable WABT response', async (t) => {
@@ -271,5 +299,10 @@ for (const fault of ['cors', 'redirect', '404', 'long']) {
     assert.equal(requests('nim.js').length, 1);
     assert.equal(requests('unexpected').length, 0);
     assert.deepEqual(workers, []);
+    if (fault === 'redirect' || fault === 'cors') {
+      objects.clear();
+      await run(page);
+      assertReloaded('nim.js');
+    }
   });
 }

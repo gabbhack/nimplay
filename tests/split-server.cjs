@@ -15,7 +15,7 @@ async function startObjects(
   const server = createServer((req, res) => {
     const key = req.url.slice(pathname.length);
     const path = 'artifacts/sha256/' + key;
-    const name = key.split('/').at(-1);
+    const name = req.url.split('/').at(-1);
     seen.push({ path, name, headers: req.headers, method: req.method });
     if (server.fault?.name !== name || server.fault.type !== 'cors')
       res.setHeader('Access-Control-Allow-Origin', '*');
@@ -31,7 +31,9 @@ async function startObjects(
         case '404':
           return res.writeHead(404).end();
         case 'redirect':
-          return res.writeHead(302, { Location: '/unexpected' }).end();
+          return res
+            .writeHead(301, { Location: '/unexpected', 'Cache-Control': 'public, max-age=3600' })
+            .end();
         case 'corrupt':
           body[0] ^= 1;
           break;

@@ -42,9 +42,9 @@ async function component(cache: Cache | undefined, name: string, metadata: unkno
     /* Repair unreadable entries from the network. */
   }
   const response = remote
-    ? await fetch(remote + key, remoteOptions(repair))
+    ? await fetch(remote + key, remoteOptions(repair)).catch(() => undefined)
     : await fetch(url, { cache: 'no-store' });
-  if (!response.ok || !response.body) {
+  if (!response?.ok || !response.body) {
     integrity(true);
     throw Error(unavailable);
   }

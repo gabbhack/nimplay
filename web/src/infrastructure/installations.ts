@@ -291,11 +291,14 @@ export class Component {
     const options: RequestInit = this.remote
       ? remoteOptions(reload)
       : { cache: reload ? 'reload' : 'no-store' };
-    const response = await fetch(url, { ...options, signal });
-    if (!response.ok || !response.body) {
-      // Even a 404 may carry a positive HTTP cache lifetime.
-      if (this.remote) reloads.add(url);
-      throw Error(`${this.name}: HTTP ${response.status}`);
+    let response: Response;
+    try {
+      response = await fetch(url, { ...options, signal });
+      if (!response.ok || !response.body) throw Error(`${this.name}: HTTP ${response.status}`);
+    } catch (error) {
+      // Cached redirects and CORS failures reject fetch before it returns a response.
+      if (this.remote && !signal.aborted) reloads.add(url);
+      throw error;
     }
     try {
       const data = await this.read(response.body, signal, (offset) => {
