@@ -7,6 +7,9 @@ void test('Diagnostics share byte boundaries across out-of-order lookups within 
   const size = new TextEncoder().encode(source).length;
   const encode = t.mock.method(TextEncoder.prototype, 'encode');
   const decode = t.mock.method(TextDecoder.prototype, 'decode');
+  // Nim can omit the column for diagnostics beyond its column limit.
+  assert.equal(utf16Column(source, 0), undefined);
+  assert.equal(encode.mock.callCount(), 0);
   const offsetAt = sourceOffsets(source);
   for (let i = 100; i >= 0; i--) {
     assert.equal(offsetAt(1, i * 6 + 1), i * 3);
