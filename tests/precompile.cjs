@@ -85,6 +85,26 @@ test('Prepared build: examples sharing an article decode its canonical file once
   );
 });
 
+test('Prepared build: every runnable marker must match the shared index', async (t) => {
+  const { root, output, write, build } = fixture(t);
+  const hello = '<pre data-nim-example="hello"><code class="lang-nim">echo 42</code></pre>';
+  const other = hello.replace('hello', 'other');
+  write([spec], 'echo 42', hello + other);
+  await assert.rejects(build, /other.*manifest/i);
+  assert.equal(existsSync(output), false);
+
+  const entries = [spec, { ...spec, id: 'other', html: 'other.html' }];
+  writeFileSync(join(root, 'other.html'), other);
+  write(entries, 'echo 42', hello + other.replace('42', '43'));
+  await assert.rejects(build, /other.*mismatch/i);
+  assert.equal(existsSync(output), false);
+
+  const ignored = hello.replace('hello', 'skip');
+  const fallback = '<noscript>' + hello.replace('hello', 'fallback') + '</noscript>';
+  write(entries, 'echo 42', hello + other + '<div data-nimplay-ignore>' + ignored + '</div>' + fallback);
+  await build();
+});
+
 test('Prepared build: exact final source, no compile-time output, warnings, quits or changing binaries', async (t) => {
   const { output, write, build } = fixture(t);
   for (const [src, error, html] of [
@@ -133,7 +153,9 @@ test('Prepared build: the pinned tag keeps explicit-only discovery and the artic
   write(
     [{ ...spec, nimVersion }],
     'echo 42',
-    configured + '<nim-play><pre data-nim-example="hello">echo 42</pre></nim-play>',
+    configured +
+      '<nim-play><pre data-nim-example="hello">echo 42</pre></nim-play>' +
+      '<pre data-nim-example="static"><code class="lang-nim">echo 43</code></pre>',
   );
   await build();
   const snippet = readFileSync(join(output, 'snippet.txt'), 'utf8');

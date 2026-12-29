@@ -51,21 +51,21 @@ function inputs(manifest, catalog) {
       const entry = catalog.find((c) => c.version === nimVersion);
       if (!entry) throw Error(id + ': unavailable Nim version.');
       const path = localPath(html);
-      if (!articles.has(path)) articles.set(path, { html: decode.decode(readFileSync(path)), blocks: [] });
-      const block = {
+      if (!articles.has(path)) articles.set(path, { html: decode.decode(readFileSync(path)), ids: [] });
+      articles.get(path).ids.push(id);
+      return {
         id,
         nimVersion,
+        entry,
         source: normalizeSource(decode.decode(readFileSync(localPath(source)))),
       };
-      articles.get(path).blocks.push(block);
-      return { ...block, entry };
     })
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   return { examples, articles };
 }
 
 // Runs inside the local harness. Never attach the parsed article to the live document.
-async function checkArticle({ html, blocks, defaults }) {
+async function checkArticle({ html, ids, defaults }) {
   const { snapshot } = await import('/harness.mjs');
   const doc = new globalThis.DOMParser().parseFromString(html, 'text/html');
   const scripts = [...doc.scripts].filter(
@@ -76,24 +76,22 @@ async function checkArticle({ html, blocks, defaults }) {
   if (scripts.length > 1 || !['true', 'false'].includes(auto) || !defaults.versions.includes(version))
     throw Error('Expected at most one Embed tag with valid data-auto and data-version.');
 
-  const nodes = new Map();
+  const unique = new Map();
+  const blocks = [];
   for (const element of doc.querySelectorAll('[data-nim-example]')) {
+    // DOMParser parses fallback markup that a page with scripting enabled treats as text.
+    if (element.closest('noscript')) continue;
     const id = element.getAttribute('data-nim-example');
-    nodes.set(id, nodes.has(id) ? null : element);
+    const block =
+      element instanceof globalThis.HTMLPreElement &&
+      (auto === 'true' || element.closest('nim-play')) &&
+      snapshot(element, version);
+    const runnable = block && !block.error && defaults.versions.includes(block.version);
+    unique.set(id, !unique.has(id) && runnable);
+    if (runnable) blocks.push({ id, source: block.source, version: block.version });
   }
-  for (const { id, source, nimVersion } of blocks) {
-    const pre = nodes.get(id);
-    const block = pre instanceof globalThis.HTMLPreElement && snapshot(pre, version);
-    if (
-      !block ||
-      block.error ||
-      block.source !== source ||
-      block.version !== nimVersion ||
-      (auto === 'false' && !pre.closest('nim-play'))
-    )
-      throw Error(id + ': Final HTML source mismatch.');
-  }
-  return { auto, version };
+  for (const id of ids) if (!unique.get(id)) throw Error(id + ': Final HTML source mismatch.');
+  return { auto, version, blocks };
 }
 
 // Only the fixture worker gets a fixed wall clock. Leave performance.now and deadlines alone.
@@ -142,8 +140,15 @@ async function generate(browser, harness, worker, { examples, articles }, epoch,
       return path ? route.fulfill({ path }) : route.abort();
     });
     await page.goto(origin);
+    const byId = new Map(examples.map((example) => [example.id, example]));
     for (const article of articles.values()) {
-      const tag = await page.evaluate(checkArticle, { ...article, defaults });
+      const { blocks, ...tag } = await page.evaluate(checkArticle, { ...article, defaults });
+      for (const { id, source, version } of blocks) {
+        const example = byId.get(id);
+        if (!example) throw Error(id + ': No entry in the prepared example manifest.');
+        if (example.source !== source || example.nimVersion !== version)
+          throw Error(id + ': Final HTML source mismatch.');
+      }
       if (settings && (tag.auto !== settings.auto || tag.version !== settings.version))
         throw Error('A shared snippet requires matching data-auto and data-version across articles.');
       settings = tag;
