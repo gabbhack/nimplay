@@ -91,6 +91,49 @@ test('Prepared build: exact final source, no compile-time output, warnings, quit
   }
 });
 
+test('Prepared build: the pinned tag keeps explicit-only discovery and the article default version', async (t) => {
+  const { output, write, build } = fixture(t);
+  const sdk = 'build/sdk-site/sdk';
+  const release = join(sdk, readdirSync(sdk)[0]);
+  const versions = JSON.parse(readFileSync(join(release, 'release.json'))).nimVersions;
+  const nimVersion = versions[1] ?? versions[0];
+  const trusted = readFileSync(join(release, 'embed-snippet.txt'), 'utf8');
+  const configured = trusted
+    .replace('<script ', '<script data-auto="false" ')
+    .replace(/data-version="[^"]+"/, 'data-version="' + nimVersion + '"');
+  write(
+    [{ ...spec, nimVersion }],
+    'echo 42',
+    configured + '<nim-play><pre data-nim-example="hello">echo 42</pre></nim-play>',
+  );
+  await build();
+  const snippet = readFileSync(join(output, 'snippet.txt'), 'utf8');
+  assert.equal(snippet.replace(/ data-(?:examples|index-sha256|index-bytes)="[^"]+"/g, ''), configured);
+  assert.ok(readFileSync(join(output, 'examples.html'), 'utf8').includes(snippet));
+});
+
+test('Prepared build: reject ambiguous or invalid article defaults for a shared tag', async (t) => {
+  const { root, output, write, build } = fixture(t);
+  const tag = '<script src="/nimplay-embed.min.js"></script>';
+  const pre = '<nim-play version="2.4.4"><pre data-nim-example="hello">echo 42</pre></nim-play>';
+  for (const invalid of [
+    tag + tag,
+    tag.replace('<script ', '<script data-auto="maybe" '),
+    tag.replace('<script ', '<script data-version="latest" '),
+  ]) {
+    write([spec], 'echo 42', invalid + pre);
+    await assert.rejects(build, /Embed tag/);
+  }
+  const other = { ...spec, id: 'other', html: 'other.html' };
+  write([spec, other], 'echo 42', tag + pre);
+  writeFileSync(
+    join(root, other.html),
+    tag.replace('<script ', '<script data-auto="false" ') + pre.replace('hello', 'other'),
+  );
+  await assert.rejects(build, /matching data-auto and data-version/);
+  assert.equal(existsSync(output), false);
+});
+
 test('Prepared build: a reviewed snippet produces a reproducible verified pair and a pinned tag', async (t) => {
   const { output, write, build } = fixture(t);
   const src = 'echo stdin.readLine() # & <\n';

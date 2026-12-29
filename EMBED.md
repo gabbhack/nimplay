@@ -128,6 +128,11 @@ two builds and a second UTC clock fail preparation. This cannot prove purity.
 Serve the digest-named JSON and WASM files with their licenses under
 `/programs/` on the article origin. Use the generated `snippet.txt` in place
 of the ordinary tag. It pins the index size and SHA-256 from `metadata.json`.
+The generated tag keeps the article's `data-auto` and `data-version` settings.
+Use at most one Embed tag per page. Pages without one use automatic discovery
+and the SDK's default Nim version. Each manifest produces one tag, so prepare
+pages with different settings separately. An explicit `<nim-play version="…">`
+can still select another Nim version in the same manifest.
 For a project prefix change only `data-examples` to an origin-relative
 directory such as `/guide/programs/`. Keep previous objects for older pages.
 See `examples.html` for the markup and `csp.txt` for the connection policy.

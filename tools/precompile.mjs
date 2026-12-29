@@ -71,9 +71,10 @@ function freeze(epoch) {
   if (new Date().getTime() !== epoch || Date.now() !== epoch) throw Error('Compiler clock not fixed.');
 }
 
-async function generate(browser, harness, worker, examples, epoch, version) {
+async function generate(browser, harness, worker, examples, epoch, defaults) {
   const programs = new Map(),
     entries = [];
+  let settings;
   const page = await browser.newPage({ serviceWorkers: 'block', timezoneId: 'UTC', locale: 'en-US' });
   try {
     await page.clock.setFixedTime(epoch);
@@ -101,26 +102,35 @@ async function generate(browser, harness, worker, examples, epoch, version) {
     await page.goto(origin);
     for (const { id, source, html, nimVersion, entry } of examples) {
       try {
-        const base64 = await page.evaluate(
-          async ({ id, source, html, nimVersion, entry, limit, version }) => {
+        const { base64, tag } = await page.evaluate(
+          async ({ id, source, html, nimVersion, entry, limit, defaults, settings }) => {
             const { snapshot, sdkInstallations } = await import('/harness.mjs');
             // DOMParser creates an inert document. Never attach the article to the live harness.
             const doc = new globalThis.DOMParser().parseFromString(html, 'text/html');
             const blocks = doc.querySelectorAll('[data-nim-example="' + id + '"]');
             const pre = blocks[0];
-            const script = [...doc.scripts].find(
-              (tag) => tag.getAttribute('src')?.split('/').at(-1) === 'nimplay-embed.min.js',
+            const scripts = [...doc.scripts].filter(
+              (tag) =>
+                tag.getAttribute('src')?.split(/[?#]/, 1)[0].split('/').at(-1) === 'nimplay-embed.min.js',
             );
-            const block =
-              pre instanceof globalThis.HTMLPreElement &&
-              snapshot(pre, script?.getAttribute('data-version') ?? version);
+            const auto = scripts[0]?.getAttribute('data-auto') ?? 'true';
+            const version = scripts[0]?.getAttribute('data-version') ?? defaults.version;
+            if (
+              scripts.length > 1 ||
+              !['true', 'false'].includes(auto) ||
+              !defaults.versions.includes(version)
+            )
+              throw Error('Expected at most one Embed tag with valid data-auto and data-version.');
+            if (settings && (auto !== settings.auto || version !== settings.version))
+              throw Error('A shared snippet requires matching data-auto and data-version across articles.');
+            const block = pre instanceof globalThis.HTMLPreElement && snapshot(pre, version);
             if (
               blocks.length !== 1 ||
               !block ||
               block.error ||
               block.source !== source ||
               block.version !== nimVersion ||
-              (script?.getAttribute('data-auto') === 'false' && !pre.closest('nim-play'))
+              (auto === 'false' && !pre.closest('nim-play'))
             )
               throw Error('Final HTML source mismatch.');
             const [installation] = sdkInstallations(
@@ -148,10 +158,11 @@ async function generate(browser, harness, worker, examples, epoch, version) {
                   'Missing or invalid WASM.',
               );
             }
-            return new Uint8Array(await wasm.arrayBuffer()).toBase64();
+            return { base64: new Uint8Array(await wasm.arrayBuffer()).toBase64(), tag: { auto, version } };
           },
-          { id, source, html, nimVersion, entry, limit: maxWasmBytes, version },
+          { id, source, html, nimVersion, entry, limit: maxWasmBytes, defaults, settings },
         );
+        settings = tag;
         const bytes = Buffer.from(base64, 'base64');
         await WebAssembly.compile(bytes);
         validateWasm(bytes);
@@ -176,7 +187,7 @@ async function generate(browser, harness, worker, examples, epoch, version) {
   }
   const index = { schema: 1, examples: entries };
   readIndex(index);
-  return { programs, bytes: Buffer.from(JSON.stringify(index) + '\n') };
+  return { programs, bytes: Buffer.from(JSON.stringify(index) + '\n'), settings };
 }
 
 export async function precompile(manifest, directory) {
@@ -187,7 +198,9 @@ export async function precompile(manifest, directory) {
   if (versions.length !== 1) throw Error('Expected one local SDK release.');
   const sdk = join(site, 'sdk', versions[0]);
   const release = JSON.parse(readFileSync(join(sdk, 'release.json')));
-  const examples = inputs(manifest, readSdkCatalog(release.catalog));
+  const catalog = readSdkCatalog(release.catalog);
+  const examples = inputs(manifest, catalog);
+  const defaults = { version: release.embed.defaultVersion, versions: catalog.map((c) => c.version) };
   const workers = readdirSync('dist/assets').filter((name) => /^worker-[\w-]+\.js$/.test(name));
   if (workers.length !== 1) throw Error('Expected the full compiler worker from npm run build.');
   const [workerName] = workers;
@@ -208,8 +221,7 @@ export async function precompile(manifest, directory) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
   let result;
   try {
-    const buildAt = (epoch) =>
-      generate(browser, bundle.text, worker, examples, epoch, release.embed.defaultVersion);
+    const buildAt = (epoch) => generate(browser, bundle.text, worker, examples, epoch, defaults);
     const epoch = Date.UTC(2020, 0, 1);
     result = await buildAt(epoch);
     for (const time of [epoch, Date.UTC(2021, 5, 1, 12, 34, 56)]) {
@@ -223,13 +235,13 @@ export async function precompile(manifest, directory) {
   } finally {
     await browser.close();
   }
-  const { programs, bytes } = result;
+  const { programs, bytes, settings } = result;
   const metadata = { indexSha256: sha(bytes), indexBytes: bytes.length };
   const attrs = `data-examples="/${basename(output)}/" data-index-sha256="${metadata.indexSha256}" data-index-bytes="${metadata.indexBytes}"`;
-  const snippet = readFileSync(join(sdk, 'embed-snippet.txt'), 'utf8').replace(
-    '<script ',
-    `<script ${attrs} `,
-  );
+  const auto = settings.auto === 'false' ? ' data-auto="false"' : '';
+  const snippet = readFileSync(join(sdk, 'embed-snippet.txt'), 'utf8')
+    .replace('<script ', `<script ${attrs}${auto} `)
+    .replace(/data-version="[^"]+"/, `data-version="${settings.version}"`);
   const article = examples
     .map(
       ({ id, source, nimVersion }) =>
