@@ -1,5 +1,5 @@
 import { archiveTools } from './fflate.ts';
-import { readSettings } from './share.ts';
+import { loneSurrogate, readSettings } from './share.ts';
 import type { ProjectState } from '../domain/project.ts';
 
 const projectPrefix = 'nimplay:project:',
@@ -23,6 +23,8 @@ export function download(blob: Blob, name: string) {
 }
 
 async function exportZip({ source, modules, ...settings }: ProjectState) {
+  if (loneSurrogate.test(source) || modules.some(([, text]) => loneSurrogate.test(text)))
+    throw Error('ZIP cannot preserve invalid Unicode in source files. Use JSON instead.');
   const { zipSync } = await archiveTools();
   const manifest = [
     'version = "0.1.0"',

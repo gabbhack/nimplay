@@ -232,7 +232,7 @@ function settings({ selected, flags, packages, locks }: ProjectState) {
 }
 
 // In Unicode mode a matched surrogate is unpaired. TextEncoder would replace it with U+FFFD.
-const loneSurrogate = /[\uD800-\uDFFF]/u;
+export const loneSurrogate = /[\uD800-\uDFFF]/u;
 
 export async function shareURL(
   state: ProjectState,
