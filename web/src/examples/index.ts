@@ -34,7 +34,7 @@ export interface Group {
 
 const nim = { id: '2.4.4', format: 'run' };
 const linux: NonNullable<Pane['linux']> = { mode: 'single', display: false, audio: false };
-const nimony = { id: 'nimony-0.6.5', format: 'run' };
+const nimony = { id: 'nimony-6.0.0', format: 'run' };
 
 function graphical(lesson: Lesson, mode: 'single' | 'smp' = 'single'): Lesson {
   return {

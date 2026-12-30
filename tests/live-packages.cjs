@@ -51,7 +51,7 @@ module.exports = ({ test, assert, open, run, packages }) => {
 
   test(
     'Live packages: Nimony runs the pinned nimvcl range lesson',
-    { skip: !packages.some((c) => c.id === 'nimony-0.6.5') },
+    { skip: !packages.some((c) => c.id === 'nimony-6.0.0') },
     async (t) => {
       const page = await open(t);
       await page.selectOption('#examples', rangeValue.id);

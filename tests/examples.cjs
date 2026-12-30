@@ -1,6 +1,6 @@
 module.exports = ({ test, assert, open, run, source, setSource, packages, sharedProject }) => {
   const nim = packages.find((c) => c.id === '2.4.4');
-  const nimony = packages.find((c) => c.id === 'nimony-0.6.5');
+  const nimony = packages.find((c) => c.id === 'nimony-6.0.0');
 
   test('examples: lesson notes render Markdown as text and safe elements', async (t) => {
     const page = await open(t);

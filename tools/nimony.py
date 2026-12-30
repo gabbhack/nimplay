@@ -10,23 +10,22 @@ from common import BUILD, ROOT, fetch, pack
 
 SOURCE = BUILD / 'nimony-src'
 BIN = SOURCE / 'bin'
-COMMIT = 'e5cbbd7794d574cfa4be22057ba1f9c851d80b74'
+PINS = Path(__file__).with_suffix('.sha256')
 TOOLS = ['nifler/webparse', 'nimony/nimsem', 'lengc/shoggoth/shoggoth', 'jorogumo/jorogumo']
 IMPORTS = 'syncio, strutils, math, algorithm, options, tables, sequtils, sets'
 
 
-def prepare_sources(revision):
-    commit = revision or COMMIT
+def prepare_sources(commit, digest):
     url = f'https://codeload.github.com/nim-lang/nimony/tar.gz/{commit}'
-    if revision:
+    if digest is None:
         archive = BUILD / 'nimony-head.tar.gz'
         subprocess.run(['curl', '-fsSL', '--retry', '3', url, '-o', archive], check=True)
         with tarfile.open(archive) as source:
-            if source.pax_headers.get('comment') != revision:
+            if source.pax_headers.get('comment') != commit:
                 raise SystemExit('Unexpected Nimony archive revision')
     else:
-        archive = BUILD / f'nimony-{COMMIT}.tar.gz'
-        fetch(url, archive, '09aae515e36fd0a8afbc0e3c3cb9f263fee097a140dc59828692c7f954acb781')
+        archive = BUILD / f'nimony-{commit}.tar.gz'
+        fetch(url, archive, digest)
     shutil.rmtree(SOURCE, ignore_errors=True)
     BIN.mkdir(parents=True)
     subprocess.run(['tar', 'xzf', archive, '--strip-components=1', '-C', SOURCE], check=True)
@@ -142,8 +141,17 @@ def prepare_library(dest):
         )
     env = dict(os.environ, PATH=str(BIN) + os.pathsep + os.environ['PATH'])
     (SOURCE / 'main.nim').write_text(f'import std/[{IMPORTS}]\necho 0\n')
+    # Use the stdlib's openArray fallback for contains. The inarray plugin needs a native host.
     subprocess.run(
-        [BIN / 'nimony', 'w', '--stdcache:stdcache', '--nimcache:cache', '-o:unused.wasm', 'main.nim'],
+        [
+            BIN / 'nimony',
+            'w',
+            '-d:nimonyPlugin',
+            '--stdcache:stdcache',
+            '--nimcache:cache',
+            '-o:unused.wasm',
+            'main.nim',
+        ],
         cwd=SOURCE,
         env=env,
         check=True,
@@ -172,9 +180,21 @@ def prepare_library(dest):
 
 def build(compile_wasm, describe, revision=None):
     BUILD.mkdir(exist_ok=True)
-    prepare_sources(revision)
+    if revision:
+        build_package(compile_wasm, describe, revision)
+    else:
+        for line in PINS.read_text().splitlines():
+            digest, commit, version = line.split()
+            build_package(compile_wasm, describe, commit, digest, version)
+
+
+def build_package(compile_wasm, describe, commit, digest=None, expected=None):
+    prepare_sources(commit, digest)
     library = BUILD / 'stdlib.gz'
     version = prepare_library(library)
+    if expected and version != expected:
+        raise SystemExit(f'Nimony {commit} reports {version}, expected {expected}')
+    revision = None if expected else commit
     prepare_bridge()
     folder = ROOT / 'public/compilers' / ('nimony-head' if revision else f'nimony-{version}')
     folder.mkdir(parents=True, exist_ok=True)

@@ -1,7 +1,28 @@
-module.exports = ({ sharedProject, test, assert, open, packages, setSource }) => {
+module.exports = ({ sharedProject, test, assert, open, packages, run, setSource }) => {
   const tips = packages.filter((pkg) => pkg.revision);
   const stable = packages.find((pkg) => pkg.engine === 'Nim' && !pkg.revision);
   const devel = tips.find((pkg) => pkg.id === 'devel');
+
+  const nimonyIds = ['nimony-6.0.0', 'nimony-0.6.5', 'nimony-head'];
+  const hasAll = nimonyIds.every((id) => packages.some((pkg) => pkg.id === id));
+  test(
+    'Nimony: released versions and HEAD run array membership without host plugins',
+    { skip: !hasAll && !process.env.GITHUB_ACTIONS },
+    async (t) => {
+      assert.ok(hasAll, 'Expected Nimony 6.0.0, 0.6.5 and HEAD in the catalog');
+      const page = await open(t, '#v=' + nimonyIds.join(','));
+      assert.deepEqual(
+        await page.locator('.compiler').evaluateAll((all) => all.map((c) => c.value)),
+        nimonyIds,
+      );
+      await setSource(page, 'import std/syncio\necho 2 in [1, 2, 3]');
+      await run(page);
+      assert.deepEqual(
+        await page.locator('.output').allTextContents(),
+        nimonyIds.map(() => 'true\n'),
+      );
+    },
+  );
 
   test(
     'Development compilers: separate identities, pinned links and visible revision changes',
