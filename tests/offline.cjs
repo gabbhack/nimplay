@@ -77,6 +77,22 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
     assert.ok((await stale.reload()).fromServiceWorker());
   });
 
+  test('Offline: blocked service worker access leaves the compiler catalog usable', async (t) => {
+    const page = await open(t, '', {
+      configure: (context) =>
+        context.addInitScript(() => {
+          Object.defineProperty(navigator, 'serviceWorker', {
+            get() {
+              throw new DOMException('Blocked', 'SecurityError');
+            },
+          });
+        }),
+    });
+    await page.click('#manage');
+    await page.locator('#offline-status').filter({ hasText: 'requires service workers' }).waitFor();
+    assert.ok(await page.locator('#inventory .entry').count());
+  });
+
   test('Offline: reopening the dialog retries an unavailable registration lookup', async (t) => {
     const page = await open(t);
     await page.evaluate(() => {

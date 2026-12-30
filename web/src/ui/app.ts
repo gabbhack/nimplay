@@ -290,7 +290,7 @@ export function start({
         view,
         format: () => formatDocument(editor, notice, signal),
       });
-      const compilers = await catalog(workspace.downloadsChanged);
+      const compilers = await catalog(workspace.downloadsChanged, signal);
       if (aborted()) return;
       workspace.compilers = compilers;
       history.loadPanes();

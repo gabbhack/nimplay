@@ -1,12 +1,7 @@
 import { sha256 } from '../domain/digest.ts';
 import { readCatalog } from './catalog.ts';
-import {
-  Component,
-  Installations,
-  verifiedDownload,
-  type Installation,
-  type Update,
-} from './installations.ts';
+import { observeOfflineWabt, requestOfflineWabt } from './offline.ts';
+import { Component, Installations, type Installation, type Update } from './installations.ts';
 
 export { Component, Installation, downloadSize, sizeOf, type Update } from './installations.ts';
 
@@ -23,10 +18,6 @@ const cacheName = 'nimplay-compilers-v1';
 const channel = base.pathname === '/compilers/' ? cacheName : cacheName + ':' + base.pathname;
 const revisionKey = channel + ':catalog';
 
-export function offlineWabtSaved() {
-  verifiedDownload(remoteWabt ?? localWabt);
-}
-
 export let cacheChanges: BroadcastChannel | undefined;
 try {
   cacheChanges = new BroadcastChannel(channel);
@@ -34,7 +25,7 @@ try {
   /* Optional cross-tab updates. */
 }
 
-export async function catalog(update: Update) {
+export async function catalog(update: Update, signal?: AbortSignal) {
   // Snapshot before fetching: a slow response must not supersede a catalog
   // another tab activated while this request was in flight.
   let previous: string | null | undefined;
@@ -48,6 +39,7 @@ export async function catalog(update: Update) {
   // The decoder may reorder keys. Older tabs hash the original JSON order.
   const entries: unknown = await res.json();
   const wabt = new Component('wabt.js', localWabt, __NIMPLAY_WABT__, update, remoteWabt);
+  if (signal) observeOfflineWabt(wabt, remoteWabt ?? localWabt, signal);
   const store = new Installations(readCatalog(entries), update, {
     base,
     cacheName,
@@ -75,6 +67,7 @@ export async function catalog(update: Update) {
 
 export async function refreshCache(items: Installation[], change?: { revision: string; removed?: string }) {
   const store = items[0]?.store;
+  if (!change) requestOfflineWabt();
   if (!store?.cache) return;
   await store.lock(async () => {
     if (!(await store.refresh())) return;

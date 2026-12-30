@@ -210,28 +210,79 @@ test('Split: Stop and replacing a pending Format leave HTTP caching enabled', as
   assert.ok(objects.seen.every((r) => !r.headers['cache-control']));
 });
 
-test('Split: offline installation bypasses a corrupt immutable WABT response', async (t) => {
-  const page = await editor(t, '#v=' + version + '&f=wat');
-  objects.fail('wabt.js', 'corrupt');
-  await page.click('#run');
-  await page.locator('.output').filter({ hasText: 'Checksum mismatch: wabt.js' }).waitFor();
-  objects.clear();
+test('Split: only the active offline shell covers the WAT download', async (t) => {
+  const page = await editor(t);
+  await run(page);
+  await page.selectOption('.format', 'wat');
+  const generate = page.locator('#run').filter({ hasText: /^Generate$/ });
+  const partial = page.locator('.state').filter({ hasText: /Partial .* remaining/ });
+  await partial.waitFor();
   await page.click('#manage');
   await page.click('#offline');
-  await page.locator('#offline:enabled').waitFor();
-  assert.equal(await page.textContent('#offline'), 'Disable offline');
-  assert.equal(requests('wabt.js').length, 2);
-  assert.equal(requests('wabt.js')[1].headers['cache-control'], 'no-cache');
-  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.getByRole('button', { name: 'Disable offline' }).waitFor();
   await page.click('#dismiss');
-  // The current tab must use the restored shell even before a page reload.
-  await (await page.context().newCDPSession(page)).send('Network.clearBrowserCache');
-  objects.fail('wabt.js', '404');
-  await page.context().setOffline(true);
-  await run(page);
-  assert.match(await page.textContent('.result code'), /^\(module/);
-  assert.equal(requests('wabt.js').length, 2);
+  await generate.waitFor();
+  assert.equal(requests('wabt.js').length, 1);
+  await page.reload();
+  await page.waitForSelector('#run:enabled');
+  await page.selectOption('.format', 'wat');
+  await generate.waitFor();
+  assert.doesNotMatch(await page.textContent('.state'), /remaining/);
+  // A waiting release may have the same object even if the active shell lost it.
+  const key = await page.evaluate(async () => {
+    const name = (await caches.keys()).find((k) => k.startsWith('nimplay-shell:'));
+    const shell = await caches.open(name);
+    const request = (await shell.keys()).find((r) => r.url.endsWith('/wabt.js'));
+    await (await caches.open(name + '-waiting')).put(request, await shell.match(request));
+    await shell.delete(request);
+    return { name, url: request.url };
+  });
+  await page.click('#manage');
+  await page.click('#dismiss');
+  await partial.waitFor();
+  await page.evaluate(async ({ name, url }) => {
+    const waiting = await caches.open(name + '-waiting');
+    await (await caches.open(name)).put(url, await waiting.match(url));
+  }, key);
+  await page.click('#manage');
+  await page.click('#dismiss');
+  await generate.waitFor();
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await other.waitForSelector('#run:enabled');
+  await other.click('#manage');
+  await other.click('#offline');
+  await other.getByRole('button', { name: 'Enable offline' }).waitFor();
+  await partial.waitFor();
+  assert.equal(requests('wabt.js').length, 1);
 });
+
+for (const tab of ['the same', 'another']) {
+  test('Split: offline installation in ' + tab + ' tab repairs corrupt immutable WABT', async (t) => {
+    const page = await editor(t, '#v=' + version + '&f=wat');
+    objects.fail('wabt.js', 'corrupt');
+    await page.click('#run');
+    await page.locator('.output').filter({ hasText: 'Checksum mismatch: wabt.js' }).waitFor();
+    objects.clear();
+    const installer = tab === 'the same' ? page : await page.context().newPage();
+    if (installer !== page) await installer.goto(page.url());
+    await installer.click('#manage');
+    await installer.click('#offline');
+    await installer.locator('#offline:enabled').waitFor();
+    assert.equal(await installer.textContent('#offline'), 'Disable offline');
+    assert.equal(requests('wabt.js').length, 2);
+    assert.equal(requests('wabt.js')[1].headers['cache-control'], 'no-cache');
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await installer.click('#dismiss');
+    // The current tab must use the restored shell even before a page reload.
+    await (await page.context().newCDPSession(page)).send('Network.clearBrowserCache');
+    objects.fail('wabt.js', '404');
+    await page.context().setOffline(true);
+    await run(page);
+    assert.match(await page.textContent('.result code'), /^\(module/);
+    assert.equal(requests('wabt.js').length, 2);
+  });
+}
 
 test('Split: repairing WABT restores the current shell across a disconnected reload', async (t) => {
   const page = await editor(t, '#v=' + version + '&f=wat');

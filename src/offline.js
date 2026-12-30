@@ -25,6 +25,13 @@ async function save() {
   await cache.addAll(requests);
 }
 
+// Only the active worker knows which shell it serves while an upgrade waits.
+async function reportWabt(saved, client) {
+  const cached = saved || (await caches.match(wabt.url, { cacheName }))?.ok === true;
+  const tabs = client ? [client] : await self.clients.matchAll();
+  for (const tab of tabs) tab.postMessage({ wabt: wabt.url, cached, saved });
+}
+
 async function repairWabt() {
   const request = wabtRequest();
   const response = await fetch(request);
@@ -33,6 +40,7 @@ async function repairWabt() {
     if (response.status === 200 && (await caches.has(cacheName))) {
       const cache = await caches.open(cacheName);
       await cache.put(request, response.clone());
+      await reportWabt(true);
     }
   } catch {
     // A full cache must not prevent this run from using the verified response.
@@ -45,12 +53,16 @@ self.addEventListener('install', (event) => event.waitUntil(save()));
 // Re-registering before a reload can revive the old worker without installing.
 self.addEventListener('message', (event) => {
   const [reply] = event.ports;
+  if (event.data === 'wabt') event.waitUntil(reportWabt(false, event.source));
+  if (event.data === 'removed') event.waitUntil(reportWabt(false));
   if (event.data === 'restore' && reply) {
     event.waitUntil(
-      save().then(
-        () => reply.postMessage(true),
-        () => reply.postMessage(false),
-      ),
+      save()
+        .then(() => reportWabt(true))
+        .then(
+          () => reply.postMessage(true),
+          () => reply.postMessage(false),
+        ),
     );
   }
 });
@@ -63,6 +75,7 @@ self.addEventListener('activate', (event) => {
         if (key.startsWith(prefix) && key !== cacheName) await caches.delete(key);
       }
       await self.clients.claim();
+      await reportWabt(true);
     })(),
   );
 });

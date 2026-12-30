@@ -1,7 +1,39 @@
-import { offlineWabtSaved } from './compiler-cache.ts';
+import { record } from '../workers/requests.ts';
+import { type Component, verifiedDownload } from './installations.ts';
 
 const scope = new URL('./', document.baseURI).href;
 const script = scope + 'sw.js';
+
+function serviceWorkers() {
+  try {
+    return navigator.serviceWorker;
+  } catch {
+    // A sandboxed frame can deny access even to the getter.
+    return undefined;
+  }
+}
+
+export function requestOfflineWabt() {
+  const worker = serviceWorkers()?.controller;
+  if (worker?.scriptURL === script) worker.postMessage('wabt');
+}
+
+export function observeOfflineWabt(file: Component, url: string, signal: AbortSignal) {
+  const service = serviceWorkers();
+  service?.addEventListener(
+    'message',
+    ({ source, data }: MessageEvent<unknown>) => {
+      if (source !== service.controller || service.controller?.scriptURL !== script) return;
+      if (!record(data) || data.wabt !== url) return;
+      // Only a new SRI-checked copy can clear an outstanding retry.
+      if (data.saved === true) verifiedDownload(url);
+      file.cached = data.cached === true;
+      file.update();
+    },
+    { signal },
+  );
+  requestOfflineWabt();
+}
 
 export async function offlineRegistration() {
   let registration;
@@ -20,10 +52,12 @@ export async function offlineRegistration() {
 export async function toggleOffline(remove: boolean) {
   const current = await offlineRegistration();
   if (remove) {
+    const worker = current?.active;
     await current?.unregister();
     for (const key of await caches.keys()) {
       if (key.startsWith('nimplay-shell:' + scope + '|')) await caches.delete(key);
     }
+    if (worker && worker.state !== 'redundant') worker.postMessage('removed');
     return;
   }
   // Another tab may have enabled offline mode while the dialog was open.
@@ -48,8 +82,6 @@ export async function toggleOffline(remove: boolean) {
       worker.onstatechange = check;
       check();
     });
-    // Both installation and restore reload WABT with the shell's integrity pin.
-    offlineWabtSaved();
   } catch (error) {
     if (registration.active) await registration.unregister().catch(() => {});
     throw error;
