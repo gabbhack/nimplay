@@ -64,9 +64,6 @@ def fixture(root, version, kind, source, links, stale_chunk):
     chunks.add('assets/index-xx.css')
     for file in static_site.page_files([entry], chunks, 'a b /package.apk'):
         write(dest / file, version)
-    for chunk in ('index', 'format-worker'):
-        base = 'https://old.example.org/artifacts/sha256/' if chunk == stale_chunk else CDN
-        write(dest / f'assets/{chunk}-xx.js', f'const base = "{base}";')
     entry['linux'] = {
         name: {**component(name, name), 'layer': layer}
         for layer, names in linux.LAYERS.items()
@@ -84,6 +81,16 @@ def fixture(root, version, kind, source, links, stale_chunk):
     fmt = {name: files[name] for name in ('nimpretty.js', 'nimpretty.wasm')}
     write(dest / 'compilers/nimpretty/manifest.json', json.dumps(dict(files=fmt)))
     wabt = files['wabt.js']['sha256']
+    size = 1 if stale_chunk == 'size' else files['wabt.js']['size']
+    expected = '0' * 64 if stale_chunk == 'sha256' else wabt
+    address = '0' * 64 if stale_chunk == 'url' else wabt
+    suffix = f'"{address}"+"/wabt.js"' if version == '1.0.0' else f'`{address}/wabt.js`'
+    for chunk in ('index', 'format-worker'):
+        base = 'https://old.example.org/artifacts/sha256/' if chunk == stale_chunk else CDN
+        script = f'const base = "{base}";'
+        if chunk == 'index':
+            script += f'new C("wabt.js",local,{{size:{size},sha256:`{expected}`}},base+{suffix})'
+        write(dest / f'assets/{chunk}-xx.js', script)
     static_site.offline(
         dest,
         dict(
@@ -109,6 +116,18 @@ class Retention(unittest.TestCase):
         self.root = Path(temp.name)
         self.archives = self.root / 'archives'
         self.archives.mkdir()
+
+    def test_shared_sdk_component_size(self):
+        dest, _ = fixture(self.root, '1.0.0', 'sdk', None, (), None)
+        (first,) = json.loads((dest / 'release.json').read_bytes())['catalog']
+        second = dict(first, id='2.4.2', version='2.4.2', files=first['files'].copy())
+        entries = [first, second]
+        self.assertEqual(build_sdk.artifacts(entries), build_sdk.artifacts([first]))
+        # The last entry still matches the file, so keeping only its size would hide the conflict.
+        first['files']['wasi.js'] = dict(first['files']['wasi.js'], size=1)
+        build_sdk.validate_catalog(entries)
+        with self.assertRaisesRegex(SystemExit, r'Conflicting SDK component size: .*/wasi\.js'):
+            build_sdk.artifacts(entries)
 
     def test_recovery(self):
         env = dict(os.environ, GNUPGHOME=str(self.root))
@@ -188,10 +207,11 @@ class Retention(unittest.TestCase):
                 invalid = record(f'1.0.{i}', 'editor', i, links=links)
                 with self.assertRaisesRegex(SystemExit, 'Linux source link'):
                     restore('blocked', invalid, [invalid])
-        for i, chunk in enumerate(('index', 'format-worker'), start=9):
+        for i, chunk in enumerate(('index', 'format-worker', 'size', 'sha256', 'url'), start=9):
             with self.subTest(chunk=chunk):
                 invalid = record(f'1.0.{i}', 'editor', i, stale_chunk=chunk)
-                with self.assertRaisesRegex(ValueError, 'NIMPLAY_ARTIFACT_BASE'):
+                message = 'NIMPLAY_ARTIFACT_BASE' if chunk in ('index', 'format-worker') else 'WABT'
+                with self.assertRaisesRegex(ValueError, message):
                     restore(f'blocked-{chunk}', invalid, [invalid])
                 self.assertFalse((self.root / f'blocked-{chunk}').exists())
         self.assertFalse((self.root / 'blocked').exists())

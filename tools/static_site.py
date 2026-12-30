@@ -46,7 +46,7 @@ def offline(site, external_wabt=None):
 
 def verify_vite_base(site, base):
     # Vite inlines this URL independently in the editor and the formatter worker.
-    for chunk in ('index', 'format-worker'):
+    def read(chunk):
         paths = list(site.glob(f'assets/{chunk}-*.js'))
         if len(paths) != 1:
             raise ValueError(f'Expected one {chunk} js asset')
@@ -57,6 +57,20 @@ def verify_vite_base(site, base):
             matches = '/artifacts/sha256/' not in script
         if not matches:
             raise ValueError(f'Rebuild {chunk} with the same NIMPLAY_ARTIFACT_BASE as the site')
+        return script
+
+    read('format-worker')
+    return read('index')
+
+
+def verify_vite_wabt(script, pin, *, remote):
+    # Check the literal metadata pair, including when a second digest survives in the CDN URL.
+    pins = re.findall(r"""\{size:(\d+),sha256:["'`]([a-f0-9]{64})["'`]\}""", script)
+    # Older split bundles concatenate the digest and "/wabt.js" instead of folding the suffix.
+    urls = re.findall(r"""["'`]([a-f0-9]{64})(?:["'`]\+["'`])?/wabt\.js["'`]""", script)
+    expected = pin['sha256']
+    if pins != [(str(pin['size']), expected)] or urls != ([expected] if remote else []):
+        raise ValueError('Inconsistent WABT pin in the editor bundle')
 
 
 def build():
@@ -68,11 +82,12 @@ def build():
         if not base or not sources:
             raise ValueError('Set both NIMPLAY_ARTIFACT_BASE and NIMPLAY_SOURCE_BASE for a split build')
     dest = ROOT / 'dist'
-    verify_vite_base(dest, base)
+    editor = verify_vite_base(dest, base)
     for name in ('compilers', 'codemirror'):
         shutil.copytree(public / name, dest / name, dirs_exist_ok=True)
     # Vite pins the installed WABT package, which can be newer than the cached compiler catalog.
     wasi.build_wabt(dest / 'compilers/wabt')
+    verify_vite_wabt(editor, metadata(dest / 'compilers/wabt', ['wabt.js'])['wabt.js'], remote=bool(base))
     shutil.copy(ROOT / 'LICENSE', dest)
     with (dest / 'THIRD-PARTY-NOTICES.md').open('a', encoding='utf-8') as notices:
         notices.write('\n\n## Nim 2.4.4 standard library (share dictionary)\n\n')
@@ -234,11 +249,12 @@ def split(site, output, base, source_base):
     if not build_sdk.canonical_bases(source_base):
         raise ValueError('Expected a canonical HTTPS source release directory')
     paths = regular_files(site)
-    verify_vite_base(site, base)
+    editor = verify_vite_base(site, base)
     compilers = site / 'compilers'
     entries = json.loads((compilers / 'index.json').read_bytes())
     allowed = page_files(entries, paths, (ROOT / 'tools/linux.sha256').read_text())
     local, objects = components(compilers, entries)
+    verify_vite_wabt(editor, local['wabt/wabt.js'], remote=True)
     linux = compilers / 'linux'
     archives = linux_notices.verified_sources(linux / 'sources')
     excluded = {

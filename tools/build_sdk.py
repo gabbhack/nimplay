@@ -72,7 +72,9 @@ def artifacts(entries):
         for name, info in entry['files'].items():
             digest = info['sha256']
             path = f'artifacts/sha256/{digest}/{name}'
-            files[path] = {'path': path, 'size': info['size'], 'sha256': digest}
+            item = {'path': path, 'size': info['size'], 'sha256': digest}
+            if files.setdefault(path, item) != item:
+                raise SystemExit(f'Conflicting SDK component size: {path}')
     return [files[path] for path in sorted(files)]
 
 
@@ -365,9 +367,9 @@ def build(tmp, version, bases, release):
         f'--define:__NIMPLAY_PLAYGROUND_BASE__={json.dumps(playground)}',
         *flags,
     )
-    copy_artifacts(site, entries)
     commit = run('git', 'rev-parse', 'HEAD', capture_output=True, text=True).stdout.strip()
     info = manifest(dest, version, bases, commit, entries)
+    copy_artifacts(site, entries)
     (dest / 'release.json').write_text(json.dumps(info, indent=2) + '\n')
     for path, content in examples(info):
         (dest / path).write_text(content, encoding='utf-8')

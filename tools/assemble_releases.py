@@ -87,7 +87,7 @@ def editor(root, pin, base, keyring):
     )
     pages = root / 'pages-site'
     paths = static_site.regular_files(pages)
-    static_site.verify_vite_base(pages, base)
+    script = static_site.verify_vite_base(pages, base)
     compilers = pages / 'compilers'
     entries = json.loads((compilers / 'index.json').read_bytes())
     linux = compilers / 'linux'
@@ -113,6 +113,7 @@ def editor(root, pin, base, keyring):
         for path, pin in components.items()
     }
     wabt = next(item for item in info['artifacts'] if item['path'].endswith('/wabt.js'))
+    static_site.verify_vite_wabt(script, wabt, remote=True)
     expected_objects[Path(wabt['path'])] = wabt['size']
     shell = (pages / 'sw.js').read_text()
     external = json.JSONDecoder().raw_decode(shell.split('const externalWabt = ', 1)[1])[0]

@@ -31,13 +31,21 @@ class SingleHost(unittest.TestCase):
                 shutil.copyfile(ROOT / 'dist/compilers' / name, compilers / name)
             dist = root / 'dist'
             (dist / 'assets').mkdir(parents=True)
-            for name in ('index.html', 'assets/index-test.js', 'assets/format-worker-test.js'):
+            for name in ('index.html', 'assets/format-worker-test.js'):
                 (dist / name).touch()
+            expected = (ROOT / 'node_modules/wabt/index.js').read_bytes()
+            size, digest = len(expected), hashlib.sha256(expected).hexdigest()
+            script = dist / 'assets/index-test.js'
+            pin = f'new C("wabt.js",local,{{size:{size},sha256:"{digest}"}})'
             os.environ.pop('NIMPLAY_ARTIFACT_BASE', None)
             os.environ.pop('NIMPLAY_SOURCE_BASE', None)
             with patch.object(static_site, 'ROOT', root):
+                for bad in (pin.replace(str(size), '1', 1), pin.replace(digest, '0' * 64)):
+                    script.write_text(bad)
+                    with self.subTest(pin=bad), self.assertRaisesRegex(ValueError, 'WABT'):
+                        static_site.build()
+                script.write_text(pin)
                 static_site.build()
-            expected = (ROOT / 'node_modules/wabt/index.js').read_bytes()
             self.assertEqual((dist / 'compilers/wabt/wabt.js').stat().st_size, len(expected))
             sri = 'sha256-' + base64.b64encode(hashlib.sha256(expected).digest()).decode()
             self.assertIn(f'"compilers/wabt/wabt.js": "{sri}"', (dist / 'sw.js').read_text())
@@ -163,6 +171,25 @@ class SplitSite(unittest.TestCase):
                     static_site.split(self.site, self.output, ARTIFACTS, SOURCES)
                 self.assertFalse((self.output / 'pages-site').exists())
                 path.write_bytes(original)
+
+    def test_vite_wabt(self):
+        (path,) = self.site.glob('assets/index-*.js')
+        original = path.read_text()
+        path.unlink()
+        data = (self.site / 'compilers/wabt/wabt.js').read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        # Change only one digest at a time. Vite also inlines the hash in the remote URL.
+        for field, changed in [
+            ('size', original.replace(f'size:{len(data)}', 'size:1')),
+            ('first hash', original.replace(digest, '0' * 64, 1)),
+            ('last hash', ('0' * 64).join(original.rsplit(digest, 1))),
+        ]:
+            with self.subTest(field=field):
+                self.assertNotEqual(original, changed)
+                path.write_text(changed)
+                with self.assertRaisesRegex(ValueError, 'WABT'):
+                    static_site.split(self.site, self.output, ARTIFACTS, SOURCES)
+                self.assertFalse((self.output / 'pages-site').exists())
 
 
 if __name__ == '__main__':
