@@ -17,6 +17,7 @@ import wasi
 from build import metadata, run
 from common import BUILD, ROOT
 from linux import LAYERS as LINUX_LAYERS
+from nimony import TOOLS as NIMONY_TOOLS
 
 
 def offline_files(site, *, external_wabt):
@@ -39,14 +40,17 @@ def offline_files(site, *, external_wabt):
     return files
 
 
+def offline_header(script):
+    return f'const revision = "{hashlib.sha256(script).hexdigest()}";'.encode()
+
+
 def offline(site, external_wabt=None):
     files = offline_files(site, external_wabt=bool(external_wabt))
     script = (
         f'const files = {json.dumps(files, indent=2)};\n'
         f'const externalWabt = {json.dumps(external_wabt)};\n' + (ROOT / 'src/offline.js').read_text()
-    )
-    revision = hashlib.sha256(script.encode()).hexdigest()
-    (site / 'sw.js').write_text(f'const revision = "{revision}";\n' + script)
+    ).encode()
+    (site / 'sw.js').write_bytes(offline_header(script) + b'\n' + script)
 
 
 def verify_vite_base(site, base):
@@ -188,10 +192,18 @@ def validate_editor_catalog(entries):
         build_sdk.validate_catalog(entries, editor=True)
     except subprocess.CalledProcessError as error:
         raise ValueError(f'Invalid editor catalog: {error.stderr.decode().strip()}') from error
+    frontends = {
+        'Nim': {'nim.js', 'nim.data', 'nim.wasm'},
+        'Nimony': {'stdlib.gz'}
+        | {Path(tool).name + ext for tool in (*NIMONY_TOOLS, 'lengc') for ext in ('.js', '.wasm')},
+    }
     for entry in entries:
+        files = entry['files']
+        local = {name for name, pin in files.items() if 'folder' not in pin and 'layer' not in pin}
+        if not frontends[entry['engine']] <= local:
+            raise ValueError(f'Invalid compiler frontend: {entry["id"]}')
         if entry['engine'] != 'Nim':
             continue
-        files = entry['files']
         shared = {name for name, pin in files.items() if pin.get('folder') == 'wasi'}
         if shared != set(wasi.FILES) or any('layer' in files[name] for name in shared):
             raise ValueError(f'Invalid WASI manifest: {entry["id"]}')

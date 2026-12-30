@@ -118,7 +118,9 @@ def editor(root, pin, base, keyring):
             f'Conflicting editor object size: {key}',
         )
 
-    shell = (pages / 'sw.js').read_text()
+    header, _, body = (pages / 'sw.js').read_bytes().partition(b'\n')
+    check(header == static_site.offline_header(body), 'Inconsistent offline revision')
+    shell = body.decode()
 
     def manifest_field(name):
         _, _, data = shell.partition(f'const {name} = ')

@@ -18,6 +18,13 @@ ARTIFACTS = 'http://127.0.0.1:8951/artifacts/sha256/'
 SOURCES = 'https://example.org/releases/download/linux-1.0.0/'
 
 
+def nimony_entry():
+    tools = ('webparse', 'nimsem', 'shoggoth', 'jorogumo', 'lengc')
+    names = ['stdlib.gz', *(tool + ext for tool in tools for ext in ('.js', '.wasm'))]
+    files = {name: dict(size=1, sha256='a' * 64) for name in names}
+    return dict(id='nimony', engine='Nimony', version='0.6.5', formats=[], files=files)
+
+
 class SingleHost(unittest.TestCase):
     def test_stale_wabt(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ):
@@ -142,6 +149,27 @@ class SplitSite(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Invalid editor catalog'):
                     static_site.catalog_paths(compilers, entries)
 
+    def test_compiler_frontends(self):
+        entries = json.loads((self.site / 'compilers/index.json').read_bytes())
+        nim = next(e for e in entries if e['engine'] == 'Nim' and 'revision' not in e)
+        nimony = nimony_entry()
+        for stable, names in [(nim, ('nim.js', 'nim.data', 'nim.wasm')), (nimony, tuple(nimony['files']))]:
+            dev = dict(stable, id='dev', revision='a' * 40, files=stable['files'].copy())
+            dev['files'].pop('stdlib.json', None)
+            static_site.validate_editor_catalog([stable, dev])
+            for name in names:
+                with self.subTest(engine=stable['engine'], missing=name):
+                    files = dev['files'].copy()
+                    del files[name]
+                    with self.assertRaisesRegex(ValueError, 'Invalid compiler frontend: dev'):
+                        static_site.validate_editor_catalog([stable, dict(dev, files=files)])
+            for field, value in [('folder', stable['id']), ('layer', 'core')]:
+                with self.subTest(engine=stable['engine'], field=field):
+                    files = dev['files'].copy()
+                    files[names[0]] = {**files[names[0]], field: value}
+                    with self.assertRaisesRegex(ValueError, 'Invalid compiler frontend: dev'):
+                        static_site.validate_editor_catalog([stable, dict(dev, files=files)])
+
     def test_wasi_per_nim_version(self):
         compilers = self.site / 'compilers'
         entries = json.loads((compilers / 'index.json').read_bytes())
@@ -185,7 +213,7 @@ class SplitSite(unittest.TestCase):
                 elif issue == 'folder':
                     first['kernel.gz']['folder'] = 'wasi'
                 else:
-                    nim[0]['engine'] = 'Nimony'
+                    entries.append(dict(nimony_entry(), linux=first))
                 with self.assertRaisesRegex(ValueError, 'Linux'):
                     static_site.catalog_paths(compilers, entries)
 

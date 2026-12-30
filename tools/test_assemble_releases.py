@@ -72,6 +72,8 @@ def fixture(root, version, kind, source, links, issue):
     devel = dict(entry, id='devel', revision='a' * 40, files=files.copy())
     if issue == 'revision':
         devel['revision'] = 'stale'
+    elif issue == 'frontend':
+        del devel['files']['nim.wasm']
     elif issue == 'wasi':
         del devel['files']['wasi.js']
     elif issue == 'shared':
@@ -113,6 +115,10 @@ def fixture(root, version, kind, source, links, issue):
         write(dest / 'compilers/index.json', json.dumps(entries, indent=2))
     elif issue == 'shell-path':
         (dest / 'assets/worker-xx.js').rename(dest / 'assets/worker-yy.js')
+    elif issue == 'shell-revision':
+        worker = dest / 'sw.js'
+        body = worker.read_text().split('\n', 1)[1]
+        write(worker, 'const revision = "' + '0' * 64 + '";\n' + body)
     info = dict(
         schema=1,
         commit=COMMIT,
@@ -230,10 +236,12 @@ class Retention(unittest.TestCase):
             'sha256': (ValueError, 'WABT'),
             'url': (ValueError, 'WABT'),
             'revision': (ValueError, 'Invalid editor catalog'),
+            'frontend': (ValueError, 'Invalid compiler frontend: devel'),
             'wasi': (ValueError, 'Invalid WASI manifest'),
             'shared': (SystemExit, 'Conflicting editor object size'),
             'shell-digest': (SystemExit, 'Inconsistent offline manifest'),
             'shell-path': (SystemExit, 'Inconsistent offline manifest'),
+            'shell-revision': (SystemExit, 'Inconsistent offline revision'),
         }
         for i, (issue, (error, message)) in enumerate(errors.items(), start=9):
             with self.subTest(issue=issue):
