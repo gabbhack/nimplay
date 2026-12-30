@@ -677,6 +677,16 @@ module.exports = ({ sharedProject, test, assert, open, run, source, setSource, a
     assert.equal(await page.locator('.single:enabled').count(), 2);
   });
 
+  test('Projects: ZIP refuses lossy Unicode conversion and JSON preserves the source', async (t) => {
+    const page = await open(t);
+    await addFile(page, 'helper', 'echo "\ud800"');
+    await page.click('#projects');
+    await page.click('#export-zip');
+    await page.locator('#project-status').filter({ hasText: 'Use JSON' }).waitFor();
+    const state = JSON.parse(await download(page, '#export-json'));
+    assert.deepEqual(state.modules, [['helper.nim', 'echo "\ud800"']]);
+  });
+
   test('Projects: ZIP and JSON round-trip the files, package pins and compiler settings', async (t) => {
     const page = await open(t, '#b=&flags=-d:demo');
     const requests = [];

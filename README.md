@@ -192,8 +192,10 @@ proc greeting*(): string = "Hello, " & who
   enclosing folder. Imports allow 4,096 entries, 8 MiB of sources and 4 MiB of settings.
   **Export ZIP** includes those sources, a starter `.nimble` manifest and
   `nimplay.json` with settings and package revisions. **Export JSON** includes
-  the source in one portable project file. Neither export includes installed
-  third-party code. ZIP or JSON imports are limited to 16 MiB.
+  the source in one portable project file. Use JSON if a source contains an
+  unpaired surrogate. ZIP export stops to avoid replacing it with U+FFFD.
+  Neither export includes installed third-party code. ZIP or JSON imports
+  are limited to 16 MiB.
 - **Share** copies the shortest available link. Compact links (`#c=1.`) use
   a binary project format and DEFLATE with a fixed 32 KiB dictionary trained
   on the Nim standard library. The dictionary ships with the offline app.
