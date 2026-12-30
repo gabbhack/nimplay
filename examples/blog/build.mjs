@@ -7,11 +7,12 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { precompile } from '../../tools/precompile.mjs';
 
 const mirror = resolve('build/sdk-site');
@@ -49,16 +50,17 @@ try {
   writeFileSync(article, page.replace(tag, snippet));
   const target = join(output, 'guide');
   if (prepare) {
-    for (const name of readdirSync(programs)) {
-      if (name !== 'licenses' && !/^[a-f0-9]{64}\.(wasm|json)$/.test(name)) continue;
+    const pending = [];
+    for (const name of readdirSync(programs, { recursive: true })) {
       const from = join(programs, name);
+      const license = name.startsWith('licenses' + sep) && statSync(from).isFile();
+      if (!license && !/^[a-f0-9]{64}\.(wasm|json)$/.test(name)) continue;
       const to = join(target, 'programs', name);
-      if (name !== 'licenses' && existsSync(to)) {
-        if (!readFileSync(to).equals(readFileSync(from))) throw Error('Conflicting immutable file ' + name);
-        continue;
-      }
-      cpSync(from, to, { recursive: true });
+      if (!existsSync(to)) pending.push([from, to]);
+      else if (!readFileSync(to).equals(readFileSync(from)))
+        throw Error('Conflicting immutable file ' + name);
     }
+    for (const [from, to] of pending) cpSync(from, to, { force: false, errorOnExist: true });
   }
   cpSync(join(root, 'public'), target, { recursive: true });
 } finally {
