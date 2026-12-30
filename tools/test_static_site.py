@@ -1,6 +1,7 @@
 """Check static output using the local distribution and no external network."""
 
 import base64
+import copy
 import hashlib
 import json
 import os
@@ -130,6 +131,38 @@ class SplitSite(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 static_site.split(self.site, self.output, artifacts, sources)
+
+    def test_editor_catalog(self):
+        compilers = self.site / 'compilers'
+        original = (compilers / 'index.json').read_bytes()
+        for field, value in [('formats', ['bad format']), ('packageC', 1), ('revision', 'HEAD')]:
+            with self.subTest(field=field):
+                entries = json.loads(original)
+                entries[0][field] = value
+                with self.assertRaisesRegex(ValueError, 'Invalid editor catalog'):
+                    static_site.catalog_paths(compilers, entries)
+
+    def test_wasi_per_nim_version(self):
+        compilers = self.site / 'compilers'
+        entries = json.loads((compilers / 'index.json').read_bytes())
+        stable = next(e for e in entries if e['engine'] == 'Nim' and 'revision' not in e)
+        for issue in ('omitted', 'folder', 'local', 'layer', 'extra'):
+            with self.subTest(issue=issue):
+                devel = copy.deepcopy(stable)
+                devel.update(id='devel', revision='a' * 40)
+                files = devel['files']
+                if issue == 'omitted':
+                    del files['wasi.js']
+                elif issue == 'folder':
+                    files['clang.wasm.gz']['folder'] = stable['id']
+                elif issue == 'local':
+                    del files['sysroot.gz']['folder']
+                elif issue == 'layer':
+                    files['wasi_main.c']['layer'] = 'core'
+                else:
+                    files['extra.js'] = files['wasi.js']
+                with self.assertRaisesRegex(ValueError, 'Invalid WASI manifest: devel'):
+                    static_site.catalog_paths(compilers, [stable, devel])
 
     def test_linux_layers_per_nim_version(self):
         compilers = self.site / 'compilers'

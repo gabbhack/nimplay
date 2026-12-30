@@ -90,6 +90,7 @@ def editor(root, pin, base, keyring):
     script = static_site.verify_vite_base(pages, base)
     compilers = pages / 'compilers'
     entries = json.loads((compilers / 'index.json').read_bytes())
+    components = static_site.catalog_paths(compilers, entries)
     linux = compilers / 'linux'
     allowed = static_site.page_files(entries, paths, (linux / 'linux.sha256').read_text())
     check(paths == allowed | {'sw.js', '.nojekyll', 'compilers/linux/index.html'}, 'Unexpected editor files')
@@ -107,18 +108,30 @@ def editor(root, pin, base, keyring):
         f'{files[p.relative_to(root)]}  {p.name}\n' for p in source_files if p.name != 'SHA256SUMS'
     )
     check(sums and (root / 'linux-sources/SHA256SUMS').read_bytes() == sums.encode(), 'Invalid Linux sources')
-    components = static_site.catalog_paths(compilers, entries)
-    expected_objects = {
-        Path('artifacts/sha256') / pin['sha256'] / Path(path).name: pin['size']
-        for path, pin in components.items()
-    }
     wabt = next(item for item in info['artifacts'] if item['path'].endswith('/wabt.js'))
     static_site.verify_vite_wabt(script, wabt, remote=True)
-    expected_objects[Path(wabt['path'])] = wabt['size']
+    expected_objects = {Path(wabt['path']): wabt['size']}
+    for path, meta in components.items():
+        key = Path('artifacts/sha256') / meta['sha256'] / Path(path).name
+        check(
+            expected_objects.setdefault(key, meta['size']) == meta['size'],
+            f'Conflicting editor object size: {key}',
+        )
+
     shell = (pages / 'sw.js').read_text()
-    external = json.JSONDecoder().raw_decode(shell.split('const externalWabt = ', 1)[1])[0]
+
+    def manifest_field(name):
+        _, _, data = shell.partition(f'const {name} = ')
+        value, end = json.JSONDecoder().raw_decode(data)
+        check(data.startswith(';', end), 'Invalid offline manifest')
+        return value
+
     check(
-        external
+        manifest_field('files') == static_site.offline_files(pages, external_wabt=True),
+        'Inconsistent offline manifest',
+    )
+    check(
+        manifest_field('externalWabt')
         == {
             'url': base + wabt['sha256'] + '/wabt.js',
             'integrity': 'sha256-' + base64.b64encode(bytes.fromhex(wabt['sha256'])).decode(),

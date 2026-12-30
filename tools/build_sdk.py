@@ -54,15 +54,18 @@ def catalog(release, compilers=COMPILERS):
     return entries
 
 
-def validate_catalog(entries):
+def validate_catalog(entries, *, editor=False):
     run(
         'node',
         '--input-type=module',
         '-e',
         """import {readFileSync} from 'node:fs'
-           import {readSdkCatalog} from './web/src/infrastructure/catalog.ts'
-           readSdkCatalog(JSON.parse(readFileSync(0, 'utf8')))""",
+           import {readCatalog, readSdkCatalog} from './web/src/infrastructure/catalog.ts'
+           const read = process.argv[1] === 'editor' ? readCatalog : readSdkCatalog
+           read(JSON.parse(readFileSync(0, 'utf8')))""",
+        'editor' if editor else 'sdk',
         input=json.dumps(entries).encode(),
+        capture_output=editor,
     )
 
 

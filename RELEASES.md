@@ -30,8 +30,10 @@ Omit both variables for the usual single-host editor. Setting both embeds the
 artifact directory into the editor and formatter at build time. Run `npm run build`
 again when changing the artifact URL or switching hosting modes. Both split
 builds and archive recovery verify the URL in the editor and formatter bundles.
-Every Nim version in a split release must list the complete set of Linux
-components with the same hashes, sizes and layer assignments.
+The editor's own decoder checks the complete catalog. Each Nim version,
+including development builds, must list all shared WASI files under `wasi`.
+A split release also requires the same Linux components, hashes, sizes and
+layer assignments for every Nim version.
 
 Plain HTTP is permitted only on loopback for local editor tests. Use canonical
 HTTPS directory URLs for a release. The source URL must identify a fixed,
@@ -138,7 +140,9 @@ python3 tools/assemble_releases.py retained.json build/archives build/recovered 
 
 Every cache hit gets verified. The assembler rejects unsafe or duplicate paths,
 links, inconsistent checksums, missing files, unapproved destinations, stale
-inventory bytes and budget overruns. Editors can share a `sourceBase` only when
+inventory bytes and budget overruns. It checks every local path and digest in
+the offline manifest against the archived site and rejects conflicting sizes
+for a shared object before deduplication. Editors can share a `sourceBase` only when
 their Linux source checksums are identical. It assembles the selected editor with the
 exact signed scripts in `pages-site/`, the union of retained `objects/`, each
 editor's corresponding `sources/<archiveSha256>/` and a copy of `retained.json`.

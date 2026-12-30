@@ -19,7 +19,7 @@ from common import BUILD, ROOT
 from linux import LAYERS as LINUX_LAYERS
 
 
-def offline(site, external_wabt=None):
+def offline_files(site, *, external_wabt):
     paths = [
         'index.html',
         'manifest.webmanifest',
@@ -36,6 +36,11 @@ def offline(site, external_wabt=None):
     for path in sorted(paths):
         digest = hashlib.sha256((site / path).read_bytes()).digest()
         files[path] = 'sha256-' + base64.b64encode(digest).decode()
+    return files
+
+
+def offline(site, external_wabt=None):
+    files = offline_files(site, external_wabt=bool(external_wabt))
     script = (
         f'const files = {json.dumps(files, indent=2)};\n'
         f'const externalWabt = {json.dumps(external_wabt)};\n' + (ROOT / 'src/offline.js').read_text()
@@ -83,6 +88,8 @@ def build():
             raise ValueError('Set both NIMPLAY_ARTIFACT_BASE and NIMPLAY_SOURCE_BASE for a split build')
     dest = ROOT / 'dist'
     editor = verify_vite_base(dest, base)
+    if not base:
+        validate_editor_catalog(json.loads((public / 'compilers/index.json').read_bytes()))
     for name in ('compilers', 'codemirror'):
         shutil.copytree(public / name, dest / name, dirs_exist_ok=True)
     # Vite pins the installed WABT package, which can be newer than the cached compiler catalog.
@@ -176,7 +183,22 @@ def page_files(entries, paths, linux_pins):
     return allowed
 
 
+def validate_editor_catalog(entries):
+    try:
+        build_sdk.validate_catalog(entries, editor=True)
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f'Invalid editor catalog: {error.stderr.decode().strip()}') from error
+    for entry in entries:
+        if entry['engine'] != 'Nim':
+            continue
+        files = entry['files']
+        shared = {name for name, pin in files.items() if pin.get('folder') == 'wasi'}
+        if shared != set(wasi.FILES) or any('layer' in files[name] for name in shared):
+            raise ValueError(f'Invalid WASI manifest: {entry["id"]}')
+
+
 def catalog_paths(compilers, entries):
+    validate_editor_catalog(entries)
     paths = {}
     layers = {name: layer for layer, names in LINUX_LAYERS.items() for name in names}
 
@@ -190,12 +212,8 @@ def catalog_paths(compilers, entries):
             if paths.setdefault(relative, pin) != pin:
                 raise ValueError(f'Conflicting metadata for {relative}')
 
-    if len({entry['id'] for entry in entries}) != len(entries):
-        raise ValueError('Duplicate compiler IDs')
     for entry in entries:
         folder = entry['id']
-        if not re.fullmatch(r'[\w-][\w.-]*', folder, re.ASCII):
-            raise ValueError('Unexpected compiler ID')
         include(folder, entry['files'])
         # The editor takes shared layers from the first Linux-capable entry, not their union.
         if entry['engine'] == 'Nim':
@@ -252,8 +270,8 @@ def split(site, output, base, source_base):
     editor = verify_vite_base(site, base)
     compilers = site / 'compilers'
     entries = json.loads((compilers / 'index.json').read_bytes())
-    allowed = page_files(entries, paths, (ROOT / 'tools/linux.sha256').read_text())
     local, objects = components(compilers, entries)
+    allowed = page_files(entries, paths, (ROOT / 'tools/linux.sha256').read_text())
     verify_vite_wabt(editor, local['wabt/wabt.js'], remote=True)
     linux = compilers / 'linux'
     archives = linux_notices.verified_sources(linux / 'sources')

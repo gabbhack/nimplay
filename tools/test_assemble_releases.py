@@ -31,7 +31,7 @@ def write(path, content):
     path.write_text(content)
 
 
-def fixture(root, version, kind, source, links, stale_chunk):
+def fixture(root, version, kind, source, links, issue):
     sdk = kind == 'sdk'
     dest = root / ('sdk/' + version if sdk else 'pages-site')
     artifacts = root if sdk else root / 'objects'
@@ -58,19 +58,30 @@ def fixture(root, version, kind, source, links, stale_chunk):
         for name, content in build_sdk.examples(info):
             write(dest / name, content)
         return dest, dict(version=version, playgroundBase=BASE, schema=2)
+    for name in wasi.FILES:
+        files[name]['folder'] = 'wasi'
     chunks = {
         f'assets/{chunk}-xx.js' for chunk in ('index', 'format-worker', 'workspace', 'worker', 'share-v1')
     }
     chunks.add('assets/index-xx.css')
-    for file in static_site.page_files([entry], chunks, 'a b /package.apk'):
-        write(dest / file, version)
     entry['linux'] = {
         name: {**component(name, name), 'layer': layer}
         for layer, names in linux.LAYERS.items()
         for name in names
     }
+    devel = dict(entry, id='devel', revision='a' * 40, files=files.copy())
+    if issue == 'revision':
+        devel['revision'] = 'stale'
+    elif issue == 'wasi':
+        del devel['files']['wasi.js']
+    elif issue == 'shared':
+        # The second local path still gives the correct size for the same object.
+        devel['files']['nim.js'] = dict(files['nim.js'], size=1)
+    entries = [devel, entry]
+    for file in static_site.page_files(entries, chunks, 'a b /package.apk'):
+        write(dest / file, version)
     write(dest / 'compilers/linux/linux.sha256', 'a b /package.apk')
-    write(dest / 'compilers/index.json', json.dumps([entry]))
+    write(dest / 'compilers/index.json', json.dumps(entries))
     write(dest / '.nojekyll', '')
     archive = root / 'linux-sources/archive'
     write(archive, source)
@@ -81,12 +92,12 @@ def fixture(root, version, kind, source, links, stale_chunk):
     fmt = {name: files[name] for name in ('nimpretty.js', 'nimpretty.wasm')}
     write(dest / 'compilers/nimpretty/manifest.json', json.dumps(dict(files=fmt)))
     wabt = files['wabt.js']['sha256']
-    size = 1 if stale_chunk == 'size' else files['wabt.js']['size']
-    expected = '0' * 64 if stale_chunk == 'sha256' else wabt
-    address = '0' * 64 if stale_chunk == 'url' else wabt
+    size = 1 if issue == 'size' else files['wabt.js']['size']
+    expected = '0' * 64 if issue == 'sha256' else wabt
+    address = '0' * 64 if issue == 'url' else wabt
     suffix = f'"{address}"+"/wabt.js"' if version == '1.0.0' else f'`{address}/wabt.js`'
     for chunk in ('index', 'format-worker'):
-        base = 'https://old.example.org/artifacts/sha256/' if chunk == stale_chunk else CDN
+        base = 'https://old.example.org/artifacts/sha256/' if chunk == issue else CDN
         script = f'const base = "{base}";'
         if chunk == 'index':
             script += f'new C("wabt.js",local,{{size:{size},sha256:`{expected}`}},base+{suffix})'
@@ -97,6 +108,11 @@ def fixture(root, version, kind, source, links, stale_chunk):
             url=CDN + wabt + '/wabt.js', integrity='sha256-' + base64.b64encode(bytes.fromhex(wabt)).decode()
         ),
     )
+    # Sign the final files with a shell generated before the catalog or asset changed.
+    if issue == 'shell-digest':
+        write(dest / 'compilers/index.json', json.dumps(entries, indent=2))
+    elif issue == 'shell-path':
+        (dest / 'assets/worker-xx.js').rename(dest / 'assets/worker-yy.js')
     info = dict(
         schema=1,
         commit=COMMIT,
@@ -152,9 +168,9 @@ class Retention(unittest.TestCase):
         keyring = Path('keys.gpg')
         keyring.write_bytes(gpg('--export', 'test@example.invalid'))
 
-        def record(version, kind, asset_id, source='source', links=('archive',), stale_chunk=None):
+        def record(version, kind, asset_id, source='source', links=('archive',), issue=None):
             root = self.root / (kind + version)
-            dest, fields = fixture(root, version, kind, source, links, stale_chunk)
+            dest, fields = fixture(root, version, kind, source, links, issue)
             sums = dest / 'SHA256SUMS'
             write(
                 sums,
@@ -207,13 +223,24 @@ class Retention(unittest.TestCase):
                 invalid = record(f'1.0.{i}', 'editor', i, links=links)
                 with self.assertRaisesRegex(SystemExit, 'Linux source link'):
                     restore('blocked', invalid, [invalid])
-        for i, chunk in enumerate(('index', 'format-worker', 'size', 'sha256', 'url'), start=9):
-            with self.subTest(chunk=chunk):
-                invalid = record(f'1.0.{i}', 'editor', i, stale_chunk=chunk)
-                message = 'NIMPLAY_ARTIFACT_BASE' if chunk in ('index', 'format-worker') else 'WABT'
-                with self.assertRaisesRegex(ValueError, message):
-                    restore(f'blocked-{chunk}', invalid, [invalid])
-                self.assertFalse((self.root / f'blocked-{chunk}').exists())
+        errors = {
+            'index': (ValueError, 'NIMPLAY_ARTIFACT_BASE'),
+            'format-worker': (ValueError, 'NIMPLAY_ARTIFACT_BASE'),
+            'size': (ValueError, 'WABT'),
+            'sha256': (ValueError, 'WABT'),
+            'url': (ValueError, 'WABT'),
+            'revision': (ValueError, 'Invalid editor catalog'),
+            'wasi': (ValueError, 'Invalid WASI manifest'),
+            'shared': (SystemExit, 'Conflicting editor object size'),
+            'shell-digest': (SystemExit, 'Inconsistent offline manifest'),
+            'shell-path': (SystemExit, 'Inconsistent offline manifest'),
+        }
+        for i, (issue, (error, message)) in enumerate(errors.items(), start=9):
+            with self.subTest(issue=issue):
+                invalid = record(f'1.0.{i}', 'editor', i, issue=issue)
+                with self.assertRaisesRegex(error, message):
+                    restore(f'blocked-{issue}', invalid, [invalid])
+                self.assertFalse((self.root / f'blocked-{issue}').exists())
         self.assertFalse((self.root / 'blocked').exists())
         self.assertFalse(store.exists())
         first = restore('first', records[0], records[:2])
