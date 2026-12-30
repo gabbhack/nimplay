@@ -1,6 +1,8 @@
 # NimPlay agent guide
 
-Read [MIGRATION_PLAN.md](MIGRATION_PLAN.md) for the task order and acceptance criteria. Check [README.md](README.md) for user-visible behavior and toolchain prerequisites. Fix reproducible bugs in the active implementation.
+NimPlay compiles and runs Nim and Nimony in the browser. Trace a run from `web/src/ui/execution.ts` through `web/src/application/run-job.ts` to `web/src/workers/`. For a saved or shared project, start in `web/src/ui/history.ts`.
+
+Use [README.md](README.md) for current behavior and prerequisites. Consult [MIGRATION_PLAN.md](MIGRATION_PLAN.md) for migration tasks and acceptance criteria.
 
 ## Project map
 
@@ -62,6 +64,12 @@ For the standalone SDK follow [SDK.md](SDK.md). Run `npm run build:sdk -- --vers
 ## Generated files
 
 Edit generators, not `build/`, `public/compilers/`, `public/sw.js` or `dist/`. Leave vendored `public/codemirror/` alone unless explicitly required. Use `tools/static_site.py` to minify only the distribution copies and generate the offline manifest from final assets and deploy the exact tested `dist/`, including licenses and corresponding sources.
+
+## Release
+
+1. Bump `version` in `playnim.nimble`. Keep the private npm package, compiler catalog and standalone SDK versions independent.
+2. Check the [Build workflow](.github/workflows/build.yml) for the merged `master` commit. Verify the site build, browser tests and upgrade from the previous site.
+3. Create a new `v<version>` tag on the verified commit, push it and publish a GitHub Release from that tag. Include user-visible changes. Pages deploys the tested site separately. Follow [SDK.md](SDK.md) for a standalone SDK release.
 
 ## Before finishing
 
