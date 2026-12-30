@@ -87,8 +87,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(repairWabt());
     return;
   }
-  if (request.url === externalWabt?.url) {
-    event.respondWith(caches.match(request, { cacheName }).then((hit) => hit || fetch(request)));
+  if (request.url === wabt.url) {
+    event.respondWith(caches.match(request, { cacheName }).then((hit) => (hit?.ok ? hit : repairWabt())));
     return;
   }
   if (!request.url.startsWith(scope)) return;

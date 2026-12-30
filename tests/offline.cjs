@@ -26,6 +26,14 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
       '/compilers/index.json',
       '/compilers/wabt/wabt.js',
     ]);
+    const restored = await page.evaluate(async (name) => {
+      const cache = await caches.open(name);
+      const url = 'compilers/wabt/wabt.js';
+      await cache.delete(url);
+      await fetch(url, { cache: 'no-store' });
+      return (await cache.match(url))?.ok;
+    }, shell.keys[0]);
+    assert.equal(restored, true);
     const row = page.locator('#inventory .entry').first();
     await row.getByText('Download', { exact: true }).click();
     await row.getByText(/Downloaded/).waitFor();

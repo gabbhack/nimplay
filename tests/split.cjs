@@ -240,12 +240,15 @@ test('Split: only the active offline shell covers the WAT download', async (t) =
   await page.click('#manage');
   await page.click('#dismiss');
   await partial.waitFor();
-  await page.evaluate(async ({ name, url }) => {
-    const waiting = await caches.open(name + '-waiting');
-    await (await caches.open(name)).put(url, await waiting.match(url));
-  }, key);
-  await page.click('#manage');
-  await page.click('#dismiss');
+  // A cache miss must repair the active shell with an SRI-checked response.
+  await (await page.context().newCDPSession(page)).send('Network.clearBrowserCache');
+  const load = () => page.evaluate((url) => fetch(url, { credentials: 'omit' }), key.url);
+  objects.fail('wabt.js', 'corrupt');
+  await assert.rejects(load(), /Failed to fetch/);
+  assert.ok(!(await keys(page, key.name)).includes(key.url));
+  objects.clear();
+  await load();
+  assert.ok((await keys(page, key.name)).includes(key.url));
   await generate.waitFor();
   const other = await page.context().newPage();
   await other.goto(page.url());
@@ -254,7 +257,7 @@ test('Split: only the active offline shell covers the WAT download', async (t) =
   await other.click('#offline');
   await other.getByRole('button', { name: 'Enable offline' }).waitFor();
   await partial.waitFor();
-  assert.equal(requests('wabt.js').length, 1);
+  assert.equal(requests('wabt.js').length, 3);
 });
 
 for (const tab of ['the same', 'another']) {
