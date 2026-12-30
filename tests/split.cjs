@@ -173,6 +173,7 @@ for (const [fault, description] of [
   ['cached-404', 'cached 404'],
   ['redirect', 'cached redirect'],
   ['cors', 'CORS failure'],
+  ['gzip', 'damaged gzip response'],
 ]) {
   test('Split: only an explicit Format bypasses a ' + description, async (t) => {
     const page = await editor(t);
@@ -288,7 +289,7 @@ test('Split: corrupt WABT prevents offline installation and WAT without blocking
   assert.match(await page.textContent('.result code'), /^\(module/);
 });
 
-for (const fault of ['cors', 'redirect', '404', 'long']) {
+for (const fault of ['cors', 'redirect', 'gzip', '404', 'long']) {
   test('Split: compiler refuses ' + fault + ' without a worker or alternate path', async (t) => {
     const page = await editor(t);
     const workers = [];
@@ -299,7 +300,7 @@ for (const fault of ['cors', 'redirect', '404', 'long']) {
     assert.equal(requests('nim.js').length, 1);
     assert.equal(requests('unexpected').length, 0);
     assert.deepEqual(workers, []);
-    if (fault === 'redirect' || fault === 'cors') {
+    if (fault === 'redirect' || fault === 'cors' || fault === 'gzip') {
       objects.clear();
       await run(page);
       assertReloaded('nim.js');

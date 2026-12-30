@@ -4,7 +4,7 @@ import { CompilerTask, DownloadFailure, asError, mb } from '../application/run-j
 import type { RunInput } from '../workers/protocol.ts';
 import { IntegrityError, readSdkCatalog } from './catalog.ts';
 
-import { DigestError, readVerified, remoteOptions } from './artifacts.ts';
+import { BodyReadError, DigestError, readVerified, remoteOptions } from './artifacts.ts';
 export { DigestError, IntegrityError };
 
 type Layer = NonNullable<CompilerFile['layer']>;
@@ -308,7 +308,8 @@ export class Component {
       verifiedDownload(url);
       return data;
     } catch (error) {
-      if (error instanceof IntegrityError) reloads.add(url);
+      const unreadable = this.remote && !signal.aborted && error instanceof BodyReadError;
+      if (error instanceof IntegrityError || unreadable) reloads.add(url);
       throw error;
     }
   }

@@ -1,6 +1,6 @@
 import { ansiColor, protocol } from './protocol.ts';
 import type { WorkerReply } from '../infrastructure/worker-replies.ts';
-import { readVerified, remoteOptions } from '../infrastructure/artifacts.ts';
+import { BodyReadError, readVerified, remoteOptions } from '../infrastructure/artifacts.ts';
 import { IntegrityError } from '../infrastructure/catalog.ts';
 import { denseArray, record } from './requests.ts';
 
@@ -49,9 +49,9 @@ async function component(cache: Cache | undefined, name: string, metadata: unkno
     throw Error(unavailable);
   }
   const bytes = await readVerified(response.body, name, meta).catch((error: unknown) => {
-    if (!(error instanceof IntegrityError)) throw error;
-    integrity(true);
-    throw Error(`Checksum mismatch: ${name}`);
+    if (error instanceof BodyReadError || error instanceof IntegrityError) integrity(true);
+    if (error instanceof IntegrityError) throw Error(`Checksum mismatch: ${name}`);
+    throw error;
   });
   integrity(false);
   try {

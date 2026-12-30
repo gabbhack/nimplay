@@ -2,6 +2,7 @@ const { createServer } = require('node:http');
 const { once } = require('node:events');
 const { existsSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
+const { constants, gzipSync } = require('node:zlib');
 const assert = require('node:assert/strict');
 
 async function startObjects(
@@ -36,6 +37,11 @@ async function startObjects(
             .end();
         case 'corrupt':
           body[0] ^= 1;
+          break;
+        case 'gzip':
+          // A valid prefix followed by an invalid DEFLATE block fails while reading HTTP 200.
+          res.setHeader('Content-Encoding', 'gzip');
+          body = Buffer.concat([gzipSync(body, { finishFlush: constants.Z_SYNC_FLUSH }), Buffer.from([7])]);
           break;
         case 'long':
           body = Buffer.concat([body, Buffer.alloc(1)]);

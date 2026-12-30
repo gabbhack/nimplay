@@ -3,6 +3,7 @@ import type { CompilerFile } from '../domain/compiler.ts';
 import { IntegrityError } from './catalog.ts';
 
 export class DigestError extends Error {}
+export class BodyReadError extends TypeError {}
 
 // Bound both network and persistent cache reads before handing bytes to a worker.
 export async function readVerified(
@@ -23,7 +24,16 @@ export async function readVerified(
   let offset = 0;
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      let chunk;
+      try {
+        chunk = await reader.read();
+      } catch (cause) {
+        signal?.throwIfAborted();
+        if (cause instanceof DigestError || (cause instanceof Error && cause.name === 'AbortError'))
+          throw cause;
+        throw new BodyReadError(cause instanceof Error ? cause.message : 'Download failed.', { cause });
+      }
+      const { done, value } = chunk;
       if (done) break;
       if (offset + value.byteLength > meta.size) {
         cancel();

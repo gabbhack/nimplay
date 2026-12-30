@@ -77,18 +77,35 @@ void test('SDK checks network and stored bytes using the same fixed-size buffer'
   await assert.rejects(file.download(signal), IntegrityError);
   assert.equal(await file.readCached({ match: () => Promise.resolve(oversized()) }), undefined);
   assert.equal(cancelled, 2);
-  response = new Response(
-    new ReadableStream({
-      start(controller) {
-        controller.error(Error('connection interrupted'));
-      },
-    }),
-  );
-  await assert.rejects(file.download(signal), /connection interrupted/);
-  response = new Response('abc');
-  t.mock.method(crypto.subtle, 'digest', () => Promise.reject(Error('unavailable')));
+});
+
+void test('SDK bypasses only failed HTTP reads on retry, preserving cancellation and digest errors', async (t) => {
+  const file = install()[0]?.files[1];
+  assert.ok(file);
+  const signal = new AbortController().signal;
+  const modes: unknown[] = [];
+  let response: Response | undefined;
+  t.mock.method(globalThis, 'fetch', (_url: string, options: RequestInit) => {
+    modes.push(options.cache);
+    return Promise.resolve(response ?? new Response('abc'));
+  });
+  for (const error of [
+    Error('connection interrupted'),
+    new TypeError('decode'),
+    new DOMException('Stop', 'AbortError'),
+  ]) {
+    response = new Response(new ReadableStream({ start: (controller) => controller.error(error) }));
+    await assert.rejects(file.download(signal), { message: error.message });
+    response = undefined;
+    await file.download(signal);
+    assert.deepEqual(modes.splice(0), ['default', error.name === 'AbortError' ? 'default' : 'reload']);
+  }
+  const digest = t.mock.method(crypto.subtle, 'digest', () => Promise.reject(new TypeError('unavailable')));
   await assert.rejects(file.download(signal), DigestError);
   await assert.rejects(file.readCached({ match: () => Promise.resolve(new Response('abc')) }), DigestError);
+  digest.mock.restore();
+  await file.download(signal);
+  assert.deepEqual(modes, ['default', 'default']);
 });
 
 void test(
