@@ -1,7 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { DigestError, IntegrityError, sdkInstallations } from '../../web/src/infrastructure/installations.ts';
+import {
+  Component,
+  DigestError,
+  IntegrityError,
+  sdkInstallations,
+} from '../../web/src/infrastructure/installations.ts';
 
 const base = new URL('https://cdn.example.org/prefix/artifacts/sha256/');
 const names = [
@@ -106,6 +111,24 @@ void test('SDK bypasses only failed HTTP reads on retry, preserving cancellation
   digest.mock.restore();
   await file.download(signal);
   assert.deepEqual(modes, ['default', 'default']);
+});
+
+void test('Only local WABT needs a shell reload after an unreadable response', async (t) => {
+  const signal = new AbortController().signal;
+  const modes: unknown[] = [];
+  t.mock.method(globalThis, 'fetch', (_url: string, options: RequestInit) => {
+    modes.push(options.cache);
+    if (modes.length > 1) return Promise.resolve(new Response('abc'));
+    const body = new ReadableStream({ start: (controller) => controller.error(new TypeError('decode')) });
+    return Promise.resolve(new Response(body));
+  });
+  for (const [name, retry] of Object.entries({ 'nim.js': 'no-store', 'wabt.js': 'reload' })) {
+    const file = new Component(name, '/compilers/' + name, { size: 3, sha256 }, () => {});
+    await assert.rejects(file.download(signal), /decode/);
+    await file.download(signal);
+    await file.download(signal);
+    assert.deepEqual(modes.splice(0), ['no-store', retry, 'no-store']);
+  }
 });
 
 void test(

@@ -308,7 +308,9 @@ export class Component {
       verifiedDownload(url);
       return data;
     } catch (error) {
-      const unreadable = this.remote && !signal.aborted && error instanceof BodyReadError;
+      // The offline shell serves local WABT even for no-store requests.
+      const cacheable = this.remote || this.name === 'wabt.js';
+      const unreadable = cacheable && !signal.aborted && error instanceof BodyReadError;
       if (error instanceof IntegrityError || unreadable) reloads.add(url);
       throw error;
     }
