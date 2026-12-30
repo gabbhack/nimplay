@@ -99,9 +99,13 @@ test('Prepared build: every runnable marker must match the shared index', async 
   await assert.rejects(build, /other.*mismatch/i);
   assert.equal(existsSync(output), false);
 
+  write([spec], 'echo 42', hello.replace('42', '<noscript>fallback</noscript>42'));
+  await assert.rejects(build, /hello.*mismatch/i);
+
   const ignored = hello.replace('hello', 'skip');
   const fallback = '<noscript>' + hello.replace('hello', 'fallback') + '</noscript>';
-  write(entries, 'echo 42', hello + other + '<div data-nimplay-ignore>' + ignored + '</div>' + fallback);
+  const wrapper = '<div class="language-nim">' + hello + fallback + '</div>';
+  write(entries, 'echo 42', wrapper + other + '<div data-nimplay-ignore>' + ignored + '</div>');
   await build();
 });
 

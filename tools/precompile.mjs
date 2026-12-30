@@ -68,10 +68,12 @@ function inputs(manifest, catalog) {
 async function checkArticle({ html, ids, defaults }) {
   const { snapshot } = await import('/harness.mjs');
   const doc = new globalThis.DOMParser().parseFromString(html, 'text/html');
+  // With scripting enabled, noscript stays in the source tree but its fallback markup is text.
+  for (const fallback of doc.querySelectorAll('noscript')) fallback.replaceChildren();
   const scripts = [...doc.scripts].filter((tag) => {
     const src = tag.getAttribute('src')?.trim();
     const url = src && URL.parse(src, doc.baseURI);
-    if (!url || tag.closest('noscript')) return false;
+    if (!url) return false;
     return (
       url.pathname.endsWith('/nimplay-embed.min.js') ||
       tag.integrity.split(/[\t\n\f\r ]+/).includes(defaults.integrity)
@@ -85,8 +87,6 @@ async function checkArticle({ html, ids, defaults }) {
   const unique = new Map();
   const blocks = [];
   for (const element of doc.querySelectorAll('[data-nim-example]')) {
-    // DOMParser parses fallback markup that a page with scripting enabled treats as text.
-    if (element.closest('noscript')) continue;
     const id = element.getAttribute('data-nim-example');
     const block =
       element instanceof globalThis.HTMLPreElement &&
