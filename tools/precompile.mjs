@@ -68,9 +68,15 @@ function inputs(manifest, catalog) {
 async function checkArticle({ html, ids, defaults }) {
   const { snapshot } = await import('/harness.mjs');
   const doc = new globalThis.DOMParser().parseFromString(html, 'text/html');
-  const scripts = [...doc.scripts].filter(
-    (tag) => tag.getAttribute('src')?.split(/[?#]/, 1)[0].split('/').at(-1) === 'nimplay-embed.min.js',
-  );
+  const scripts = [...doc.scripts].filter((tag) => {
+    const src = tag.getAttribute('src')?.trim();
+    const url = src && URL.parse(src, doc.baseURI);
+    if (!url || tag.closest('noscript')) return false;
+    return (
+      url.pathname.endsWith('/nimplay-embed.min.js') ||
+      tag.integrity.split(/[\t\n\f\r ]+/).includes(defaults.integrity)
+    );
+  });
   const auto = scripts[0]?.getAttribute('data-auto') ?? 'true';
   const version = scripts[0]?.getAttribute('data-version') ?? defaults.version;
   if (scripts.length > 1 || !['true', 'false'].includes(auto) || !defaults.versions.includes(version))
@@ -224,7 +230,11 @@ export async function precompile(manifest, directory) {
   const release = JSON.parse(readFileSync(join(sdk, 'release.json')));
   const catalog = readSdkCatalog(release.catalog);
   const input = inputs(manifest, catalog);
-  const defaults = { version: release.embed.defaultVersion, versions: catalog.map((c) => c.version) };
+  const defaults = {
+    version: release.embed.defaultVersion,
+    versions: catalog.map((c) => c.version),
+    integrity: release.embed.integrity,
+  };
   const workers = readdirSync('dist/assets').filter((name) => /^worker-[\w-]+\.js$/.test(name));
   if (workers.length !== 1) throw Error('Expected the full compiler worker from npm run build.');
   const [workerName] = workers;

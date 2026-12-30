@@ -140,20 +140,28 @@ test('Prepared build: exact final source, no compile-time output, warnings, quit
   }
 });
 
-test('Prepared build: the pinned tag keeps explicit-only discovery and the article default version', async (t) => {
+test('Prepared build: a renamed Embed script keeps explicit-only discovery and the article default version', async (t) => {
   const { output, write, build } = fixture(t);
   const sdk = 'build/sdk-site/sdk';
   const release = join(sdk, readdirSync(sdk)[0]);
-  const versions = JSON.parse(readFileSync(join(release, 'release.json'))).nimVersions;
+  const { nimVersions: versions, embed } = JSON.parse(readFileSync(join(release, 'release.json')));
   const nimVersion = versions[1] ?? versions[0];
   const trusted = readFileSync(join(release, 'embed-snippet.txt'), 'utf8');
   const configured = trusted
     .replace('<script ', '<script data-auto="false" ')
     .replace(/data-version="[^"]+"/, 'data-version="' + nimVersion + '"');
+  const digest = createHash('sha256')
+    .update(readFileSync(join(release, 'nimplay-embed.min.js')))
+    .digest('base64');
+  const renamed = configured
+    .replace(/src="[^"]+"/, 'src="/assets/example.0a184f.js?v=1"')
+    .replace(/integrity="([^"]+)"/, `integrity=" sha256-${digest}\t$1\n"`);
+  const unrelated = `<script src="/other.js" integrity="x${embed.integrity}"></script>`;
   write(
     [{ ...spec, nimVersion }],
     'echo 42',
-    configured +
+    unrelated +
+      renamed +
       '<nim-play><pre data-nim-example="hello">echo 42</pre></nim-play>' +
       '<pre data-nim-example="static"><code class="lang-nim">echo 43</code></pre>',
   );
@@ -169,6 +177,7 @@ test('Prepared build: reject ambiguous or invalid article defaults for a shared 
   const pre = '<nim-play version="2.4.4"><pre data-nim-example="hello">echo 42</pre></nim-play>';
   for (const invalid of [
     tag + tag,
+    tag + '<script src="  /nimplay-embed.min.js  "></script>',
     tag.replace('<script ', '<script data-auto="maybe" '),
     tag.replace('<script ', '<script data-version="latest" '),
   ]) {
