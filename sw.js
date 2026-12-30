@@ -1,20 +1,20 @@
-const revision = "9188c0f30f9b6b564e1c1ba139648a3d49ae75fd7b88521287787d69500b41f6";
+const revision = "ca20da049f249785102d528fd7fc55ed0b339488c69eaedcdef575c2a4d4f0da";
 const files = {
   "assets/format-worker-B02zmzcc.js": "sha256-ktkZKS3VrjULYwdp088tbiFZ88+n/+WHbkhEcu/Vs/E=",
-  "assets/index-CEWb6MnO.js": "sha256-0FC6uWiEceSpw2sZ4dKLMrE645gskKK0LmjGcPTbLWQ=",
   "assets/index-DgqO2yLo.css": "sha256-mV4KqM6p7iSuzOl4B+HdvX1BN5ttye9E3v5QGHtx1S8=",
+  "assets/index-Dkj7t5hd.js": "sha256-ZFef7uEdoxJ0zXD5bzvIFN5IrggG8GObe9HUIRr6+7Q=",
   "assets/logo.svg": "sha256-VAdzz10Bvhx5pYZ/MU+Hx08/v/M7xHTj14+1K7fRUFQ=",
   "assets/logo_bw.png": "sha256-mPOJYd2o3n3YtpxKFEJiKXlIFShqqiqdMUweb9jCZ4U=",
   "assets/share-v1-5LzPe2Y8.js": "sha256-4w5o+W/kpXmaVnG4SM+gjTEQzpU0Aq8KX4hjwY6uIYE=",
   "assets/worker-DPPWCvF2.js": "sha256-3iHOBWuuv0uedHebI8xEVMJ38fdhe8ZwzEhiKZVoMMA=",
-  "assets/workspace-BuzSv0Gg.js": "sha256-PVE2aZ2QfvR2c2tu+sozRHg8g9Va4/CrKcxN5761FkI=",
+  "assets/workspace-BOYzXDUv.js": "sha256-uBmbdAeJhlwiQIIPFcb9HG0OVmz+bLbQSbSpxRPAKAM=",
   "codemirror/lib/codemirror.css": "sha256-lgNzTerrLvE+CLNm4/unIBGiwxrvEQHY8qcolXWsIUA=",
   "codemirror/lib/codemirror.js": "sha256-Eamre4U8hFACuR364NorpTUlQS44UTft+4JU/y+a8m8=",
   "codemirror/mode/nim/nim.js": "sha256-O1Qx9ry2U76jN1VXKy34bOW0S9bonmjQCT5PmTDGLv0=",
   "compilers/fflate.js": "sha256-RzhppE0Lxm1BsIEva9gKeZeWDcW5eizVb+fgkGDX5Jo=",
-  "compilers/index.json": "sha256-rXvURiQJLxU0SWq5dBG1BdXHvu8ChDl5RqQthQnU/BQ=",
+  "compilers/index.json": "sha256-PiHtvnoXNUXLjLHt0GlmDdeKaWQSrHXfBgvTGTzvGcw=",
   "compilers/wabt/wabt.js": "sha256-zs8Gq1xlw7fAW6/mAbu6YaReSTmInFxRNR6IF6wG9I0=",
-  "index.html": "sha256-op7Gd7tAGCXcOO8sfNArHB9ufH/iAAhojsiXDrkFt9s=",
+  "index.html": "sha256-F2GUIWVJSa6LrqoInFGA0LAjm6Eq7Tj/MH+AukJcGQU=",
   "manifest.webmanifest": "sha256-U0DBcDbZ1r+qy8LB3HdF6i9Azoe61236iMYD5//b2Pg="
 };
 // The build supplies the file digests and revision for one complete release.
