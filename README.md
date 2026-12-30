@@ -90,7 +90,8 @@ selections, pins or pane settings. Reverting those edits clears the prompt.
 The **Development** group offers **Nim devel** and **Nimony HEAD** alongside
 the stable releases. The version and short commit in each development pane
 link to the exact upstream source. Nim devel follows the newest stable release
-in **Find regression**. Stable compilers remain the defaults.
+in **Find regression**. New Nimony panes default to **6.0.0**. Projects and
+links that select **0.6.5** continue to use that build.
 
 When the catalog advances, the pane shows both the saved and current revisions.
 Duplicating a pane, saving a draft, exporting a project or sharing it preserves
@@ -599,6 +600,12 @@ and tests the combined catalog before deploying `master` to `gh-pages`.
 Generated files under `build/`, `public/compilers/` and `dist/` are ignored.
 The compiler download is not part of the initial page load.
 
+`python3 tools/build.py nimony` builds every entry in `tools/nimony.sha256`.
+Each line pins the SHA-256 of the GitHub codeload archive, the full commit
+and the version reported by the compiler. Keep older entries for shared links.
+The daily build lists newer `vMAJOR.MINOR.PATCH` tags in the GitHub Actions
+summary for review. Adding a pin requires a change to the repository.
+
 ### Release and rollback
 
 CI uploads `dist/` once and uses that same artifact for testing and publication.
@@ -777,7 +784,7 @@ The second shard also runs the separate upgrade and rollback command once.
 
 Optional live checks download third-party packages from GitHub and jsDelivr,
 run the pinned `nimvcl` and `retroui` examples on Nim 2.4.4, and install `nimx`
-with a simulated GitHub rate limit. When the catalog includes Nimony 0.6.5,
+with a simulated GitHub rate limit. When the catalog includes Nimony 6.0.0,
 they also run the pinned `nimvcl` range lesson. Review `tests/live-packages.cjs`
 first. These network-dependent checks run outside CI.
 

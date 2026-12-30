@@ -9,7 +9,7 @@ requires "nim >= 1.6.0"
 task wasm, "Build the current Nim compiler and shared WASI toolchain for the browser":
   exec "python3 tools/build.py nim"
 
-task nimony, "Cross-compile the pinned Nimony toolchain for the browser":
+task nimony, "Cross-compile the pinned Nimony toolchains for the browser":
   exec "python3 tools/build.py nimony"
 
 task frontend, "Build the local catalog and static playground in dist":

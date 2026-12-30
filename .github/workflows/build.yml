@@ -114,6 +114,21 @@ jobs:
           [[ $sha =~ ^[0-9a-f]{40}$ ]]
           echo "Building $ref at $sha"
           echo "revision=$sha" >> "$GITHUB_OUTPUT"
+      - name: Check for new Nimony tags
+        shell: bash
+        if: matrix.series == 'nimony' && github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(awk '{print $3}' tools/nimony.sha256 | sort -V | tail -1)
+          gh api --paginate repos/nim-lang/nimony/tags --jq '.[].name' |
+            while read -r tag; do
+              [[ $tag =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]] || continue
+              printf '%s\n' "v$latest" "$tag" | sort -V --check=quiet --unique || continue
+              echo "::warning file=tools/nimony.sha256::New Nimony release $tag"
+              echo "Review [Nimony $tag](https://github.com/nim-lang/nimony/tree/$tag) for tools/nimony.sha256." >> "$GITHUB_STEP_SUMMARY"
+            done
       - name: Hash the matching Nim distribution and bridge inputs
         id: inputs
         env:
@@ -124,6 +139,7 @@ jobs:
             formatter) inputs=(src/webpretty.nim tools/formatter.py) ;;
             *) inputs=(src/webnim.nim) ;;
           esac
+          if [[ $SERIES == nimony ]]; then inputs+=(tools/nimony.sha256); fi
           pins=$(tools/build-series.sh "${SERIES%-head}" --list)
           awk '$2 == "nim-2.4.4-linux_x64.tar.xz" {print "bootstrap=" $1}' <<< "$pins" >> "$GITHUB_OUTPUT"
           digest=$({
@@ -193,15 +209,16 @@ jobs:
           key: linux-archives-${{ hashFiles('tools/linux*.sha256', 'tools/linux_notices.py') }}
       - run: python3 tools/build.py index
       - run: npm run build
-      - name: Require pinned Nim releases, Linux targets, both Nimony builds and the formatter
+      - name: Require pinned Nim releases, Linux targets, all Nimony builds and the formatter
         run: |
           catalog=dist/compilers/index.json
           test -s dist/compilers/nimpretty/manifest.json
           jq -e 'all(.[]; .engine != "Nim" or .linux)' "$catalog"
           jq -e 'map(select(.engine == "Nimony")) |
             any(.[]; .id == "nimony-head" and .revision) and
-            any(.[]; .revision | not) and
             all(.[]; .bridgeVersion == 1)' "$catalog"
+          diff -u <(awk '{print "nimony-" $3}' tools/nimony.sha256 | sort) \
+            <(jq -r '.[] | select(.engine == "Nimony" and (.revision | not)) | .id' "$catalog" | sort)
           diff -u <(cut -d/ -f2 tools/nim.sha256 | cut -d- -f2 | sort) \
             <(jq -r '.[] | select(.engine == "Nim" and (.revision | not)) | .id' "$catalog" | sort)
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
