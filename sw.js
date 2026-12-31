@@ -1,4 +1,4 @@
-const revision = "ec77c368c0bfbab1d50ae22412b9cccdcb2c09375d2275efbac1f4027ad95480";
+const revision = "d9468683abeaa0a426e5b8d2543a5c193997141312b630b56773edf92f9d64c2";
 const files = {
   "assets/format-worker-B02zmzcc.js": "sha256-ktkZKS3VrjULYwdp088tbiFZ88+n/+WHbkhEcu/Vs/E=",
   "assets/index-DgqO2yLo.css": "sha256-mV4KqM6p7iSuzOl4B+HdvX1BN5ttye9E3v5QGHtx1S8=",
@@ -12,7 +12,7 @@ const files = {
   "codemirror/lib/codemirror.js": "sha256-Eamre4U8hFACuR364NorpTUlQS44UTft+4JU/y+a8m8=",
   "codemirror/mode/nim/nim.js": "sha256-O1Qx9ry2U76jN1VXKy34bOW0S9bonmjQCT5PmTDGLv0=",
   "compilers/fflate.js": "sha256-RzhppE0Lxm1BsIEva9gKeZeWDcW5eizVb+fgkGDX5Jo=",
-  "compilers/index.json": "sha256-BkkFw5rLaQuUpAksQ8YRhpYHYme/gVsMhev4VmU4WYI=",
+  "compilers/index.json": "sha256-YT7sAhnkua7tc7aqfjlX//OGIv/LyA9GDJs9LcWbgc4=",
   "compilers/wabt/wabt.js": "sha256-zs8Gq1xlw7fAW6/mAbu6YaReSTmInFxRNR6IF6wG9I0=",
   "index.html": "sha256-jYTdBx3V5qRZdWg2JFETVfdTbhJY5iOM7V5McKr26zk=",
   "manifest.webmanifest": "sha256-U0DBcDbZ1r+qy8LB3HdF6i9Azoe61236iMYD5//b2Pg="
