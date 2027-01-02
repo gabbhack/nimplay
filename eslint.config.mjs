@@ -8,6 +8,7 @@ export default defineConfig(
   globalIgnores([
     'build/',
     'dist/',
+    '.wrangler/',
     'web/.astro/',
     'public/codemirror/',
     'public/compilers/',

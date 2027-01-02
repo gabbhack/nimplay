@@ -81,8 +81,23 @@ module.exports = ({
     for (const [, file] of (await pins.text()).matchAll(/\/([^/\s]+\.apk)$/gm)) {
       assert.ok(text.includes('\n' + file + '\n'), file);
     }
-    const links = await page.locator('a[download]').allTextContents();
-    for (const component of ['alsa-lib', 'tcc', 'aports', 'busybox', 'linux', 'unkernel', 'wland']) {
+    const downloads = await page.locator('a[download]').evaluateAll((nodes) => nodes.map((a) => a.href));
+    const base = new URL('.', downloads[0]).href;
+    const repo = process.env.GITHUB_REPOSITORY || 'gabbhack/nimplay';
+    assert.equal(new URL(base).origin, 'https://github.com');
+    assert.ok(new URL(base).pathname.startsWith('/' + repo + '/releases/download/'));
+    assert.match(base, /\/linux-sources-[a-f0-9]{64}\/$/);
+    const links = downloads.map((href) => {
+      assert.equal(new URL('.', href).href, base);
+      return href.slice(base.length);
+    });
+    assert.ok(links.includes('SHA256SUMS'));
+    const kernel = links.filter((name) => name.startsWith('linux-'));
+    assert.equal(kernel.length, 1);
+    assert.match(kernel[0], /^linux-[\d.]+\.tar\.xz$/);
+    const local = await page.request.get(new URL('sources/SHA256SUMS', page.url()).href);
+    assert.equal(local.status(), 404);
+    for (const component of ['alsa-lib', 'tcc', 'aports', 'busybox', 'unkernel', 'wland']) {
       assert.ok(
         links.some((name) => name.startsWith(component + '-')),
         component,

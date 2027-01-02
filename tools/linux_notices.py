@@ -1,7 +1,8 @@
-"""Notices and corresponding source, served alongside (not loaded by) Linux Run."""
+"""Prepare Linux notices and the matching GitHub Release downloads."""
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import tarfile
@@ -133,12 +134,19 @@ def corresponding_source(output):
         fetch(f'https://codeload.github.com/{repo}/tar.gz/{commit}', src, digest)
         shutil.copyfile(src, output / src.name)
     fetch('https://cdn.kernel.org/pub/linux/kernel/v7.x/' + KERNEL, CACHE / KERNEL, KERNEL_SHA)
-    # GitHub Pages deploys via git. Keep blobs below the per-file limit.
-    with (CACHE / KERNEL).open('rb') as f:
-        part = 0
-        while data := f.read(48 * 1024 * 1024):
-            (output / f'{KERNEL}.{part:02}').write_bytes(data)
-            part += 1
+    shutil.copyfile(CACHE / KERNEL, output / KERNEL)
+
+
+def source_tag(folder):
+    return 'linux-sources-' + hashlib.sha256((folder / 'SHA256SUMS').read_bytes()).hexdigest()
+
+
+def checksums(files):
+    return {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
+
+
+def manifest(digests):
+    return ''.join(f'{digest}  {name}\n' for name, digest in digests.items()).encode()
 
 
 def protocol_notices():
@@ -155,7 +163,7 @@ def publish(folder, packages):
     CACHE.mkdir(parents=True, exist_ok=True)
     output = folder / 'sources'
     if output.exists():
-        shutil.rmtree(output)  # Do not advertise obsolete versions or extra kernel parts.
+        shutil.rmtree(output)  # Do not advertise obsolete versions.
     output.mkdir()
     with (
         ThreadPoolExecutor(5) as pool,
@@ -180,11 +188,11 @@ def publish(folder, packages):
     check_recipes(sources, output / f'aports-{ARCHIVES["aports"][1]}.tar.gz')
     shutil.copy(PINS, folder)
     files = sorted(output.iterdir())
-    with (output / 'SHA256SUMS').open('w') as sums:
-        for path in files:
-            print(hashlib.sha256(path.read_bytes()).hexdigest(), path.name, sep='  ', file=sums)
-    links = '\n'.join(f'<li><a href="sources/{p.name}" download>{p.name}</a></li>' for p in files)
+    (output / 'SHA256SUMS').write_bytes(manifest(checksums(files)))
+    repo = os.environ.get('GITHUB_REPOSITORY', 'gabbhack/nimplay')
+    url = f'https://github.com/{repo}/releases/download/{source_tag(output)}'
+    links = '\n'.join(f'<li><a href="{url}/{p.name}" download>{p.name}</a></li>' for p in files)
     page = (ROOT / 'tools/linux-sources.html').read_text()
     (folder / 'index.html').write_text(
-        page.replace('<!-- files -->', links).replace('KERNEL_SHA256', KERNEL_SHA)
+        page.replace('<!-- files -->', links).replace('SOURCE_URL', url).replace('KERNEL_SHA256', KERNEL_SHA)
     )

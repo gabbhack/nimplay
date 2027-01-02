@@ -5,6 +5,7 @@ import hashlib
 import json
 import shutil
 import subprocess
+from pathlib import Path
 
 from common import ROOT
 
@@ -33,14 +34,18 @@ def offline(site):
 def build():
     public = ROOT / 'public'
     dest = ROOT / 'dist'
+
+    def exclude_archives(folder, _names):
+        return ['sources'] if Path(folder) == public / 'compilers/linux' else []
+
     for name in ('compilers', 'codemirror'):
-        shutil.copytree(public / name, dest / name, dirs_exist_ok=True)
+        shutil.copytree(public / name, dest / name, dirs_exist_ok=True, ignore=exclude_archives)
     shutil.copy(ROOT / 'LICENSE', dest)
     with (dest / 'THIRD-PARTY-NOTICES.md').open('a', encoding='utf-8') as notices:
         notices.write('\n\n## Nim 2.4.4 standard library (share dictionary)\n\n')
         notices.write((ROOT / 'web/share-v1.LICENSE.txt').read_text(encoding='utf-8'))
     (dest / 'assets').mkdir(exist_ok=True)
-    for name in ('CNAME', 'manifest.webmanifest', 'assets/logo.svg', 'assets/logo_bw.png'):
+    for name in ('_redirects', 'manifest.webmanifest', 'assets/logo.svg', 'assets/logo_bw.png'):
         shutil.copy(public / name, dest / name)
     for name in (
         'codemirror/lib/codemirror.js',

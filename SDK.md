@@ -164,7 +164,7 @@ gpgv --keyring "$HOME/nimplay-release.gpg" "$dir/SHA256SUMS.sig" "$dir/SHA256SUM
 ## Publish or roll back
 
 1. On protected `master`, dispatch **Build** with both `sdk_version` and
-   `sdk_public_base`. This skips the daily Pages deployment. The release
+   `sdk_public_base`. This skips the site deployment and Linux source release. The release
    build requires all stable pins. Only after the browser, SDK and advisory
    checks pass, download `nimplay-sdk-<version>-unsigned` into a fresh
    `build/sdk-site/`. Ordinary builds use a test URL and no release key.
