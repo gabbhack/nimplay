@@ -29,14 +29,17 @@ ARCHIVES = {
     ),
     'aports': (
         'alpinelinux/aports',
-        '45a0d26f95d0df04a333893536665219275ad52f',
-        'f595cda6771cc0993f710d1cb07ae7adb68380c8c0174f83aae1020184837638',
+        '440576dfec0247bbf8648a7403ee55780f5d821d',
+        '59dec11b28a8278ed15c810f1b600d05a2695cd72dcb2c77aa31eb1bdb742d5c',
     ),
 }
 KERNEL = 'linux-7.3.8.tar.xz'
 KERNEL_SHA = '92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec'
-# BusyBox is static in unkernel's base image, not one of our APK downloads.
-BASE = {'busybox@1.37.0-r32', 'utmps@0.1.3.3-r0', 'skalibs@2.15.0.0-r0'}
+# unkernel embeds a static BusyBox built from an older Alpine recipe.
+BUSYBOX = 'busybox@1.37.0-r32'
+BUSYBOX_REV = '45a0d26f95d0df04a333893536665219275ad52f'
+BUSYBOX_RECIPE = f'aports-{BUSYBOX_REV}-main-busybox.tar.gz'
+BASE = {BUSYBOX, 'utmps@0.1.3.3-r0', 'skalibs@2.15.0.0-r0'}
 HOSTED = {'musl', 'alsa-lib', 'tcc'} | {key.split('@')[0] for key in BASE}
 
 
@@ -133,6 +136,13 @@ def corresponding_source(output):
         src = CACHE / f'{name}-{commit}.tar.gz'
         fetch(f'https://codeload.github.com/{repo}/tar.gz/{commit}', src, digest)
         shutil.copyfile(src, output / src.name)
+    fetch(
+        f'https://gitlab.alpinelinux.org/alpine/aports/-/archive/{BUSYBOX_REV}/'
+        f'aports-{BUSYBOX_REV}.tar.gz?path=main/busybox',
+        CACHE / BUSYBOX_RECIPE,
+        '9962c00a877d22dfd572cbf01bd1d90b4cfcc27c34193710e08ecf019916ec14',
+    )
+    shutil.copyfile(CACHE / BUSYBOX_RECIPE, output / BUSYBOX_RECIPE)
     fetch('https://cdn.kernel.org/pub/linux/kernel/v7.x/' + KERNEL, CACHE / KERNEL, KERNEL_SHA)
     shutil.copyfile(CACHE / KERNEL, output / KERNEL)
 
@@ -185,6 +195,7 @@ def publish(folder, packages):
         ]:
             print(f'\n=== {name} ===', (folder / name).read_text(), sep='\n', file=out)
         print('\n=== wland protocols ===', *protocol_notices(), sep='\n', file=out)
+    check_recipes({BUSYBOX: sources.pop(BUSYBOX)}, output / BUSYBOX_RECIPE)
     check_recipes(sources, output / f'aports-{ARCHIVES["aports"][1]}.tar.gz')
     shutil.copy(PINS, folder)
     files = sorted(output.iterdir())

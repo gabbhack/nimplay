@@ -18,10 +18,11 @@ and an SMP patch, dropping the optional data disk. Verify the Linux 7.3.8 base s
 with the following command and expected digest.</p>
 <pre>sha256sum linux-7.3.8.tar.xz
 # KERNEL_SHA256</pre>
-<p>For BusyBox (GPL-2.0), TinyCC and ALSA (LGPL-2.1 or later), use the Alpine 3.24
-<code>aports</code> recipes in <code>main/busybox</code>, <code>community/tcc</code> and
-<code>main/alsa-lib</code> on aarch64. The snapshot includes patches and configuration;
-place the source tarballs in <code>DISTFILES</code> for <code>abuild</code>. The guest loads
+<p>For the embedded BusyBox (GPL-2.0), use <code>main/busybox</code> from the separate
+<code>aports-…-main-busybox.tar.gz</code> archive. For TinyCC and ALSA (LGPL-2.1 or later),
+use <code>community/tcc</code> and <code>main/alsa-lib</code> from the full Alpine 3.24
+<code>aports</code> archive on aarch64. Both archives include patches and configuration.
+Place the source tarballs in <code>DISTFILES</code> for <code>abuild</code>. The guest loads
 shared libraries dynamically. To substitute a rebuilt library, replace the relevant APK
 and checksum locally and rebuild the catalog using <code>python3 tools/build.py index</code>.</p>
 <p>The wland archive contains the source of the compositor and relay (MPL-2.0) and its MIT SDK.

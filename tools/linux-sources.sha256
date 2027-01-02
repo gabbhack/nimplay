@@ -30,7 +30,7 @@ ddd6057b89a91903bc2f884d55c8467440906945e482c36547260dff28661afc libxi@1.8.4-r0 
 5057365f847253e0e275871441e10ff7846c8322a5d88e1e187d326de1cd8d00 libxscrnsaver@1.2.5-r0 libXScrnSaver-1.2.5.tar.xz COPYING
 d4a4df096aba96fea02c029ee3a44e11a47eb7f7213c1a729be83e85ec3fde10 libxshmfence@1.3.3-r0 libxshmfence-1.3.3.tar.xz COPYING
 5296b88a0f1e012e2cb9ada150a2bbadf728ca81e5a4fb2ab43c83a4d2158606 mesa@26.1.6-r0 mesa-26.1.6.tar.xz docs/license.rst licenses/MIT licenses/SGI-B-2.0 licenses/BSL-1.0 src/gbm/main/gbm.c src/gbm/main/backend.c src/loader/loader.c src/loader/loader_wayland_helper.c
-d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a musl@1.2.6-r3 musl-1.2.6.tar.gz COPYRIGHT
+d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a musl@1.2.6-r5 musl-1.2.6.tar.gz COPYRIGHT
 a098c33924754ad43f981b740f6d576c70f9ed1006e12221b1845431ebce1239 pixman@0.46.4-r0 pixman-0.46.4.tar.xz COPYING
 5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165 sdl2@2.32.10-r0 SDL2-2.32.10.tar.gz LICENSE.txt
 7fde96e8afb4191593a15328883e9c7726c96891cf071222146821e8c87f8007 skalibs@2.15.0.0-r0 skalibs-2.15.0.0.tar.gz COPYING

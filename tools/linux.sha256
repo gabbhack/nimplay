@@ -1,7 +1,7 @@
 bb8ff2783ebd1488baebd403b048ea62b8d64f166ea402584f01f1b1a6c89d4f linux https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libucontext-1.5.1-r0.apk
 293ba02e5d63705a10885fc15f431a91d0ebd31228c740c88d0b6a1295f9d367 linux https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libucontext-dev-1.5.1-r0.apk
-2e17864102278d9049c3a56f1bceed9e8cf287065617e579325123443daed8a5 linux https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/musl-1.2.6-r3.apk
-45afe0a9f78de3402b6b5d11f5153ed955bf59d59b45344d9c3fed9f4bbf2f66 linux https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/musl-dev-1.2.6-r3.apk
+04912da3d3c9e625407deda74692705f3d714eb9ff9bf0d3a051fe3dede515ac linux https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/musl-1.2.6-r5.apk
+f80612338c6661ed2f5fb7c0f15734950c23e50dfd3f3340958bc96c24b59a34 linux https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/musl-dev-1.2.6-r5.apk
 5329d1702d2a7ff39efdab46b915308d1479a37595619a9002ec4b3e35eba209 linux https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/tcc-0.9.27_git20250619-r1.apk
 c68f967def600a0e877ca8941354b987a67ad17695e6b962f64847dd8069fe37 linux https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/tcc-dev-0.9.27_git20250619-r1.apk
 b46e95d8dc6e643b836ea3809d964f9c0628adc621602c29d94207d99a9e1e7c linux https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/tcc-libs-0.9.27_git20250619-r1.apk

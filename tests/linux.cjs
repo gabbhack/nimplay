@@ -97,7 +97,9 @@ module.exports = ({
     assert.match(kernel[0], /^linux-[\d.]+\.tar\.xz$/);
     const local = await page.request.get(new URL('sources/SHA256SUMS', page.url()).href);
     assert.equal(local.status(), 404);
-    for (const component of ['alsa-lib', 'tcc', 'aports', 'busybox', 'unkernel', 'wland']) {
+    assert.ok(links.some((name) => /^aports-[a-f0-9]{40}\.tar\.gz$/.test(name)));
+    assert.ok(links.some((name) => /^aports-[a-f0-9]{40}-main-busybox\.tar\.gz$/.test(name)));
+    for (const component of ['alsa-lib', 'tcc', 'busybox', 'unkernel', 'wland']) {
       assert.ok(
         links.some((name) => name.startsWith(component + '-')),
         component,
