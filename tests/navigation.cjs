@@ -43,7 +43,11 @@ module.exports = ({ test, assert, open, setSource, addFile, nim, nimony, package
     await cursor(page, 0, 12);
     await page.keyboard.press('F12');
     assert.equal(await active(page), 'lib/greet.nim');
-    assert.ok(!requests.some((url) => url.includes('/compilers/') || url.includes('greet')));
+    assert.ok(
+      !requests.some(
+        (url) => url.includes('/compilers/') || url.includes('/artifacts/') || url.includes('greet'),
+      ),
+    );
   });
 
   test('Navigation: overloads and competing imports offer a choice, private and unrelated names stay put', async (t) => {
@@ -104,7 +108,7 @@ import other
     const requests = [];
     page.on('request', (req) => {
       const path = new URL(req.url()).pathname;
-      if (path.includes('/compilers/')) requests.push(path.split('/').at(-1));
+      if (path.includes('/artifacts/')) requests.push(path.split('/').at(-1));
     });
     await setSource(page, 'import std/strutils\necho "private string"');
     await command(page, 'library');
@@ -150,7 +154,7 @@ import other
     { skip: !nim },
     async (t) => {
       const page = await open(t, '#v=' + nim.id);
-      const path = '**/' + nim.id + '/nim.data?*';
+      const path = '**/' + nim.files['nim.data'].sha256 + '/nim.data';
       let resume;
       const pending = new Promise((resolve) => {
         resume = resolve;
@@ -184,7 +188,7 @@ import other
       const dialog = page.locator('#standard-library');
       const load = dialog.getByRole('button', { name: 'Load sources' });
       await page.route(
-        '**/stdlib.json?*',
+        '**/stdlib.json',
         (route) =>
           route.fulfill({
             body: Buffer.alloc(nim.files['stdlib.json'].size),

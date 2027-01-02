@@ -3,6 +3,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { readLink } = require('../web/src/infrastructure/share.ts');
+const { createServer } = require('node:http');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { resolve } = require('node:path');
@@ -13,6 +14,11 @@ const workspace = existsSync(assets) && readdirSync(assets).find((name) => /^wor
 const packages = require(resolve(root, 'compilers/index.json'));
 const nim = packages.find((p) => p.engine === 'Nim');
 const nimony = packages.find((p) => p.engine === 'Nimony');
+const wasiPaths = new Set(
+  Object.entries(nim?.files ?? {})
+    .filter(([, file]) => file.folder === 'wasi')
+    .map(([name, file]) => '/artifacts/sha256/' + file.sha256 + '/' + name),
+);
 let server, browser, url;
 
 before(async () => {
@@ -32,6 +38,17 @@ after(async () => {
   server?.kill();
   await browser?.close();
 });
+
+async function listen(t, address, handler) {
+  const server = createServer(handler);
+  server.listen(0, address);
+  await once(server, 'listening');
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  return 'http://' + (address === '127.0.0.1' ? address : 'localhost') + ':' + server.address().port;
+}
 
 async function open(t, fragment = '', { memory, touch = false } = {}) {
   const context = await browser.newContext({ hasTouch: touch });
@@ -94,9 +111,11 @@ function sharedProject(url) {
 
 module.exports = {
   sharedProject,
+  wasiPaths,
   test,
   assert,
   root,
+  listen,
   packages,
   nim,
   nimony,

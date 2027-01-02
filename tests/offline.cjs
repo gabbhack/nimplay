@@ -21,6 +21,7 @@ module.exports = ({ test, assert, open, run, setSource, packages }) => {
       return { keys, files: files.map((req) => new URL(req.url).pathname) };
     });
     assert.equal(shell.keys.length, 1);
+    assert.ok(!shell.files.some((p) => p.includes('/artifacts/')));
     assert.deepEqual(shell.files.filter((p) => p.includes('/compilers/')).sort(), [
       '/compilers/fflate.js',
       '/compilers/index.json',

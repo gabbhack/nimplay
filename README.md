@@ -596,7 +596,7 @@ Use `NIM_PART=1 tools/build-series.sh 2.2 --list` to see the first job's pins,
 then replace `--list` with `--no-index` to run it. Cached distribution archives
 in `build/` are verified against the pins before extraction.
 
-CI assembles the shared files once in `tools/build.py index`, builds one site
+CI assembles the shared files once with `tools/build-pinned.sh index`, builds one site
 and tests the combined catalog before deploying `master` to Cloudflare Workers Static Assets.
 Generated files under `build/`, `public/compilers/` and `dist/` are ignored.
 The compiler download is not part of the initial page load.
@@ -607,6 +607,42 @@ and the version reported by the compiler. Keep older entries for shared links.
 The daily build lists newer `vMAJOR.MINOR.PATCH` tags in the GitHub Actions
 summary for review. Adding a pin requires a change to the repository.
 
+### Reproducing compiler downloads
+
+For release builds use Docker on Linux x86-64. With rootless Podman as
+`docker`, export `PODMAN_USERNS=keep-id` first. Start from a clean checkout
+with the site prerequisites above. The pinned image supplies Emscripten,
+Python and the native compiler for the bridges. Each build sees the same
+absolute paths. `SOURCE_DATE_EPOCH` comes from the date in the selected Nim
+distribution pin, including the bootstrap distribution for Nimony and nimpretty.
+
+```sh
+for series in 1.6 2.0 2.2 2.4 nimony formatter index; do
+  tools/build-pinned.sh "$series" || exit 1
+done
+npm run build
+diff -u tools/compilers.sha256 build/compilers.sha256
+```
+
+To reproduce a single shard, set `NIM_PART` as above. Different shards may
+run in parallel in the same checkout. Each uses private build storage at
+the same container path. Run `index` once after all shards finish. It adds
+Clang, LLD and archive tools from a dated Ubuntu snapshot to the pinned
+image. This also fixes the Python and gzip versions for Linux and the BusyBox
+recipe. A local `python3 tools/build.py index` uses the host tools and can
+produce different bytes.
+
+The complete comparison requires every stable release and the formatter.
+CI checks the bytes even on a compiler cache hit. Review any change to an
+existing digest against its inputs. For an intentional change, repeat the
+clean build and commit the reviewed checksums with the input changes.
+Keep generated binaries out of Git.
+
+The checksum list covers stable Nim and Nimony, WASI, nimpretty, all Linux
+layers and the manifest that determines the Linux source release tag.
+Development snapshots follow their resolved revisions and use the same
+content-addressed URLs and runtime checks without a permanent checksum pin.
+
 ### Cloudflare deployment
 
 The [Build workflow](.github/workflows/build.yml) uploads `dist/` once as the
@@ -614,6 +650,20 @@ The [Build workflow](.github/workflows/build.yml) uploads `dist/` once as the
 CI publishes or verifies the Linux sources on GitHub, then deploys the tested site
 with [Wrangler](wrangler.toml). Pull requests and SDK release builds publish neither.
 Only the Linux source job has repository write access. No build output is committed.
+
+The editor and standalone SDK use the same `artifacts/sha256/<digest>/<name>`
+paths. The site build verifies size and SHA-256 before moving each component
+to its immutable URL. Identical components share one file. Cloudflare serves
+matching static assets directly. `_headers` allows one year of browser caching
+for those URLs. The catalog, HTML and service worker still revalidate.
+Requests without a matching asset invoke `src/not-found.js`. For old editor
+tabs it redirects `compilers/<folder>/<name>?v=<digest>` to the exact digest.
+A removed component returns 404. Neither redirects nor misses are cached.
+These requests count towards Worker invocations.
+
+Keep the SDK release host separate. The editor ships only the current catalog
+and retains the original offline cache keys across updates. A signed SDK
+release still needs every path it references on its own host.
 
 Wrangler has a separate lock in `.github/wrangler/`. To test the built site locally,
 run `bash .github/wrangler/install.sh` from the repository root, followed by
@@ -671,15 +721,15 @@ their existing storage formats.
 
 ### Building the development compilers
 
-On Linux x64, with the same build tools and an authenticated GitHub CLI,
+On Linux x64, with Docker and an authenticated GitHub CLI,
 resolve the two revisions before building. Substitute a full commit ID for
 either lookup to reproduce an older build.
 
 ```sh
 export NIM_DEVEL_REVISION=$(gh api repos/nim-lang/Nim/commits/devel --jq .sha)
 nimony_revision=$(gh api repos/nim-lang/nimony/commits/HEAD --jq .sha)
-tools/build-series.sh devel --no-index
-tools/build-series.sh nimony --no-index --revision "$nimony_revision"
+tools/build-pinned.sh devel
+tools/build-pinned.sh nimony --revision "$nimony_revision"
 python3 tools/build.py index
 npm run build
 ```

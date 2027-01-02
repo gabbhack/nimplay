@@ -8,6 +8,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from common import artifact_path
+
 
 def download(url):
     curl = ['curl', '-fsS', '--proto', '=https', '--retry', '3', '--max-time', '90']
@@ -45,7 +47,12 @@ def restore(base, dest):
     if not nim:
         raise SystemExit('The previous site must contain Nim 2.4.4 for the upgrade check')
     for name, info in nim['files'].items():
-        save(f'compilers/{info.get("folder", nim["id"])}/{name}', info['sha256'])
+        path = (
+            artifact_path(name, info['sha256'])
+            if nim.get('artifacts') == 'sha256'
+            else f'compilers/{info.get("folder", nim["id"])}/{name}'
+        )
+        save(path, info['sha256'])
 
 
 def restore_previous_site(dest):

@@ -1,4 +1,5 @@
 const { existsSync } = require('node:fs');
+const { get } = require('node:http');
 const { join } = require('node:path');
 
 async function format(page, message) {
@@ -7,7 +8,7 @@ async function format(page, message) {
   if (message) await page.locator('#notice').filter({ hasText: message }).waitFor();
 }
 
-module.exports = ({ root, test, assert, open, source, setSource, addFile, fileTab }) => {
+module.exports = ({ root, test, assert, open, source, setSource, addFile, fileTab, listen }) => {
   const built = existsSync(join(root, 'compilers/nimpretty/manifest.json'));
   test('nimpretty: a missing build leaves the module editable', async (t) => {
     const page = await open(t);
@@ -59,11 +60,11 @@ module.exports = ({ root, test, assert, open, source, setSource, addFile, fileTa
       const gate = new Promise((resolve) => {
         release = resolve;
       });
-      await page.route('**/nimpretty.wasm?*', async (route) => {
+      await page.route('**/nimpretty.wasm', async (route) => {
         await gate;
         await route.continue();
       });
-      const started = page.waitForRequest('**/nimpretty.wasm?*');
+      const started = page.waitForRequest('**/nimpretty.wasm');
       try {
         await format(page);
         await started;
@@ -81,6 +82,32 @@ module.exports = ({ root, test, assert, open, source, setSource, addFile, fileTa
     });
   }
 
+  test('nimpretty: recover from an immutable bad script after reload', { skip: !built }, async (t) => {
+    const page = await open(t);
+    const origin = page.url();
+    let scripts = 0;
+    // Playwright routing disables the HTTP cache. Serve one cacheable failure over HTTP.
+    const server = await listen(t, '127.0.0.1', (req, res) => {
+      if (req.url.endsWith('/nimpretty.js') && ++scripts === 1) {
+        return res.writeHead(200, { 'Cache-Control': 'max-age=31536000, immutable' }).end('bad');
+      }
+      get(origin + req.url.slice(1), (response) => {
+        res.writeHead(response.statusCode, response.headers);
+        response.pipe(res);
+      });
+    });
+    await page.goto(server);
+    await page.waitForSelector('#run:enabled');
+    await setSource(page, 'let n=1');
+    await format(page, 'Checksum mismatch');
+    await page.reload();
+    await page.waitForSelector('#run:enabled');
+    await setSource(page, 'let n=2');
+    await format(page, 'Formatted with nimpretty');
+    assert.equal(await source(page), 'let n = 2\n');
+    assert.equal(scripts, 2);
+  });
+
   test(
     'nimpretty: verify both stored and downloaded scripts before execution',
     { skip: !built },
@@ -96,7 +123,7 @@ module.exports = ({ root, test, assert, open, source, setSource, addFile, fileTa
         await cache.put(key, new Response(changed));
         return changed;
       });
-      await page.route('**/nimpretty.js?*', (route) => route.fulfill({ body: corrupt }), { times: 1 });
+      await page.route('**/nimpretty.js', (route) => route.fulfill({ body: corrupt }), { times: 1 });
       await setSource(page, 'let n=2');
       await format(page, 'Checksum mismatch');
       assert.equal(await source(page), 'let n=2');

@@ -55,9 +55,9 @@ NIMPLAY_TEST_SHARD=3/9 npm test
 
 `python3 tools/build.py nimony` builds all pins in `tools/nimony.sha256`. Keep older pins for shared projects. Use `--revision <commit>` for Nimony HEAD.
 
-CI splits Nim 1.6, 2.0 and 2.2 into three parts each. Inspect a part with `NIM_PART=1 tools/build-series.sh 2.2 --list`. Keep the complete catalog and use the same `site` artifact for tests and deployment.
+CI splits Nim 1.6, 2.0 and 2.2 into three parts each. Inspect a part with `NIM_PART=1 tools/build-series.sh 2.2 --list`. Build that part with `NIM_PART=1 tools/build-pinned.sh 2.2` in Docker. After all release shards finish, run `tools/build-pinned.sh index` for the pinned Linux and WASI tools, then `npm run build`. Compare `build/compilers.sha256` with `tools/compilers.sha256`, including the Linux source manifest. Review digest changes before updating the committed list. Keep the complete catalog and use the same `site` artifact for tests and deployment.
 
-For Cloudflare checks run `bash .github/wrangler/install.sh` and `.github/wrangler/node_modules/.bin/wrangler deploy --dry-run` from the repository root after building the site.
+For Cloudflare checks run `bash .github/wrangler/install.sh`, `.github/wrangler/node_modules/.bin/wrangler deploy --dry-run` and `node .github/wrangler/test-headers.mjs` from the repository root after building the site.
 
 `tools/previous_site.py` downloads the last deployed site for `tests/upgrade.cjs`. If lookup or download fails, it reconstructs the offline shell and Nim 2.4.4. Keep both in sync with the service worker manifest and the compiler used by the upgrade test.
 
@@ -69,7 +69,7 @@ For the standalone SDK follow [SDK.md](SDK.md). Run `npm run build:sdk -- --vers
 
 ## Generated files
 
-Edit generators, not `build/`, `public/compilers/`, `public/sw.js` or `dist/`. Leave vendored `public/codemirror/` alone unless explicitly required. `tools/static_site.py` minifies distribution copies and hashes final assets for offline use. Keep the notices and download page in `dist/`. `tools/linux_notices.py` stages the matching archives and checksums for `tools/publish_linux_sources.py` to publish on GitHub Releases before the Cloudflare deployment.
+Edit generators, not `build/`, `public/compilers/`, `public/sw.js` or `dist/`. Leave vendored `public/codemirror/` alone unless explicitly required. `tools/static_site.py` moves verified components to `dist/artifacts/sha256/`, minifies distribution copies and hashes final assets for offline use. Limit immutable caching to these paths in `public/_headers`. Keep legacy digest redirects and 404s uncached in `src/not-found.js`. Keep the notices and download page in `dist/`. `tools/linux_notices.py` stages the matching archives and checksums for `tools/publish_linux_sources.py` to publish on GitHub Releases before the Cloudflare deployment.
 
 ## Release
 

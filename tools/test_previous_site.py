@@ -44,6 +44,19 @@ class PreviousSiteTest(unittest.TestCase):
         for name, data in self.files.items():
             self.assertEqual((self.dest / name).read_bytes(), data)
 
+    def test_recovers_hashed_components_in_the_new_layout(self):
+        catalog = json.loads(self.files['compilers/index.json'])
+        catalog[0]['artifacts'] = 'sha256'
+        digest = catalog[0]['files']['runtime.gz']['sha256']
+        self.files[f'artifacts/sha256/{digest}/runtime.gz'] = self.files.pop('compilers/wasi/runtime.gz')
+        data = self.files['compilers/index.json'] = json.dumps(catalog).encode()
+        self.shell['compilers/index.json'] = (
+            'sha256-' + base64.b64encode(hashlib.sha256(data).digest()).decode()
+        )
+        self.recover()
+        for name, data in self.files.items():
+            self.assertEqual((self.dest / name).read_bytes(), data)
+
     @patch('previous_site.print')
     @patch('previous_site.restore')
     @patch('previous_site.subprocess.check_output')

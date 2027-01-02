@@ -6,6 +6,9 @@ import { IntegrityError, readSdkCatalog } from './catalog.ts';
 export { IntegrityError };
 export class DigestError extends Error {}
 
+// Failed HTTP cache entries can outlive the last SDK client and its components.
+const failedDownloads = new Set<string>();
+
 type Layer = NonNullable<CompilerFile['layer']>;
 export type Update = (event?: 'progress') => void;
 type Linux = RunInput['linux'];
@@ -212,6 +215,7 @@ export class Installations {
 
 export class Component {
   readonly name: string;
+  // Keep the Cache Storage key compatible with offline upgrades and rollbacks.
   readonly url: string;
   readonly size: number;
   readonly sha256: string;
@@ -319,16 +323,27 @@ export class Component {
   }
 
   async download(signal: AbortSignal) {
-    const options: RequestInit = { signal, cache: 'no-store' };
+    const url = this.sdk
+      ? this.url
+      : new URL(`../../artifacts/sha256/${this.sha256}/${this.name}`, this.url).href;
+    const options: RequestInit = { signal, cache: failedDownloads.has(url) ? 'reload' : 'default' };
     if (this.sdk) {
       options.mode = 'cors';
       options.credentials = 'omit';
       options.redirect = 'error';
       options.referrerPolicy = 'no-referrer';
     }
-    const response = await fetch(this.url, options);
-    if (!response.ok || !response.body) throw Error(`${this.name}: HTTP ${response.status}`);
-    return this.read(response.body, true);
+    try {
+      const response = await fetch(url, options);
+      if (!response.ok || !response.body) throw Error(`${this.name}: HTTP ${response.status}`);
+      const bytes = await this.read(response.body, true);
+      failedDownloads.delete(url);
+      return bytes;
+    } catch (error) {
+      // A cached redirect can reject fetch itself before it returns a Response.
+      if (!signal.aborted) failedDownloads.add(url);
+      throw error;
+    }
   }
 }
 

@@ -500,8 +500,7 @@ test('changing compiler cannot turn generation into execution', { skip: !nim || 
   const requests = [];
   page.on('request', (req) => {
     const path = new URL(req.url()).pathname;
-    if (path.includes('/compilers/') && !['/compilers/index.json', '/compilers/fflate.js'].includes(path))
-      requests.push(path);
+    if (path.includes('/artifacts/')) requests.push(path);
   });
   const formats = page.locator('.format');
   const compilers = page.locator('.compiler');
@@ -629,10 +628,7 @@ test('comparison, cache, diff and compiler-suggested replacement', { skip: !nim 
   const page = await open(t);
   const requests = () =>
     page.evaluate(
-      () =>
-        performance
-          .getEntriesByType('resource')
-          .filter((r) => r.name.includes('/compilers/') && !r.name.endsWith('index.json')).length,
+      () => performance.getEntriesByType('resource').filter((r) => r.name.includes('/artifacts/')).length,
     );
   assert.equal(await requests(), 0);
   assert.match(await page.innerText('#run'), /Download & run .* MB/);
@@ -1014,7 +1010,7 @@ test('closed compiler inventory ignores editor changes and shows the latest prog
   const block = new Promise((resolve) => {
     release = resolve;
   });
-  await page.route(/\.wasm\?/, async (route) => {
+  await page.route(/\.wasm$/, async (route) => {
     await block;
     await route.abort();
   });
@@ -1042,7 +1038,7 @@ test('cancelled downloads do not install a partial compiler', async (t) => {
   const block = new Promise((resolve) => {
     release = resolve;
   });
-  await page.route(/\.wasm\?/, async (route) => {
+  await page.route(/\.wasm$/, async (route) => {
     await block;
     await route.abort();
   });
@@ -1075,7 +1071,7 @@ function trackPackageDownloads(page) {
   const requested = [];
   page.on('request', (req) => {
     const { pathname } = new URL(req.url());
-    if (pathname.includes('/compilers/') && !pathname.endsWith('/index.json')) {
+    if (pathname.includes('/artifacts/')) {
       requested.push(pathname.split('/').pop());
     }
   });
@@ -1355,7 +1351,7 @@ test('explicit removal in another tab retires a failed frontend repair, not the 
   const row = await installFirst(page);
   const file = Object.keys(pkg.files).find((name) => name.endsWith('.wasm'));
   await evictFile(page, file);
-  await page.route(`**/${file}?*`, (route) => route.fulfill({ status: 503 }));
+  await page.route(`**/${file}`, (route) => route.fulfill({ status: 503 }));
   await page.click('#run');
   const error = page.locator('.load-error');
   await error.getByText(`${file}: HTTP 503`).waitFor();
@@ -1560,7 +1556,7 @@ test(
     const gate = new Promise((resolve) => {
       release = resolve;
     });
-    await page.route(/\.wasm\?/, async (route) => {
+    await page.route(/\.wasm$/, async (route) => {
       await gate;
       await route.continue();
     });
@@ -1859,7 +1855,7 @@ test('a failed fallback download does not override a verified installation', asy
       throw new DOMException('Unavailable', 'InvalidStateError');
     };
   });
-  await page.route(/\.wasm\?/, (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await page.route(/\.wasm$/, (route) => route.fulfill({ status: 503 }), { times: 1 });
   await page.click('#run');
   const error = page.locator('.load-error');
   await error.getByText(/HTTP 503/).waitFor();
@@ -1876,7 +1872,7 @@ test('a failed fallback download does not override a verified installation', asy
 
 test('manager Retry recognizes a returned download failure', async (t) => {
   const page = await open(t);
-  await page.route(/\.wasm\?/, (route) => route.fulfill({ status: 503 }));
+  await page.route(/\.wasm$/, (route) => route.fulfill({ status: 503 }));
   const result = await page.evaluate(async () => {
     const { catalog } = await import(window.workspace);
     const [compiler] = await catalog(() => {});
@@ -1893,7 +1889,7 @@ test('manager Retry recognizes a returned download failure', async (t) => {
 test('a successful manager Retry clears a run download error without running again', async (t) => {
   const pkg = nim || nimony;
   const page = await open(t, '#v=' + pkg.id);
-  await page.route(/\.wasm\?/, (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await page.route(/\.wasm$/, (route) => route.fulfill({ status: 503 }), { times: 1 });
   await page.click('#run');
   await page.locator('.output').filter({ hasText: 'HTTP 503' }).waitFor();
   await page.click('#manage');
@@ -2079,11 +2075,14 @@ test(
       release = resolve;
     });
     const requests = [];
-    await page.route('**/compilers/wasi/**', async (route) => {
-      requests.push(route.request().url());
-      await gate;
-      await route.continue();
-    });
+    await page.route(
+      (url) => helpers.wasiPaths.has(url.pathname),
+      async (route) => {
+        requests.push(route.request().url());
+        await gate;
+        await route.continue();
+      },
+    );
     await page.click('#manage');
     const rows = page.locator('.entry');
     await rows.nth(0).getByText('Download', { exact: true }).click();
@@ -2215,14 +2214,16 @@ test('an old catalog cannot prune a new deployment after WASI changes', { skip: 
   const current = await old.context().newPage();
   // Serve a second real SDK revision in this tab only, keeping the other
   // seven files identical so deleting even known URLs would break it.
-  const js = readFileSync(resolve(root, 'compilers/wasi/wasi.js'), 'utf8') + '\n// new build\n';
+  const js =
+    readFileSync(resolve(root, 'artifacts/sha256', nim.files['wasi.js'].sha256, 'wasi.js'), 'utf8') +
+    '\n// new build\n';
   const sha256 = createHash('sha256').update(js).digest('hex');
   const entries = structuredClone(packages);
   for (const pkg of entries) {
     if (pkg.engine === 'Nim') Object.assign(pkg.files['wasi.js'], { sha256, size: Buffer.byteLength(js) });
   }
   await current.route('**/compilers/index.json', (route) => route.fulfill({ json: entries }));
-  await current.route('**/compilers/wasi/wasi.js?*', (route) => route.fulfill({ body: js }));
+  await current.route('**/artifacts/sha256/' + sha256 + '/wasi.js', (route) => route.fulfill({ body: js }));
   await current.goto(helpers.url + '#v=' + nim.id);
   await installFirst(current);
   const installed = await cachedFiles(current);
@@ -2230,7 +2231,7 @@ test('an old catalog cannot prune a new deployment after WASI changes', { skip: 
   await old.click('#run');
   await old.waitForFunction(() => /Failed|Exit/.test(document.querySelector('.state').textContent));
   assert.deepEqual(await cachedFiles(current), installed);
-  await current.route('**/compilers/**', (route) => route.abort());
+  await current.route('**/artifacts/**', (route) => route.abort());
   await setSource(current, 'echo NimVersion');
   await run(current);
   assert.equal(await current.textContent('.output'), nim.version + '\n');
@@ -2248,13 +2249,16 @@ test(
     await ignoreCacheUpdates(first, second);
     await installFirst(first);
     const shared = [];
-    await second.route('**/compilers/wasi/**', (route) => {
-      shared.push(route.request().url());
-      return route.continue();
-    });
+    await second.route(
+      (url) => helpers.wasiPaths.has(url.pathname),
+      (route) => {
+        shared.push(route.request().url());
+        return route.continue();
+      },
+    );
     await installFirst(second);
     assert.deepEqual(shared, []);
-    await first.route('**/compilers/**', (route) => route.abort());
+    await first.route('**/artifacts/**', (route) => route.abort());
     await first.selectOption('article .compiler', b);
     await setSource(first, 'echo NimVersion');
     await run(first);
@@ -2319,7 +2323,7 @@ test(
     // Let preflight through but block the commit once downloads have begun.
     const files = await cachedFiles(page);
     await page.route(
-      '**/nim.wasm?*',
+      '**/nim.wasm',
       async (route) => {
         await hold();
         await route.continue();
@@ -2350,7 +2354,7 @@ test(
     await first.click('#manage');
     await rowA.getByText('Remove').click();
     await rowA.getByText('Download', { exact: true }).waitFor();
-    await second.route('**/compilers/**', (route) => route.abort());
+    await second.route('**/artifacts/**', (route) => route.abort());
     await setSource(second, 'echo NimVersion');
     await run(second);
     assert.equal(await second.textContent('.output'), b + '\n');
@@ -2407,7 +2411,7 @@ test(
     await evictFile(page, `${a}/nim.wasm`);
     const surviving = await cachedFiles(page);
     const requested = trackPackageDownloads(page);
-    await page.route('**/nim.wasm?*', (route) => route.fulfill({ status: 503 }), { times: 1 });
+    await page.route('**/nim.wasm', (route) => route.fulfill({ status: 503 }), { times: 1 });
     await page.locator('.single').first().click();
     await page.locator('.state').first().filter({ hasText: 'Failed' }).waitFor();
     assert.deepEqual(await cachedFiles(page), surviving);
@@ -2544,7 +2548,7 @@ test(
     const blocked = new Promise((resolve) => {
       release = resolve;
     });
-    await page.route(/\.wasm\?/, async (route) => {
+    await page.route(/\.wasm$/, async (route) => {
       requested.add(new URL(route.request().url()).pathname.split('/').at(-2));
       await blocked;
       await route.continue();
@@ -2558,7 +2562,7 @@ test(
       assert.equal(await queued.count(), 1);
       await page.click('#run'); // Stop the active download and the last queued run.
       await page.locator('#run').filter({ hasText: 'Download & run' }).waitFor();
-      assert.deepEqual([...requested], [versions[0]]);
+      assert.deepEqual([...requested], [packages.find((p) => p.id === versions[0]).files['nim.wasm'].sha256]);
       assert.equal(await page.evaluate(() => window.workerStats.started), 0);
     } finally {
       release();
@@ -3617,7 +3621,7 @@ test(
   async (t) => {
     const page = await open(t, '#v=' + nim.id);
     const requested = trackPackageDownloads(page);
-    await page.route('**/stdlib.json?*', () => {
+    await page.route('**/stdlib.json', () => {
       // Leave the request pending if Run ever starts it.
     });
     await run(page);
@@ -3636,7 +3640,7 @@ test(
   { skip: !nim?.files['stdlib.json'] },
   async (t) => {
     const page = await open(t, '#v=' + nim.id);
-    const index = '**/stdlib.json?*';
+    const index = '**/stdlib.json';
     await page.route(index, (route) => route.fulfill({ status: 503 }));
     await run(page);
     await page.click('#manage');
@@ -3711,7 +3715,7 @@ test('a duplicate can finish a shared download after the first pane stops', { sk
   const gate = new Promise((resolve) => {
     release = resolve;
   });
-  await page.route('**/nim.wasm?*', async (route) => {
+  await page.route('**/nim.wasm', async (route) => {
     await gate;
     await route.continue();
   });

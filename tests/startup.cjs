@@ -76,7 +76,7 @@ async function measure(browser, i) {
       return {
         compiler: entries
           .map((entry) => new URL(entry.name).pathname)
-          .filter((path) => path.includes('/compilers/')),
+          .filter((path) => path.includes('/compilers/') || path.includes('/artifacts/')),
         editorMs: window.editorMs,
         runMs: window.runMs,
         requests: entries.length,

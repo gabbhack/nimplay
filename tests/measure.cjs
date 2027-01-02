@@ -14,7 +14,7 @@ test('cold editor and Linux SDL2 first frame', async (t) => {
       jsBytes: bytes(resources.filter((r) => new URL(r.name).pathname.endsWith('.js'))),
       compilerRequests: resources
         .map((r) => new URL(r.name).pathname)
-        .filter((path) => path.includes('/compilers/')),
+        .filter((path) => path.includes('/compilers/') || path.includes('/artifacts/')),
     };
   });
   assert.deepEqual(initial.compilerRequests, ['/compilers/index.json']);

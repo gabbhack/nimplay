@@ -1,5 +1,6 @@
 """Cross-build the browser Nimony toolchain. No native tools ship to clients."""
 
+import gzip
 import os
 import shutil
 import subprocess
@@ -179,7 +180,7 @@ def prepare_library(dest):
             files['/std/' + path.name] = data
     for path in sorted((SOURCE / 'lib').rglob('*.nim')):
         files['/nimony/' + path.relative_to(SOURCE).as_posix()] = path.read_bytes()
-    pack(files, dest)
+    dest.write_bytes(gzip.compress(pack(files), mtime=0))
     return version
 
 
