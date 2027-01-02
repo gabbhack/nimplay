@@ -748,6 +748,7 @@ npm run lint
 npm run format:check
 npm run check
 npm run test:unit
+python3 -m unittest discover -s tools
 ruff check tools
 ruff format --check tools
 ```
