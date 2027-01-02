@@ -31,7 +31,10 @@ async function component(cache: Cache | undefined, name: string, metadata: unkno
   } catch {
     /* Repair unreadable entries from the network. */
   }
-  const response = await fetch(new URL(`../../artifacts/sha256/${sha256}/${name}`, base));
+  // Each format starts a new worker. A failed HTTP response can outlive it.
+  const response = await fetch(new URL(`../../artifacts/sha256/${sha256}/${name}`, base), {
+    cache: 'reload',
+  });
   if (!response.ok) throw Error(unavailable);
   const bytes = await verified(response);
   if (!bytes) throw Error(`Checksum mismatch: ${name}`);

@@ -6,6 +6,9 @@ import { IntegrityError, readSdkCatalog } from './catalog.ts';
 export { IntegrityError };
 export class DigestError extends Error {}
 
+// Failed HTTP cache entries can outlive the last SDK client and its components.
+const failedDownloads = new Set<string>();
+
 type Layer = NonNullable<CompilerFile['layer']>;
 export type Update = (event?: 'progress') => void;
 type Linux = RunInput['linux'];
@@ -227,7 +230,6 @@ export class Component {
   bytes = 0;
 
   private readonly sdk: boolean;
-  private reload = false;
 
   constructor(name: string, url: string, meta: CompilerFile, update: Update, sdk: boolean) {
     this.sdk = sdk;
@@ -321,23 +323,27 @@ export class Component {
   }
 
   async download(signal: AbortSignal) {
-    const options: RequestInit = { signal, cache: this.reload ? 'reload' : 'default' };
+    const url = this.sdk
+      ? this.url
+      : new URL(`../../artifacts/sha256/${this.sha256}/${this.name}`, this.url).href;
+    const options: RequestInit = { signal, cache: failedDownloads.has(url) ? 'reload' : 'default' };
     if (this.sdk) {
       options.mode = 'cors';
       options.credentials = 'omit';
       options.redirect = 'error';
       options.referrerPolicy = 'no-referrer';
     }
-    const url = this.sdk
-      ? this.url
-      : new URL(`../../artifacts/sha256/${this.sha256}/${this.name}`, this.url).href;
-    const response = await fetch(url, options);
-    // A failed HTTP response or corrupt body may itself be cached for a year.
-    this.reload = true;
-    if (!response.ok || !response.body) throw Error(`${this.name}: HTTP ${response.status}`);
-    const bytes = await this.read(response.body, true);
-    this.reload = false;
-    return bytes;
+    try {
+      const response = await fetch(url, options);
+      if (!response.ok || !response.body) throw Error(`${this.name}: HTTP ${response.status}`);
+      const bytes = await this.read(response.body, true);
+      failedDownloads.delete(url);
+      return bytes;
+    } catch (error) {
+      // A cached redirect can reject fetch itself before it returns a Response.
+      if (!signal.aborted) failedDownloads.add(url);
+      throw error;
+    }
   }
 }
 

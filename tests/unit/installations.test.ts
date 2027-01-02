@@ -23,14 +23,14 @@ const sha256 = createHash('sha256').update('abc').digest('hex');
 const spec = {
   id: '2.4.4',
   version: '2.4.4',
-  engine: 'Nim',
+  engine: 'Nim' as const,
   formats: [],
   files: Object.fromEntries(names.map((name) => [name, { size: 3, sha256 }])),
 };
 const install = (entries: unknown = [spec]) => sdkInstallations(entries, base, () => {});
 
 void test('editor fetches immutable paths and keeps the existing offline keys under a subpath', async (t) => {
-  const store = new Installations([{ ...spec, engine: 'Nim' }], () => {}, {
+  const store = new Installations([spec, { ...spec, id: 'devel' }], () => {}, {
     base: new URL('https://cdn.example.org/prefix/compilers/'),
     editor: { revisionKey: 'rev', cacheChanges: undefined },
     cacheName: 'test',
@@ -38,15 +38,20 @@ void test('editor fetches immutable paths and keeps the existing offline keys un
   const file = store.items[0]?.files[0];
   assert.ok(file);
   assert.equal(file.url, 'https://cdn.example.org/prefix/compilers/2.4.4/nim.js?v=' + sha256);
-  const responses = ['bad', 'abc'];
+  const responses = ['bad', 'abc', 'abc'];
   const fetcher = t.mock.method(globalThis, 'fetch', () => Promise.resolve(new Response(responses.shift())));
   const signal = new AbortController().signal;
   await assert.rejects(file.download(signal), IntegrityError);
+  // Different offline keys can refer to the same immutable HTTP response.
+  const shared = store.items[1]?.files[0];
+  assert.ok(shared);
+  await shared.download(signal);
   await file.download(signal);
-  const [first, retry] = fetcher.mock.calls;
+  const [first, retry, recovered] = fetcher.mock.calls;
   assert.equal(first?.arguments[0], base.href + sha256 + '/nim.js');
   assert.equal(first.arguments[1]?.cache ?? 'default', 'default');
   assert.equal(retry?.arguments[1]?.cache, 'reload');
+  assert.equal(recovered?.arguments[1]?.cache, 'default');
 });
 
 void test('SDK imports and validates a complete stable inventory before touching browser APIs', () => {

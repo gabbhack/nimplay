@@ -1,12 +1,10 @@
 // Exercise the published bytes as an unrelated site, without the editor's service worker.
 const { createHash } = require('node:crypto');
 const { lookup } = require('node:dns/promises');
-const { once } = require('node:events');
 const { existsSync, readFileSync, readdirSync } = require('node:fs');
-const { createServer } = require('node:http');
 const { join, resolve, basename } = require('node:path');
 const helpers = require('./fixtures.cjs');
-const { assert, test } = helpers;
+const { assert, test, listen } = helpers;
 const site = resolve('build/sdk-site');
 function release(root) {
   const versions = readdirSync(join(root, 'sdk'));
@@ -27,17 +25,6 @@ const current = release(site);
 const { info, dir } = current;
 const version = info.nimVersions[0];
 
-async function listen(t, address, handler) {
-  const server = createServer(handler);
-  server.listen(0, address);
-  await once(server, 'listening');
-  t.after(() => {
-    server.closeAllConnections();
-    server.close();
-  });
-  return 'http://' + (address === '127.0.0.1' ? address : 'localhost') + ':' + server.address().port;
-}
-
 async function setup(t, options = {}) {
   const seen = [],
     errors = [],
@@ -52,10 +39,14 @@ async function setup(t, options = {}) {
     const url = req.url;
     seen.push({ url, method: req.method, cookie: req.headers.cookie, referer: req.headers.referer });
     const fault = basename(url) === policy.file ? policy.fault : '';
-    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader(
+      'Cache-Control',
+      policy.immutable && files.has(url) ? 'public, max-age=31536000, immutable' : 'no-store',
+    );
     if (fault !== 'cors') res.setHeader('Access-Control-Allow-Origin', '*');
     if (fault === '404') return res.writeHead(404).end();
-    if (fault === 'redirect') return res.writeHead(302, { Location: '/unexpected' }).end();
+    if (fault === 'redirect')
+      return res.writeHead(policy.immutable ? 301 : 302, { Location: '/unexpected' }).end();
     if (url === assets + 'index.html') {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       return res.end(readFileSync(join(dir, 'index.html')));
@@ -290,6 +281,24 @@ test('SDK: component bytes, sizes, redirects, CORS and HTTP errors fail closed',
   policy.fault = '';
   assert.equal((await run(page)).stdout, '42\n');
 });
+
+for (const fault of ['redirect', 'corrupt']) {
+  test('SDK: recover from an immutable ' + fault + ' response', async (t) => {
+    const { page, policy, seen, workers } = await setup(t, { fault, immutable: true });
+    assert.equal(await run(page), fault === 'redirect' ? 'DOWNLOAD' : 'INTEGRITY');
+    assert.equal(workers.length, 0);
+    if (fault === 'corrupt') {
+      await page.evaluate(() => {
+        window.nim.dispose();
+        window.nim = undefined;
+      });
+    }
+    policy.fault = '';
+    assert.equal((await run(page)).stdout, '42\n');
+    assert.equal(seen.filter((r) => r.url.endsWith('/nim.js')).length, 2);
+    assert.ok(!seen.some((r) => r.url === '/unexpected'));
+  });
+}
 
 test('SDK: a named image cannot change the compiler directory', async (t) => {
   const { page, seen, files } = await setup(t, { namedImage: true });

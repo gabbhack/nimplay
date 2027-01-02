@@ -3,6 +3,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { readLink } = require('../web/src/infrastructure/share.ts');
+const { createServer } = require('node:http');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { resolve } = require('node:path');
@@ -37,6 +38,17 @@ after(async () => {
   server?.kill();
   await browser?.close();
 });
+
+async function listen(t, address, handler) {
+  const server = createServer(handler);
+  server.listen(0, address);
+  await once(server, 'listening');
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  return 'http://' + (address === '127.0.0.1' ? address : 'localhost') + ':' + server.address().port;
+}
 
 async function open(t, fragment = '', { memory, touch = false } = {}) {
   const context = await browser.newContext({ hasTouch: touch });
@@ -103,6 +115,7 @@ module.exports = {
   test,
   assert,
   root,
+  listen,
   packages,
   nim,
   nimony,
