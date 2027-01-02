@@ -47,7 +47,9 @@ class CompilerAssetsTest(unittest.TestCase):
             self.assertEqual(target.read_bytes(), data)
             self.assertFalse((self.packages / folder / name).exists())
         self.assertEqual(len(list((self.site / 'artifacts').glob('*/*/*'))), 4)
-        self.assertEqual(sorted(sums), ['2.4.4/nim.js', 'nimpretty/nimpretty.js', 'wasi/wasi.js'])
+        self.assertEqual(
+            sorted(sums), ['2.4.4/nim.js', 'linux/kernel.gz', 'nimpretty/nimpretty.js', 'wasi/wasi.js']
+        )
         self.assertEqual(json.loads(self.catalog.read_bytes())[0]['artifacts'], 'sha256')
 
     def test_rejects_stale_metadata_before_publishing_immutable_bytes(self):

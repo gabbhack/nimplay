@@ -33,7 +33,7 @@ def compiler_assets(site):
     for entry in entries:
         entry['artifacts'] = 'sha256'
         collect(entry['id'], entry['files'], 'revision' not in entry)
-        collect('linux', entry.get('linux', {}), False)
+        collect('linux', entry.get('linux', {}), True)
     formatter = packages / 'nimpretty/manifest.json'
     if formatter.exists():
         collect('nimpretty', json.loads(formatter.read_bytes())['files'], True)
@@ -86,6 +86,10 @@ def build():
     for name in ('compilers', 'codemirror'):
         shutil.copytree(public / name, dest / name, dirs_exist_ok=True, ignore=exclude_archives)
     stable = compiler_assets(dest)
+    # Pin the source release tag, including the generated BusyBox recipe.
+    manifest = linux / 'sources/SHA256SUMS'
+    if manifest.is_file():
+        stable['linux/sources/SHA256SUMS'] = hashlib.sha256(manifest.read_bytes()).hexdigest()
     BUILD.mkdir(exist_ok=True)
     (BUILD / 'compilers.sha256').write_text(''.join(f'{stable[p]}  {p}\n' for p in sorted(stable)))
     shutil.copy(ROOT / 'LICENSE', dest)

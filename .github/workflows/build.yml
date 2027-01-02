@@ -193,16 +193,15 @@ jobs:
       - run: test "$(node --version)" = v24.20.0 && test "$(npm --version)" = 11.19.0
       - run: npm ci --include=dev --ignore-scripts --no-audit
       - run: git diff --exit-code -- package.json package-lock.json
-      - run: sudo apt-get update && sudo apt-get install -y libarchive-tools clang lld
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         id: linux
         with:
           path: build/linux
           # Only verified upstream archives are cached. Bundle the current JS and protocol every run.
           key: linux-archives-${{ hashFiles('tools/linux*.sha256', 'tools/linux_notices.py') }}
-      - run: python3 tools/build.py index
+      - run: tools/build-pinned.sh index
       - run: npm run build
-      - name: Verify the stable compiler, WASI and formatter bytes
+      - name: Verify stable compilers, WASI, Linux, corresponding sources and formatter
         run: diff -u tools/compilers.sha256 build/compilers.sha256
       - run: bash .github/wrangler/install.sh
       - name: Check Cloudflare assets and the matching source release
