@@ -1,4 +1,4 @@
-"""Recover the upgrade test's files when the previous Actions artifact has expired."""
+"""Restore the last deployed site for upgrade tests, falling back to its published files."""
 
 import base64
 import hashlib
@@ -48,5 +48,34 @@ def restore(base, dest):
         save(f'compilers/{info.get("folder", nim["id"])}/{name}', info['sha256'])
 
 
+def restore_previous_site(dest):
+    def gh(*args):
+        return subprocess.check_output(['gh', 'run', *args], text=True).strip()
+
+    try:
+        runs = gh(
+            'list',
+            '--workflow=build.yml',
+            '--branch=master',
+            '--status=success',
+            '--limit=30',
+            '--json=databaseId,event',
+            '--jq',
+            '.[] | select(.event != "pull_request") | .databaseId',
+        )
+        # A successful SDK build also has a site artifact, but skips deploy.
+        deployed = 'any(.jobs[]; .name == "deploy" and .conclusion == "success")'
+        for run in runs.split():
+            if gh('view', run, '--json', 'jobs', '--jq', deployed) == 'true':
+                staging = dest.with_name('previous-artifact')
+                gh('download', run, '--name', 'site', '--dir', staging)
+                staging.rename(dest)
+                return
+    except subprocess.CalledProcessError as error:
+        # An unknown deploy status makes older runs unreliable as an upgrade baseline.
+        print(f'::warning::gh run {error.cmd[2]} failed. Restoring published files.')
+    restore(os.environ.get('NIMPLAY_PREVIOUS_SITE_URL') or 'https://nimplay.eu.org/', dest)
+
+
 if __name__ == '__main__':
-    restore(os.environ.get('NIMPLAY_PREVIOUS_SITE_URL') or 'https://nimplay.eu.org/', Path('build/previous'))
+    restore_previous_site(Path('build/previous'))

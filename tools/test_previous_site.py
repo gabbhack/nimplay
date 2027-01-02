@@ -1,12 +1,14 @@
 import base64
 import hashlib
 import json
+import os
+import subprocess
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from previous_site import restore
+from previous_site import restore, restore_previous_site
 
 
 class PreviousSiteTest(unittest.TestCase):
@@ -41,6 +43,18 @@ class PreviousSiteTest(unittest.TestCase):
         self.recover()
         for name, data in self.files.items():
             self.assertEqual((self.dest / name).read_bytes(), data)
+
+    @patch('previous_site.print')
+    @patch('previous_site.restore')
+    @patch('previous_site.subprocess.check_output')
+    def test_artifact_errors_use_the_configured_backup(self, gh, backup, _log):
+        for command, replies in [('list', []), ('view', ['42 41']), ('download', ['42 41', 'false', 'true'])]:
+            with self.subTest(command=command), patch.dict(os.environ, NIMPLAY_PREVIOUS_SITE_URL=self.origin):
+                gh.side_effect = [*replies, subprocess.CalledProcessError(1, ['gh', 'run', command])]
+                restore_previous_site(self.dest)
+                self.assertEqual(gh.call_args.args[0][2], command)
+                backup.assert_called_once_with(self.origin, self.dest)
+                backup.reset_mock()
 
     def test_rejects_mixed_deployments(self):
         self.files['compilers/wasi/runtime.gz'] = b'changed'

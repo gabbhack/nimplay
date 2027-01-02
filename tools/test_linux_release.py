@@ -37,6 +37,7 @@ class LinuxReleaseTest(unittest.TestCase):
         create = cli.run.call_args.args[0]
         self.assertIn('create', create)
         self.assertIn(source_tag(self.folder), create)
+        self.assertEqual(create[create.index('--target') + 1], 'abc')
         self.assertIn('--latest=false', create)
         self.assertIn(self.kernel, create)
         self.assertIn(self.folder / 'SHA256SUMS', create)
@@ -63,7 +64,7 @@ class LinuxReleaseTest(unittest.TestCase):
     def test_interrupted_upload_resumes_before_publication(self, cli):
         cli.run.return_value.returncode = 0
         cli.run.return_value.stdout = json.dumps({'isDraft': True, 'databaseId': 7})
-        draft = {**self.release, 'draft': True}
+        draft = {**self.release, 'draft': True, 'target_commitish': 'old-workflow'}
         cli.check_output.side_effect = [
             json.dumps({**draft, 'assets': [a for a in self.assets if a['name'] == 'SHA256SUMS']}),
             json.dumps(draft),
@@ -77,6 +78,7 @@ class LinuxReleaseTest(unittest.TestCase):
         self.assertNotIn(self.folder / 'SHA256SUMS', upload)
         self.assertNotIn('--clobber', upload)
         self.assertIn('edit', edit)
+        self.assertEqual(edit[edit.index('--target') + 1], 'abc')
         self.assertIn('--draft=false', edit)
         self.assertIn('--latest=false', edit)
         self.assertEqual(cli.check_output.call_args_list[0].args[0][-1], 'repos/owner/project/releases/7')

@@ -36,18 +36,15 @@ def publish(folder, repo, commit):
         ['gh', 'release', 'view', tag, '--repo', repo, '--json', 'isDraft,databaseId'],
         stdout=subprocess.PIPE,
     )
+    # An interrupted draft may target a commit with different workflows.
+    target = [tag, '--repo', repo, '--target', commit, '--latest=false']
     if view.returncode:
         subprocess.run(
             [
                 'gh',
                 'release',
                 'create',
-                tag,
-                '--repo',
-                repo,
-                '--target',
-                commit,
-                '--latest=false',
+                *target,
                 '--title',
                 f'Linux sources ({digests["SHA256SUMS"][:12]})',
                 '--notes',
@@ -70,9 +67,7 @@ def publish(folder, repo, commit):
             subprocess.run(['gh', 'release', 'upload', tag, '--repo', repo, *flags, *missing], check=True)
             remote = assets(ref, draft=True)
         verify(remote)
-        subprocess.run(
-            ['gh', 'release', 'edit', tag, '--repo', repo, '--draft=false', '--latest=false'], check=True
-        )
+        subprocess.run(['gh', 'release', 'edit', *target, '--draft=false'], check=True)
     verify(assets(f'tags/{tag}', draft=False))
 
 

@@ -642,7 +642,7 @@ in place of `dev --local` to check the deployment without publishing.
 ### Upgrade and rollback
 
 CI keeps production `site` artifacts for 30 days. The upgrade test downloads the
-most recent successful `master` deployment. If that artifact is unavailable,
+most recent successful `master` deployment. If lookup or download fails,
 `tools/previous_site.py` restores the offline shell and Nim 2.4.4 from
 `https://nimplay.eu.org/`. It verifies the service worker revision, shell file
 hashes and compiler digests before running the same upgrade and rollback tests.
@@ -731,7 +731,8 @@ a build leaves the previous deployment in place.
   artifact. The release tag is `linux-sources-<SHA-256 of SHA256SUMS>`.
   Unchanged archives reuse the same release. If an upload is interrupted, CI
   resumes the draft, uploads missing or unfinished files and verifies GitHub's
-  asset digests before publishing. Published releases are never overwritten.
+  asset digests before publishing against the current build commit. Published
+  releases are never overwritten.
   Keep these downloads available when redistributing the runtime. They are
   outside the site and offline shell. When changing APKs, update
   `tools/linux-sources.sha256` (SHA-256, origin@pkgver, Alpine

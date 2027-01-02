@@ -59,7 +59,7 @@ CI splits Nim 1.6, 2.0 and 2.2 into three parts each. Inspect a part with `NIM_P
 
 For Cloudflare checks run `bash .github/wrangler/install.sh` and `.github/wrangler/node_modules/.bin/wrangler deploy --dry-run` from the repository root after building the site.
 
-If the previous deployment artifact expires, `tools/previous_site.py` reconstructs the offline shell and Nim 2.4.4 for `tests/upgrade.cjs`. Keep both in sync with the service worker manifest and the compiler used by the upgrade test.
+`tools/previous_site.py` downloads the last deployed site for `tests/upgrade.cjs`. If lookup or download fails, it reconstructs the offline shell and Nim 2.4.4. Keep both in sync with the service worker manifest and the compiler used by the upgrade test.
 
 Run `npm run lint`, `npm run format:check`, `npm run check`, `npm run test:unit`, `python3 -m unittest discover -s tools`, `ruff check tools` and `ruff format --check tools` without browser or catalog. Install Ruff from `requirements-dev.txt`. Run `npm run build` after generating the catalog and after every frontend change. Use `nimble frontend` for both steps. Check upgrades with `NIMPLAY_PREVIOUS_SITE=build/previous npm run test:upgrade` using a complete saved release. Browser checks serve `dist/` unless `NIMPLAY_SITE` points to a different build. On an idle host use `node tests/startup.cjs path/to/baseline path/to/control dist` for cold navigation and `node --test tests/measure.cjs` for the first Linux SDL2 frame with Nim 2.4.4.
 
