@@ -3,11 +3,50 @@
 import base64
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
-from common import ROOT
+from common import BUILD, ROOT, artifact_path, verify_component
+
+
+def compiler_assets(site):
+    packages = site / 'compilers'
+    catalog = packages / 'index.json'
+    entries = json.loads(catalog.read_bytes())
+    components = {}
+    stable = {}
+
+    def collect(folder, files, pinned):
+        for name, info in files.items():
+            directory = info.get('folder', folder)
+            if not re.fullmatch(r'[\w-][\w.-]*', directory):
+                raise SystemExit(f'Invalid compiler directory: {directory}')
+            path = Path(directory) / name
+            target = artifact_path(name, info['sha256'])
+            if components.setdefault(path, (target, info)) != (target, info):
+                raise SystemExit(f'Conflicting metadata for {path}')
+            if pinned:
+                stable[path.as_posix()] = info['sha256']
+
+    for entry in entries:
+        entry['artifacts'] = 'sha256'
+        collect(entry['id'], entry['files'], 'revision' not in entry)
+        collect('linux', entry.get('linux', {}), False)
+    formatter = packages / 'nimpretty/manifest.json'
+    if formatter.exists():
+        collect('nimpretty', json.loads(formatter.read_bytes())['files'], True)
+
+    # Verify even duplicate sources before coalescing them into one immutable URL.
+    for path, (artifact, info) in components.items():
+        source = packages / path
+        target = site / artifact
+        verify_component(source, info)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        source.replace(target)
+    catalog.write_text(json.dumps(entries, indent=2) + '\n')
+    return stable
 
 
 def offline(site):
@@ -46,12 +85,15 @@ def build():
 
     for name in ('compilers', 'codemirror'):
         shutil.copytree(public / name, dest / name, dirs_exist_ok=True, ignore=exclude_archives)
+    stable = compiler_assets(dest)
+    BUILD.mkdir(exist_ok=True)
+    (BUILD / 'compilers.sha256').write_text(''.join(f'{stable[p]}  {p}\n' for p in sorted(stable)))
     shutil.copy(ROOT / 'LICENSE', dest)
     with (dest / 'THIRD-PARTY-NOTICES.md').open('a', encoding='utf-8') as notices:
         notices.write('\n\n## Nim 2.4.4 standard library (share dictionary)\n\n')
         notices.write((ROOT / 'web/share-v1.LICENSE.txt').read_text(encoding='utf-8'))
     (dest / 'assets').mkdir(exist_ok=True)
-    for name in ('_redirects', 'manifest.webmanifest', 'assets/logo.svg', 'assets/logo_bw.png'):
+    for name in ('_headers', '_redirects', 'manifest.webmanifest', 'assets/logo.svg', 'assets/logo_bw.png'):
         shutil.copy(public / name, dest / name)
     for name in (
         'codemirror/lib/codemirror.js',

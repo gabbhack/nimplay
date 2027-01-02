@@ -62,6 +62,7 @@ def build(folder):
             MODULES / '.bin/esbuild',
             'src/wasi.js',
             '--bundle',
+            '--preserve-symlinks',
             '--log-level=warning',
             '--global-name=nimWasi',
             f'--outfile={folder}/wasi.js',
@@ -85,5 +86,17 @@ def build(folder):
             )
         }
     files['include/wasm32-wasi/sys/syscall.h'] = (ROOT / 'src/wasi_syscall.h').read_bytes()
-    pack(files, folder / 'sysroot.gz')
+    # This step runs outside the compiler image. Use the locked JS compressor
+    # so the host's Python and zlib versions cannot change the SDK digest.
+    compressed = subprocess.check_output(
+        [
+            'node',
+            '-e',
+            """const input = require('node:fs').readFileSync(0);
+               process.stdout.write(require('fflate').gzipSync(input, { level: 9, mtime: 0 }))""",
+        ],
+        cwd=ROOT,
+        input=pack(files),
+    )
+    (folder / 'sysroot.gz').write_bytes(compressed)
     return FILES

@@ -22,9 +22,6 @@ concurrency:
   group: nimplay-${{ github.ref }}-${{ inputs.sdk_version || 'site' }}
   cancel-in-progress: true
 
-env:
-  EMSCRIPTEN_VERSION: 4.0.22
-
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -142,36 +139,31 @@ jobs:
           esac
           if [[ $SERIES == nimony ]]; then inputs+=(tools/nimony.sha256); fi
           pins=$(tools/build-series.sh "${SERIES%-head}" --list)
-          awk '$2 == "nim-2.4.4-linux_x64.tar.xz" {print "bootstrap=" $1}' <<< "$pins" >> "$GITHUB_OUTPUT"
+          awk -F'[ /]+' '$NF == "nim-2.4.4-linux_x64.tar.xz" {print "bootstrap=" $1}' <<< "$pins" >> "$GITHUB_OUTPUT"
           digest=$({
             echo "$pins"
-            sha256sum tools/{build-series.sh,build.py,common.py} nim.cfg src/no_spawn.c "${inputs[@]}"
+            sha256sum tools/{build-pinned.sh,build-series.sh,build.py,common.py} nim.cfg src/no_spawn.c "${inputs[@]}"
           } | sha256sum)
           echo "hash=${digest%% *}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         id: packages
         with:
           path: public/compilers
-          key: wasm-${{ matrix.series }}-${{ env.EMSCRIPTEN_VERSION }}-${{ steps.upstream.outputs.revision }}-${{ steps.inputs.outputs.hash }}
+          key: wasm-${{ matrix.series }}-${{ steps.upstream.outputs.revision }}-${{ steps.inputs.outputs.hash }}
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         if: steps.packages.outputs.cache-hit != 'true' && steps.inputs.outputs.bootstrap != ''
         with:
           path: build/nim-2.4.4-linux_x64.tar.xz
           key: nim-dist-${{ steps.inputs.outputs.bootstrap }}
-      - uses: mymindstorm/setup-emsdk@6ab9eb1bda2574c4ddb79809fc9247783eaf9021 # v14
-        if: steps.packages.outputs.cache-hit != 'true'
-        with:
-          version: ${{ env.EMSCRIPTEN_VERSION }}
       - name: Build compiler packages
         if: steps.packages.outputs.cache-hit != 'true'
         env:
           REVISION: ${{ steps.upstream.outputs.revision }}
-          GH_TOKEN: ${{ matrix.series == 'devel' && github.token || '' }}
         run: |
           case '${{ matrix.series }}' in
-            devel) NIM_DEVEL_REVISION="${REVISION:?}" tools/build-series.sh devel --no-index ;;
-            nimony-head) tools/build-series.sh nimony --no-index --revision "${REVISION:?}" ;;
-            *) tools/build-series.sh "${{ matrix.series }}" --no-index ;;
+            devel) NIM_DEVEL_REVISION="${REVISION:?}" tools/build-pinned.sh devel ;;
+            nimony-head) tools/build-pinned.sh nimony --revision "${REVISION:?}" ;;
+            *) tools/build-pinned.sh "${{ matrix.series }}" ;;
           esac
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -210,16 +202,20 @@ jobs:
           key: linux-archives-${{ hashFiles('tools/linux*.sha256', 'tools/linux_notices.py') }}
       - run: python3 tools/build.py index
       - run: npm run build
+      - name: Verify the stable compiler, WASI and formatter bytes
+        run: diff -u tools/compilers.sha256 build/compilers.sha256
       - run: bash .github/wrangler/install.sh
       - name: Check Cloudflare assets and the matching source release
         run: |
           test -s dist/_redirects
+          test -s dist/_headers
           test ! -e dist/compilers/linux/sources
           test "$(find dist -type f | wc -l)" -le 20000
           test -z "$(find dist -type f -size +25M -print -quit)"
           sums=$(sha256sum public/compilers/linux/sources/SHA256SUMS)
           grep -Fq "/releases/download/linux-sources-${sums%% *}/SHA256SUMS" dist/compilers/linux/index.html
           .github/wrangler/node_modules/.bin/wrangler deploy --dry-run
+          node .github/wrangler/test-headers.mjs
       - name: Require pinned Nim releases, Linux targets, all Nimony builds and the formatter
         run: |
           catalog=dist/compilers/index.json

@@ -3,13 +3,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 series=${1:?Specify a Nim series (e.g. 2.4), devel, nimony or formatter}
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+if [[ ${2:-} != --list ]]; then
+  # The compiler embeds its own installation path in the generated Wasm.
+  work=$PWD/build/nim-distribution
+  mkdir -p build
+  mkdir "$work"
+  trap 'rm -rf "$work"' EXIT
+fi
 
 extract_source() {
   local repo=$1 revision=$2 dest=$3
   [[ $revision =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid $repo commit: $revision" >&2; exit 1; }
-  gh api "repos/nim-lang/$repo/tarball/$revision" | gzip -dc > "$work/source.tar"
+  curl -fsSL --retry 3 "https://codeload.github.com/nim-lang/$repo/tar.gz/$revision" | gzip -dc > "$work/source.tar"
   if [[ $(git get-tar-commit-id < "$work/source.tar") != "$revision" ]]; then
     echo "Unexpected $repo archive revision" >&2
     exit 1
@@ -35,7 +40,7 @@ while read -r sha release; do
   fi
   built=true
   if [[ ${2:-} == --list ]]; then
-    echo "$sha  $archive"
+    echo "$sha  $release"
     continue
   fi
   echo "Building $target with Nim $version"
@@ -43,9 +48,10 @@ while read -r sha release; do
     curl -fsSL --retry 2 "https://github.com/nim-lang/nightlies/releases/download/$release" -o "$work/$archive" ||
       curl -fsSL --retry 3 --retry-all-errors "https://nim-lang.org/download/$archive" -o "$work/$archive"
     echo "$sha  $work/$archive" | sha256sum --check
-    mkdir -p build
     mv "$work/$archive" "build/$archive"
   fi
+  SOURCE_DATE_EPOCH=$(date -u -d "${release:0:10}" +%s)
+  export SOURCE_DATE_EPOCH
   tar -xJf "build/$archive" -C "$work"
   if [[ $series == devel ]]; then
     revision=${NIM_DEVEL_REVISION:-$(gh api repos/nim-lang/Nim/commits/devel --jq .sha)}

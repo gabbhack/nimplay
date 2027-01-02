@@ -6,6 +6,7 @@ module.exports = ({
   source,
   setSource,
   packages,
+  wasiPaths,
   nimony,
   corruptFile,
   trackPackageDownloads,
@@ -116,7 +117,7 @@ module.exports = ({
     const targets = page.locator('.runtime');
     assert.deepEqual(await targets.evaluateAll((all) => all.map((el) => el.value)), ['wasi', 'linux']);
     assert.deepEqual(
-      requests.filter((path) => path.includes('/compilers/')),
+      requests.filter((path) => path.includes('/artifacts/')),
       [],
     );
     await run(page);
@@ -127,13 +128,17 @@ module.exports = ({
     assert.equal(await page.locator('.download-wasm').count(), 1);
     for (const [name, meta] of Object.entries(nim.files)) {
       assert.equal(
-        requests.filter((p) => p === `/compilers/${meta.folder || nim.id}/${name}`).length,
+        requests.filter((p) => p === `/artifacts/sha256/${meta.sha256}/${name}`).length,
         name === 'stdlib.json' ? 0 : 1,
         name,
       );
     }
     for (const [name, meta] of Object.entries(nim.linux)) {
-      assert.equal(requests.includes('/compilers/linux/' + name), meta.layer === 'core', name);
+      assert.equal(
+        requests.includes('/artifacts/sha256/' + meta.sha256 + '/' + name),
+        meta.layer === 'core',
+        name,
+      );
     }
     assert.ok(!requests.some((p) => p.includes('/sources/') || p.includes('NOTICES')));
     await page.click('#share');
@@ -187,7 +192,7 @@ module.exports = ({
     await page.locator('.linux-options').last().locator('input').first().check();
     const errors = page.locator('.load-error');
     for (const [i, file] of ['kernel.gz', 'display.tar.gz'].entries()) {
-      await page.route(`**/${file}?*`, (route) => route.fulfill({ status: 503 }), { times: 1 });
+      await page.route(`**/${file}`, (route) => route.fulfill({ status: 503 }), { times: 1 });
       await page.locator('.single').nth(i).click();
       await errors.nth(i).getByText(`${file}: HTTP 503`).waitFor();
     }
@@ -223,7 +228,7 @@ module.exports = ({
       const page = await open(t, '#v=' + nim.id);
       await page.selectOption('.runtime', 'linux');
       await page.click('.duplicate');
-      await page.route(`**/${file}?*`, (route) => route.fulfill({ status: 503 }), { times: 1 });
+      await page.route(`**/${file}`, (route) => route.fulfill({ status: 503 }), { times: 1 });
       await page.locator('.single').first().click();
       const error = page.locator('.load-error').first();
       await error.getByText(`${file}: HTTP 503`).waitFor();
@@ -259,7 +264,7 @@ module.exports = ({
     const page = await open(t, '#v=' + nim.id);
     await page.click('.duplicate');
     await page.locator('.runtime').last().selectOption('linux');
-    await page.route('**/clang.wasm.gz?*', (route) => route.fulfill({ status: 503 }), { times: 1 });
+    await page.route('**/clang.wasm.gz', (route) => route.fulfill({ status: 503 }), { times: 1 });
     await page.locator('.single').first().click();
     const error = page.locator('.load-error').first();
     await error.getByText('clang.wasm.gz: HTTP 503').waitFor();
@@ -278,7 +283,7 @@ module.exports = ({
   test('Linux: retrying the frontend does not install the WASI SDK', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
-    await page.route('**/nim.wasm?*', (route) => route.fulfill({ status: 503 }), { times: 1 });
+    await page.route('**/nim.wasm', (route) => route.fulfill({ status: 503 }), { times: 1 });
     await page.click('#run');
     await page.locator('.load-error').getByText('nim.wasm: HTTP 503').waitFor();
     await page.click('#manage');
@@ -300,7 +305,7 @@ module.exports = ({
   test('Linux: a denied manager Retry expires once the requested frontend is loaded', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
-    await page.route('**/nim.wasm?*', (route) => route.fulfill({ status: 503 }), { times: 1 });
+    await page.route('**/nim.wasm', (route) => route.fulfill({ status: 503 }), { times: 1 });
     await page.click('#run');
     await page.locator('.load-error').getByText('nim.wasm: HTTP 503').waitFor();
     await page.click('#manage');
@@ -327,7 +332,7 @@ module.exports = ({
   test('Linux: an earlier frontend Retry cannot clear a newer WASI failure', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
-    await page.route('**/nim.wasm?*', (route) => route.fulfill({ status: 503 }), { times: 1 });
+    await page.route('**/nim.wasm', (route) => route.fulfill({ status: 503 }), { times: 1 });
     await page.click('#run');
     const error = page.locator('.load-error');
     await error.getByText('nim.wasm: HTTP 503').waitFor();
@@ -337,17 +342,17 @@ module.exports = ({
     const block = new Promise((resolve) => {
       release = resolve;
     });
-    await page.route('**/nim.wasm?*', async (route) => {
+    await page.route('**/nim.wasm', async (route) => {
       await block;
       await route.continue();
     });
-    const retry = page.waitForRequest('**/nim.wasm?*');
+    const retry = page.waitForRequest('**/nim.wasm');
     await row.getByText('Retry', { exact: true }).click();
     await retry;
     await page.click('#dismiss');
     try {
       await page.selectOption('.runtime', 'wasi');
-      await page.route('**/clang.wasm.gz?*', (route) => route.fulfill({ status: 503 }), { times: 1 });
+      await page.route('**/clang.wasm.gz', (route) => route.fulfill({ status: 503 }), { times: 1 });
       await page.click('#run');
       await error.getByText('clang.wasm.gz: HTTP 503').waitFor();
     } finally {
@@ -365,8 +370,7 @@ module.exports = ({
   test('Linux: another tab retires a frontend Retry only after verified recovery', async (t) => {
     const page = await open(t, '#v=' + nim.id);
     await page.selectOption('.runtime', 'linux');
-    const request = page.waitForRequest('**/nim.wasm?*');
-    await page.route('**/nim.wasm?*', (route) => route.fulfill({ status: 503 }));
+    await page.route('**/nim.wasm', (route) => route.fulfill({ status: 503 }));
     await page.click('#run');
     const error = page.locator('.load-error');
     await error.getByText('nim.wasm: HTTP 503').waitFor();
@@ -376,7 +380,10 @@ module.exports = ({
         const cache = await caches.open('nimplay-compilers-v1');
         await cache.put(url, new Response(new Uint8Array(size)));
       },
-      { url: (await request).url(), size: nim.files['nim.wasm'].size },
+      {
+        url: '/compilers/' + nim.id + '/nim.wasm?v=' + nim.files['nim.wasm'].sha256,
+        size: nim.files['nim.wasm'].size,
+      },
     );
     await page.click('#manage');
     const rows = page.locator('#inventory .entry');
@@ -455,8 +462,8 @@ server.close()`,
       4,
       await page.locator('.result').allTextContents(),
     );
-    assert.equal(requests.filter((p) => p.endsWith('/linux/kernel.gz')).length, 1);
-    assert.ok(!requests.some((p) => p.includes('/wasi/')));
+    assert.equal(requests.filter((p) => p.endsWith('/kernel.gz')).length, 1);
+    assert.ok(!requests.some((p) => wasiPaths.has(p)));
   });
 
   async function isolate(page) {
@@ -880,8 +887,8 @@ quit(7)`,
     );
     await run(page, 7);
     assert.equal(await page.textContent('.result'), 'ready\n');
-    assert.equal(requests.filter((path) => path.endsWith('/linux/kernel.gz')).length, 1);
-    assert.ok(!requests.some((path) => path.includes('/wasi/')));
+    assert.equal(requests.filter((path) => path.endsWith('/kernel.gz')).length, 1);
+    assert.ok(!requests.some((path) => wasiPaths.has(path)));
     await page.click('#manage');
     const core = page.locator('#inventory .entry').filter({ hasText: 'Linux ARM64' });
     await core.getByRole('button', { name: 'Remove' }).click();
@@ -906,10 +913,13 @@ quit(7)`,
     }
     await page.click('#dismiss');
     await corruptFile(page, 'kernel.gz');
+    // A verified HTTP cache hit can still repair Cache Storage offline.
+    await (await page.context().newCDPSession(page)).send('Network.clearBrowserCache');
     await page.context().setOffline(true);
     await page.selectOption('.runtime', 'linux');
     await page.click('#run');
     await page.locator('.state').filter({ hasText: 'Failed' }).waitFor();
+    assert.match(await page.innerText('.output'), /Reconnect and retry.*kernel\.gz/);
     await page.selectOption('.runtime', 'wasi');
     await page.click('#manage');
     assert.match(await frontend.locator('span').innerText(), /Downloaded/);

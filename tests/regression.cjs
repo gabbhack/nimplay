@@ -240,7 +240,7 @@ else: stdout.write "\\xfe"`,
       const range = checks.slice(0, 2).reverse();
       const page = await open(t);
       await selectRange(page, range);
-      const file = `**/${range[1].id}/nim.wasm?*`;
+      const file = `**/${range[1].files['nim.wasm'].sha256}/nim.wasm`;
       let release,
         requests = 0;
       const gate = new Promise((resolve) => {

@@ -56,7 +56,11 @@ function runFiles(build) {
   assert.ok(nim, 'Both sites need Nim ' + compiler);
   return Object.entries(nim.files)
     .filter(([name]) => name !== 'stdlib.json')
-    .map(([name, meta]) => `compilers/${meta.folder || compiler}/${name}?v=${meta.sha256}`);
+    .map(([name, meta]) => {
+      const key = `compilers/${meta.folder || compiler}/${name}?v=${meta.sha256}`;
+      const url = nim.artifacts === 'sha256' ? `artifacts/sha256/${meta.sha256}/${name}` : key;
+      return { key, url };
+    });
 }
 
 async function runProgram(page) {
@@ -147,13 +151,16 @@ test('Offline: upgrade and rollback preserve open tabs, drafts, saved projects a
     }
     await recipient.close();
 
-    const available = runFiles(from);
-    const missing = runFiles(to).filter((path) => !available.includes(path));
+    const available = new Set(runFiles(from).map((f) => f.key));
+    const missing = runFiles(to)
+      .filter((f) => !available.has(f.key))
+      .map((f) => f.url);
     const probe = await context.newPage();
     const downloads = [];
     probe.on('request', (req) => {
       const path = req.url().slice(url.length);
-      if (path.startsWith('compilers/') && path.includes('?v=')) downloads.push(path);
+      if (path.startsWith('artifacts/') || (path.startsWith('compilers/') && path.includes('?v=')))
+        downloads.push(path);
     });
     await offlinePage(probe, url + program, to);
     assert.deepEqual(downloads, []);

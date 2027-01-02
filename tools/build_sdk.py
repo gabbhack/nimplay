@@ -15,8 +15,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import wasi
-from build import metadata, run
-from common import BUILD, ROOT
+from build import run
+from common import BUILD, ROOT, artifact_path, verify_component
 
 DIST = ROOT / 'dist'
 COMPILERS = DIST / 'compilers'
@@ -26,10 +26,8 @@ BRIDGES = ('webnim.nim', 'no_spawn.c', 'wasi.js', 'wasi_main.c', 'wasi_syscall.h
 
 
 def catalog(release):
-    # Reconstruct the run-only file list from fixed paths before trusting the index.
-    shared = {
-        name: {**info, 'folder': 'wasi'} for name, info in metadata(COMPILERS / 'wasi', wasi.FILES).items()
-    }
+    # Keep the run-only allowlist independent of the editor catalog.
+    shared = {}
     entries = []
     for spec in json.loads((COMPILERS / 'index.json').read_bytes()):
         if spec['engine'] != 'Nim' or 'revision' in spec:
@@ -37,10 +35,16 @@ def catalog(release):
         version = spec['version']
         if not VERSION.fullmatch(version) or spec['id'] != version:
             raise SystemExit(f'Invalid stable Nim version: {version}')
-        files = metadata(COMPILERS / version, ('nim.js', 'nim.data', 'nim.wasm')) | shared
-        for name, info in files.items():
-            if spec['files'].get(name) != info:
+        files = {}
+        for name in ('nim.js', 'nim.data', 'nim.wasm', *wasi.FILES):
+            info = spec['files'][name]
+            expected = {'sha256': info['sha256'], 'size': info['size']}
+            if name in wasi.FILES:
+                expected['folder'] = 'wasi'
+                expected = shared.setdefault(name, expected)
+            if info != expected:
                 raise SystemExit(f'Unexpected compiler component: Nim {version} {name}')
+            files[name] = info
         entry = {k: spec[k] for k in ('id', 'engine', 'version', 'bridgeVersion', 'packageC') if k in spec}
         entries.append(dict(entry, files=files, formats=[]))
 
@@ -67,10 +71,13 @@ def artifacts(site, entries):
     for entry in entries:
         for name, info in entry['files'].items():
             digest = info['sha256']
-            path = f'artifacts/sha256/{digest}/{name}'
+            path = artifact_path(name, digest)
             if path in files:
+                if files[path]['size'] != info['size']:
+                    raise SystemExit(f'Conflicting sizes for {path}')
                 continue
-            source = COMPILERS / info.get('folder', entry['version']) / name
+            source = DIST / path
+            verify_component(source, info)
             target = site / path
             target.parent.mkdir(parents=True, exist_ok=True)
             try:

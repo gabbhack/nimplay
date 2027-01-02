@@ -1,7 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { DigestError, IntegrityError, sdkInstallations } from '../../web/src/infrastructure/installations.ts';
+import {
+  DigestError,
+  Installations,
+  IntegrityError,
+  sdkInstallations,
+} from '../../web/src/infrastructure/installations.ts';
 
 const base = new URL('https://cdn.example.org/prefix/artifacts/sha256/');
 const names = [
@@ -23,6 +28,26 @@ const spec = {
   files: Object.fromEntries(names.map((name) => [name, { size: 3, sha256 }])),
 };
 const install = (entries: unknown = [spec]) => sdkInstallations(entries, base, () => {});
+
+void test('editor fetches immutable paths and keeps the existing offline keys under a subpath', async (t) => {
+  const store = new Installations([{ ...spec, engine: 'Nim' }], () => {}, {
+    base: new URL('https://cdn.example.org/prefix/compilers/'),
+    editor: { revisionKey: 'rev', cacheChanges: undefined },
+    cacheName: 'test',
+  });
+  const file = store.items[0]?.files[0];
+  assert.ok(file);
+  assert.equal(file.url, 'https://cdn.example.org/prefix/compilers/2.4.4/nim.js?v=' + sha256);
+  const responses = ['bad', 'abc'];
+  const fetcher = t.mock.method(globalThis, 'fetch', () => Promise.resolve(new Response(responses.shift())));
+  const signal = new AbortController().signal;
+  await assert.rejects(file.download(signal), IntegrityError);
+  await file.download(signal);
+  const [first, retry] = fetcher.mock.calls;
+  assert.equal(first?.arguments[0], base.href + sha256 + '/nim.js');
+  assert.equal(first.arguments[1]?.cache ?? 'default', 'default');
+  assert.equal(retry?.arguments[1]?.cache, 'reload');
+});
 
 void test('SDK imports and validates a complete stable inventory before touching browser APIs', () => {
   const [nim, next] = install([spec, { ...spec, id: '2.2.0', version: '2.2.0' }]);

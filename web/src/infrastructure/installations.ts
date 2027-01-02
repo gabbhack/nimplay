@@ -212,6 +212,7 @@ export class Installations {
 
 export class Component {
   readonly name: string;
+  // Keep the Cache Storage key compatible with offline upgrades and rollbacks.
   readonly url: string;
   readonly size: number;
   readonly sha256: string;
@@ -226,6 +227,7 @@ export class Component {
   bytes = 0;
 
   private readonly sdk: boolean;
+  private reload = false;
 
   constructor(name: string, url: string, meta: CompilerFile, update: Update, sdk: boolean) {
     this.sdk = sdk;
@@ -319,16 +321,23 @@ export class Component {
   }
 
   async download(signal: AbortSignal) {
-    const options: RequestInit = { signal, cache: 'no-store' };
+    const options: RequestInit = { signal, cache: this.reload ? 'reload' : 'default' };
     if (this.sdk) {
       options.mode = 'cors';
       options.credentials = 'omit';
       options.redirect = 'error';
       options.referrerPolicy = 'no-referrer';
     }
-    const response = await fetch(this.url, options);
+    const url = this.sdk
+      ? this.url
+      : new URL(`../../artifacts/sha256/${this.sha256}/${this.name}`, this.url).href;
+    const response = await fetch(url, options);
+    // A failed HTTP response or corrupt body may itself be cached for a year.
+    this.reload = true;
     if (!response.ok || !response.body) throw Error(`${this.name}: HTTP ${response.status}`);
-    return this.read(response.body, true);
+    const bytes = await this.read(response.body, true);
+    this.reload = false;
+    return bytes;
   }
 }
 

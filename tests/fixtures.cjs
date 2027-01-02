@@ -13,6 +13,11 @@ const workspace = existsSync(assets) && readdirSync(assets).find((name) => /^wor
 const packages = require(resolve(root, 'compilers/index.json'));
 const nim = packages.find((p) => p.engine === 'Nim');
 const nimony = packages.find((p) => p.engine === 'Nimony');
+const wasiPaths = new Set(
+  Object.entries(nim?.files ?? {})
+    .filter(([, file]) => file.folder === 'wasi')
+    .map(([name, file]) => '/artifacts/sha256/' + file.sha256 + '/' + name),
+);
 let server, browser, url;
 
 before(async () => {
@@ -94,6 +99,7 @@ function sharedProject(url) {
 
 module.exports = {
   sharedProject,
+  wasiPaths,
   test,
   assert,
   root,

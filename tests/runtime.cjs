@@ -100,7 +100,7 @@ module.exports = ({ test, assert, open, run, setSource, nim, nimony }) => {
     await fields.first().fill('before');
     await fields.last().fill('before');
     const gate = Promise.withResolvers();
-    await page.route(/nim\.wasm\?/, async (route) => {
+    await page.route(/nim\.wasm$/, async (route) => {
       await gate.promise;
       await route.continue();
     });

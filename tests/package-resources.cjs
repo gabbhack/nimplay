@@ -139,7 +139,7 @@ module.exports = ({ test, assert, open, run, setSource, packages, root }) => {
 
     // Hide the report as in the older bridge, keeping the real Nim and TinyCC builds.
     const js =
-      readFileSync(resolve(root, 'compilers/2.4.4/nim.js'), 'utf8') +
+      readFileSync(resolve(root, 'artifacts/sha256', pkg.files['nim.js'].sha256, 'nim.js'), 'utf8') +
       `
 const createNim = self.createTool;
 self.createTool = async (options) => {
@@ -152,7 +152,9 @@ self.createTool = async (options) => {
       sha256: crypto.createHash('sha256').update(js).digest('hex'),
       size: Buffer.byteLength(js),
     };
-    await page.route('**/compilers/2.4.4/nim.js?*', (route) => route.fulfill({ body: js }));
+    await page.route('**/artifacts/sha256/' + pkg.files['nim.js'].sha256 + '/nim.js', (route) =>
+      route.fulfill({ body: js }),
+    );
     const old = await linuxRun(page, source, files);
     assert.equal(old.code, 1);
     assert.match(old.stderr, /undefined symbol 'fromC'/);
