@@ -15,6 +15,17 @@ TOOLS = ['nifler/webparse', 'nimony/nimsem', 'lengc/shoggoth/shoggoth', 'jorogum
 IMPORTS = 'syncio, strutils, math, algorithm, options, tables, sequtils, sets'
 
 
+def patch_nifbuilder(builder):
+    # NIF line-info treats unescaped spaces in toolchain and package paths as delimiters.
+    marker = 'for c in file:\n      if c.needsEscape:'
+    fixed = "for c in file:\n      if c == ' ' or c.needsEscape:"
+    text = builder.read_text()
+    if text.count(marker) + text.count(fixed) != 1:
+        raise SystemExit('Recheck NIF line-info escaping in nifbuilder')
+    if marker in text:
+        builder.write_text(text.replace(marker, fixed))
+
+
 def prepare_sources(commit, digest):
     url = f'https://codeload.github.com/nim-lang/nimony/tar.gz/{commit}'
     if digest is None:
@@ -36,13 +47,7 @@ def prepare_sources(commit, digest):
         parser / 'parser.nim',
         'aa8284f2cf16d806102f17c727038e5b194e98b03650eca12b5607b15f78bf53',
     )
-    # NIF line-info treats unescaped spaces in toolchain and package paths as delimiters.
-    builder = SOURCE / 'src/lib/nifbuilder.nim'
-    marker = 'for c in file:\n      if c.needsEscape:'
-    text = builder.read_text()
-    if text.count(marker) != 1:
-        raise SystemExit('Recheck NIF line-info escaping in nifbuilder')
-    builder.write_text(text.replace(marker, "for c in file:\n      if c == ' ' or c.needsEscape:"))
+    patch_nifbuilder(SOURCE / 'src/lib/nifbuilder.nim')
     # Recent Nimony uses bitops.byteSwap, which Nim 2.4.4 does not provide.
     bif = SOURCE / 'src/lib/bif.nim'
     text = bif.read_text() if bif.exists() else ''

@@ -62,6 +62,7 @@ jobs:
           path: ${{ runner.temp }}/sbom.json
           if-no-files-found: error
       - run: node --test tests/npm-policy.test.mjs
+      - run: python3 -m unittest discover -s tools
       - run: python3 -m pip install -r requirements-dev.txt
       - run: ruff check tools
       - run: ruff format --check tools
