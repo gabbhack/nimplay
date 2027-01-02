@@ -16,7 +16,27 @@ def publish(folder, repo, commit):
         raise SystemExit('Linux source artifact does not match SHA256SUMS')
     digests.update(checksums([sums]))
     tag = source_tag(folder)
-    if subprocess.run(['gh', 'release', 'view', tag, '--repo', repo], stdout=subprocess.DEVNULL).returncode:
+    expected = {name: 'sha256:' + value for name, value in digests.items()}
+    error = f'Incomplete or mismatched Linux source release: {tag}'
+
+    def assets(ref, *, draft):
+        release = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/releases/{ref}']))
+        if release['draft'] != draft or release['tag_name'] != tag:
+            raise SystemExit(error)
+        return {asset['name']: asset for asset in release['assets']}
+
+    def verify(remote):
+        if remote.keys() != expected.keys() or any(
+            asset['state'] != 'uploaded' or asset['digest'] != expected[name]
+            for name, asset in remote.items()
+        ):
+            raise SystemExit(error)
+
+    view = subprocess.run(
+        ['gh', 'release', 'view', tag, '--repo', repo, '--json', 'isDraft,databaseId'],
+        stdout=subprocess.PIPE,
+    )
+    if view.returncode:
         subprocess.run(
             [
                 'gh',
@@ -37,10 +57,23 @@ def publish(folder, repo, commit):
             ],
             check=True,
         )
-    release = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/releases/tags/{tag}']))
-    remote = {asset['name']: asset['digest'] for asset in release['assets']}
-    if release['draft'] or remote != {name: 'sha256:' + value for name, value in digests.items()}:
-        raise SystemExit(f'Incomplete or mismatched Linux source release: {tag}')
+    elif (release := json.loads(view.stdout))['isDraft']:
+        # A cancelled create can leave an empty or partially uploaded draft.
+        ref = release['databaseId']
+        remote = assets(ref, draft=True)
+        if remote.keys() - expected.keys():
+            raise SystemExit(error)
+        partial = {name for name, asset in remote.items() if asset['state'] == 'starter'}
+        missing = [folder / name for name in expected if name not in remote or name in partial]
+        if missing:
+            flags = ['--clobber'] if partial else []
+            subprocess.run(['gh', 'release', 'upload', tag, '--repo', repo, *flags, *missing], check=True)
+            remote = assets(ref, draft=True)
+        verify(remote)
+        subprocess.run(
+            ['gh', 'release', 'edit', tag, '--repo', repo, '--draft=false', '--latest=false'], check=True
+        )
+    verify(assets(f'tags/{tag}', draft=False))
 
 
 if __name__ == '__main__':

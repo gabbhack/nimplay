@@ -575,7 +575,8 @@ Rebuild old Nim packages to generate `stdlib.json`. Its offsets are checked agai
 `nim.data` before the library browser can use the index.
 Switch the `nim` on PATH and repeat the Nim build to add a version. Each
 build writes `public/compilers/<id>/package.json` and updates the catalog. To
-refresh the catalog after changing packages, run `python3 tools/build.py index`.
+refresh the catalog after changing packages or when migrating a local catalog
+that still links to `linux/sources/`, run `python3 tools/build.py index`.
 Run `npm run build` after updating the frontend or catalog. Use `nimble frontend`
 to build both the catalog and the static site. Vite builds the HTML, Svelte app and classic workers.
 The site step adds compiler assets, licenses and links to the corresponding
@@ -641,7 +642,16 @@ in place of `dev --local` to check the deployment without publishing.
 ### Upgrade and rollback
 
 CI keeps production `site` artifacts for 30 days. The upgrade test downloads the
-most recent successful `master` deployment. Save a copy before longer pauses.
+most recent successful `master` deployment. If that artifact is unavailable,
+`tools/previous_site.py` restores the offline shell and Nim 2.4.4 from
+`https://nimplay.eu.org/`. It verifies the service worker revision, shell file
+hashes and compiler digests before running the same upgrade and rollback tests.
+
+If the live site is unavailable too, serve a saved copy of the previous deployment
+from a trusted HTTPS directory and set the repository Actions variable
+`NIMPLAY_PREVIOUS_SITE_URL` to that directory. It must serve `sw.js` and the
+original files without redirects. Clear the variable after recovery.
+
 To repeat the test locally, use the run ID from the last successful `deploy` job.
 Both sites need Nim 2.4.4 for offline runs and cache repair.
 
@@ -719,10 +729,12 @@ a build leaves the previous deployment in place.
   unkernel and wland trees, Alpine recipes, patches and BusyBox, TinyCC and ALSA
   sources in `public/compilers/linux/sources/` as the separate `linux-sources`
   artifact. The release tag is `linux-sources-<SHA-256 of SHA256SUMS>`.
-  Unchanged archives reuse the same release. The deploy checks GitHub's asset
-  digests and never overwrites a previous release. Keep these downloads available
-  when redistributing the runtime. They are outside the site and offline shell. When changing
-  APKs, update `tools/linux-sources.sha256` (SHA-256, origin@pkgver, Alpine
+  Unchanged archives reuse the same release. If an upload is interrupted, CI
+  resumes the draft, uploads missing or unfinished files and verifies GitHub's
+  asset digests before publishing. Published releases are never overwritten.
+  Keep these downloads available when redistributing the runtime. They are
+  outside the site and offline shell. When changing APKs, update
+  `tools/linux-sources.sha256` (SHA-256, origin@pkgver, Alpine
   v3.24 distfile, upstream notice paths). Check the source against the
   `APKBUILD` recorded by the APK and review corresponding-source requirements;
   update `tools/linux_notices.py` for changes to the hosted source set.

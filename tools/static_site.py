@@ -34,9 +34,15 @@ def offline(site):
 def build():
     public = ROOT / 'public'
     dest = ROOT / 'dist'
+    linux = public / 'compilers/linux'
+    page = linux / 'index.html'
+    if page.is_file() and 'href="sources/' in page.read_text():
+        raise SystemExit(
+            'Linux notices still link to local archives. Run python3 tools/build.py index first.'
+        )
 
     def exclude_archives(folder, _names):
-        return ['sources'] if Path(folder) == public / 'compilers/linux' else []
+        return ['sources'] if Path(folder) == linux else []
 
     for name in ('compilers', 'codemirror'):
         shutil.copytree(public / name, dest / name, dirs_exist_ok=True, ignore=exclude_archives)

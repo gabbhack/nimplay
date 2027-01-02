@@ -305,6 +305,7 @@ jobs:
         if: matrix.shard == 2
         env:
           GH_TOKEN: ${{ github.token }}
+          NIMPLAY_PREVIOUS_SITE_URL: ${{ vars.NIMPLAY_PREVIOUS_SITE_URL }}
         run: |
           # A successful manual SDK build can also have a site artifact, but skips deploy.
           runs=$(gh run list --workflow build.yml --branch master --status success --limit 30 \
@@ -312,12 +313,15 @@ jobs:
           for run in $runs; do
             deployed=$(gh run view "$run" --json jobs --jq 'any(.jobs[]; .name == "deploy" and .conclusion == "success")')
             if [[ "$deployed" == true ]]; then
-              gh run download "$run" --name site --dir build/previous
-              exit 0
+              if gh run download "$run" --name site --dir build/previous-artifact; then
+                mv build/previous-artifact build/previous
+                exit 0
+              fi
+              break
             fi
           done
-          echo "::error::No successful master deployment found for the upgrade check"
-          exit 1
+          echo "::warning::Previous deploy artifact unavailable. Restoring the published offline shell and Nim 2.4.4."
+          python3 tools/previous_site.py
       - run: npm run test:upgrade
         if: matrix.shard == 2
         env:
