@@ -57,6 +57,10 @@ NIMPLAY_TEST_SHARD=3/9 npm test
 
 CI splits Nim 1.6, 2.0 and 2.2 into three parts each. Inspect a part with `NIM_PART=1 tools/build-series.sh 2.2 --list`. Keep the complete catalog and use the same `site` artifact for tests and deployment.
 
+For Cloudflare checks run `bash .github/wrangler/install.sh` and `.github/wrangler/node_modules/.bin/wrangler deploy --dry-run` from the repository root after building the site.
+
+`tools/previous_site.py` downloads the last deployed site for `tests/upgrade.cjs`. If lookup or download fails, it reconstructs the offline shell and Nim 2.4.4. Keep both in sync with the service worker manifest and the compiler used by the upgrade test.
+
 Run `npm run lint`, `npm run format:check`, `npm run check`, `npm run test:unit`, `python3 -m unittest discover -s tools`, `ruff check tools` and `ruff format --check tools` without browser or catalog. Install Ruff from `requirements-dev.txt`. Run `npm run build` after generating the catalog and after every frontend change. Use `nimble frontend` for both steps. Check upgrades with `NIMPLAY_PREVIOUS_SITE=build/previous npm run test:upgrade` using a complete saved release. Browser checks serve `dist/` unless `NIMPLAY_SITE` points to a different build. On an idle host use `node tests/startup.cjs path/to/baseline path/to/control dist` for cold navigation and `node --test tests/measure.cjs` for the first Linux SDL2 frame with Nim 2.4.4.
 
 Use local fixtures. Run `NIMPLAY_LIVE_PACKAGES=1` only when explicitly requested.
@@ -65,13 +69,13 @@ For the standalone SDK follow [SDK.md](SDK.md). Run `npm run build:sdk -- --vers
 
 ## Generated files
 
-Edit generators, not `build/`, `public/compilers/`, `public/sw.js` or `dist/`. Leave vendored `public/codemirror/` alone unless explicitly required. Use `tools/static_site.py` to minify only the distribution copies and generate the offline manifest from final assets and deploy the exact tested `dist/`, including licenses and corresponding sources.
+Edit generators, not `build/`, `public/compilers/`, `public/sw.js` or `dist/`. Leave vendored `public/codemirror/` alone unless explicitly required. `tools/static_site.py` minifies distribution copies and hashes final assets for offline use. Keep the notices and download page in `dist/`. `tools/linux_notices.py` stages the matching archives and checksums for `tools/publish_linux_sources.py` to publish on GitHub Releases before the Cloudflare deployment.
 
 ## Release
 
 1. Bump `version` in `playnim.nimble`. Keep the private npm package, compiler catalog and standalone SDK versions independent.
 2. Check the [Build workflow](.github/workflows/build.yml) for the merged `master` commit. Verify the site build, browser tests and upgrade from the previous site.
-3. Create a new `v<version>` tag on the verified commit, push it and publish a GitHub Release from that tag. Include user-visible changes. Pages deploys the tested site separately. Follow [SDK.md](SDK.md) for a standalone SDK release.
+3. Create a new `v<version>` tag on the verified commit, push it and publish a GitHub Release from that tag. Include user-visible changes. Cloudflare Workers Static Assets serves the separately deployed `site` artifact. Follow [SDK.md](SDK.md) for a standalone SDK release.
 
 ## Before finishing
 

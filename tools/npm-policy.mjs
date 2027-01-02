@@ -129,4 +129,18 @@ if (import.meta.main) {
     JSON.parse(read('package-lock.json')),
     JSON.parse(run('git', 'show', base + ':package-lock.json')),
   );
+
+  const cli = '.github/wrangler';
+  const lock = cli + '/package-lock.json';
+  assert.ok(!existsSync(cli + '/npm-shrinkwrap.json') && !existsSync(cli + '/.npmrc'));
+  const { overrides, ...manifest } = JSON.parse(read(cli + '/package.json'));
+  // Miniflare pins ws 8.23.1. Limit the patch to the deployment CLI.
+  if (overrides) assert.deepEqual(overrides, { miniflare: { ws: '8.23.4' } });
+  await checkLock(
+    manifest,
+    JSON.parse(read(lock)),
+    run('git', 'ls-tree', base, '--', lock)
+      ? JSON.parse(run('git', 'show', base + ':' + lock))
+      : { lockfileVersion: 3, packages: { '': {} } },
+  );
 }

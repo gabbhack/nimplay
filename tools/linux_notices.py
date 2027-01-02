@@ -1,7 +1,9 @@
-"""Notices and corresponding source, served alongside (not loaded by) Linux Run."""
+"""Prepare Linux notices and the matching GitHub Release downloads."""
 
+import gzip
 import hashlib
 import json
+import os
 import re
 import shutil
 import tarfile
@@ -28,14 +30,17 @@ ARCHIVES = {
     ),
     'aports': (
         'alpinelinux/aports',
-        '45a0d26f95d0df04a333893536665219275ad52f',
-        'f595cda6771cc0993f710d1cb07ae7adb68380c8c0174f83aae1020184837638',
+        '440576dfec0247bbf8648a7403ee55780f5d821d',
+        '59dec11b28a8278ed15c810f1b600d05a2695cd72dcb2c77aa31eb1bdb742d5c',
     ),
 }
 KERNEL = 'linux-7.3.8.tar.xz'
 KERNEL_SHA = '92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec'
-# BusyBox is static in unkernel's base image, not one of our APK downloads.
-BASE = {'busybox@1.37.0-r32', 'utmps@0.1.3.3-r0', 'skalibs@2.15.0.0-r0'}
+# unkernel embeds a static BusyBox built from an older Alpine recipe.
+BUSYBOX = 'busybox@1.37.0-r32'
+BUSYBOX_REV = '45a0d26f95d0df04a333893536665219275ad52f'
+BUSYBOX_RECIPE = f'aports-{BUSYBOX_REV}-main-busybox.tar.gz'
+BASE = {BUSYBOX, 'utmps@0.1.3.3-r0', 'skalibs@2.15.0.0-r0'}
 HOSTED = {'musl', 'alsa-lib', 'tcc'} | {key.split('@')[0] for key in BASE}
 
 
@@ -123,6 +128,24 @@ def check_recipes(sources, snapshot):
             raise ValueError(f'No matching Alpine recipe for {key} / {filename}')
 
 
+def busybox_recipe(output):
+    # Alpine GitLab rejects CI downloads of subdirectories. Keep only the pinned recipe from the mirror.
+    src = CACHE / f'aports-{BUSYBOX_REV}.tar.gz'
+    fetch(
+        f'https://codeload.github.com/alpinelinux/aports/tar.gz/{BUSYBOX_REV}',
+        src,
+        'f595cda6771cc0993f710d1cb07ae7adb68380c8c0174f83aae1020184837638',
+    )
+    with (
+        tarfile.open(src, 'r|gz') as archive,
+        gzip.GzipFile(output / BUSYBOX_RECIPE, 'wb', mtime=0) as compressed,
+        tarfile.open(fileobj=compressed, mode='w|') as recipe,
+    ):
+        for member in archive:
+            if member.isfile() and member.name.startswith(f'aports-{BUSYBOX_REV}/main/busybox/'):
+                recipe.addfile(member, archive.extractfile(member))
+
+
 def corresponding_source(output):
     for name, (repo, commit, digest) in ARCHIVES.items():
         if name != 'aports':
@@ -132,13 +155,21 @@ def corresponding_source(output):
         src = CACHE / f'{name}-{commit}.tar.gz'
         fetch(f'https://codeload.github.com/{repo}/tar.gz/{commit}', src, digest)
         shutil.copyfile(src, output / src.name)
+    busybox_recipe(output)
     fetch('https://cdn.kernel.org/pub/linux/kernel/v7.x/' + KERNEL, CACHE / KERNEL, KERNEL_SHA)
-    # GitHub Pages deploys via git. Keep blobs below the per-file limit.
-    with (CACHE / KERNEL).open('rb') as f:
-        part = 0
-        while data := f.read(48 * 1024 * 1024):
-            (output / f'{KERNEL}.{part:02}').write_bytes(data)
-            part += 1
+    shutil.copyfile(CACHE / KERNEL, output / KERNEL)
+
+
+def source_tag(folder):
+    return 'linux-sources-' + hashlib.sha256((folder / 'SHA256SUMS').read_bytes()).hexdigest()
+
+
+def checksums(files):
+    return {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
+
+
+def manifest(digests):
+    return ''.join(f'{digest}  {name}\n' for name, digest in digests.items()).encode()
 
 
 def protocol_notices():
@@ -155,7 +186,7 @@ def publish(folder, packages):
     CACHE.mkdir(parents=True, exist_ok=True)
     output = folder / 'sources'
     if output.exists():
-        shutil.rmtree(output)  # Do not advertise obsolete versions or extra kernel parts.
+        shutil.rmtree(output)  # Do not advertise obsolete versions.
     output.mkdir()
     with (
         ThreadPoolExecutor(5) as pool,
@@ -177,14 +208,15 @@ def publish(folder, packages):
         ]:
             print(f'\n=== {name} ===', (folder / name).read_text(), sep='\n', file=out)
         print('\n=== wland protocols ===', *protocol_notices(), sep='\n', file=out)
+    check_recipes({BUSYBOX: sources.pop(BUSYBOX)}, output / BUSYBOX_RECIPE)
     check_recipes(sources, output / f'aports-{ARCHIVES["aports"][1]}.tar.gz')
     shutil.copy(PINS, folder)
     files = sorted(output.iterdir())
-    with (output / 'SHA256SUMS').open('w') as sums:
-        for path in files:
-            print(hashlib.sha256(path.read_bytes()).hexdigest(), path.name, sep='  ', file=sums)
-    links = '\n'.join(f'<li><a href="sources/{p.name}" download>{p.name}</a></li>' for p in files)
+    (output / 'SHA256SUMS').write_bytes(manifest(checksums(files)))
+    repo = os.environ.get('GITHUB_REPOSITORY', 'gabbhack/nimplay')
+    url = f'https://github.com/{repo}/releases/download/{source_tag(output)}'
+    links = '\n'.join(f'<li><a href="{url}/{p.name}" download>{p.name}</a></li>' for p in files)
     page = (ROOT / 'tools/linux-sources.html').read_text()
     (folder / 'index.html').write_text(
-        page.replace('<!-- files -->', links).replace('KERNEL_SHA256', KERNEL_SHA)
+        page.replace('<!-- files -->', links).replace('SOURCE_URL', url).replace('KERNEL_SHA256', KERNEL_SHA)
     )

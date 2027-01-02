@@ -1,0 +1,7 @@
+name = "nimplay"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./dist"
+# The offline installer fetches /index.html with integrity. Keep that URL redirect-free.
+html_handling = "none"

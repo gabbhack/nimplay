@@ -39,4 +39,5 @@ node_modules/
 /public/sw.js
 
 /dist/
+/.wrangler/
 /web/.astro/

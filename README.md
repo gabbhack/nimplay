@@ -455,7 +455,7 @@ interrupts the program and clears the display. Run again to start over.
   `SharedArrayBuffer` and a cross-origin isolated page. To enable them on a
   compatible host, serve `Cross-Origin-Opener-Policy: same-origin` and
   `Cross-Origin-Embedder-Policy: require-corp`. This is not required for
-  separate panes to run in parallel or for one-CPU guests on GitHub Pages.
+  separate panes to run in parallel or for one-CPU guests.
 - The Linux target is 64-bit, not wasm32. It can change overflow, pointer
   sizes and conditional compilation. TinyCC is not an optimizing replacement
   for Clang. Use WASI for compute-heavy workloads and WebAssembly inspection.
@@ -575,11 +575,12 @@ Rebuild old Nim packages to generate `stdlib.json`. Its offsets are checked agai
 `nim.data` before the library browser can use the index.
 Switch the `nim` on PATH and repeat the Nim build to add a version. Each
 build writes `public/compilers/<id>/package.json` and updates the catalog. To
-refresh the catalog after changing packages, run `python3 tools/build.py index`.
+refresh the catalog after changing packages or when migrating a local catalog
+that still links to `linux/sources/`, run `python3 tools/build.py index`.
 Run `npm run build` after updating the frontend or catalog. Use `nimble frontend`
 to build both the catalog and the static site. Vite builds the HTML, Svelte app and classic workers.
-The site step adds compiler assets, licenses and corresponding sources, then
-builds `dist/sw.js` from the final file digests.
+The site step adds compiler assets, licenses and links to the corresponding
+Linux source release, then builds `dist/sw.js` from the final file digests.
 Deploy the entire `dist/` directory. Serve `.js` as JavaScript and enable HTTP compression for
 `.js`, `.wasm` and `.data`. Serve all `.gz` files **without** the
 `Content-Encoding: gzip` header. The worker uses `DecompressionStream`.
@@ -596,7 +597,7 @@ then replace `--list` with `--no-index` to run it. Cached distribution archives
 in `build/` are verified against the pins before extraction.
 
 CI assembles the shared files once in `tools/build.py index`, builds one site
-and tests the combined catalog before deploying `master` to `gh-pages`.
+and tests the combined catalog before deploying `master` to Cloudflare Workers Static Assets.
 Generated files under `build/`, `public/compilers/` and `dist/` are ignored.
 The compiler download is not part of the initial page load.
 
@@ -606,24 +607,64 @@ and the version reported by the compiler. Keep older entries for shared links.
 The daily build lists newer `vMAJOR.MINOR.PATCH` tags in the GitHub Actions
 summary for review. Adding a pin requires a change to the repository.
 
-### Release and rollback
+### Cloudflare deployment
 
-CI uploads `dist/` once and uses that same artifact for testing and publication.
-Before replacing a site, keep its complete release. The previous `gh-pages`
-commit contains the exact site, including the service worker and the catalog.
-To rehearse the upgrade and rollback locally, supply a saved release directory.
-Include Nim 2.4.4 in both builds for the offline run and repair check.
+The [Build workflow](.github/workflows/build.yml) uploads `dist/` once as the
+`site` artifact. After the browser, SDK and advisory checks pass on `master`,
+CI publishes or verifies the Linux sources on GitHub, then deploys the tested site
+with [Wrangler](wrangler.toml). Pull requests and SDK release builds publish neither.
+Only the Linux source job has repository write access. No build output is committed.
+
+Wrangler has a separate lock in `.github/wrangler/`. To test the built site locally,
+run `bash .github/wrangler/install.sh` from the repository root, followed by
+`.github/wrangler/node_modules/.bin/wrangler dev --local`. Use `deploy --dry-run`
+in place of `dev --local` to check the deployment without publishing.
+
+1. Create the `nimplay` Worker in the target account with a workers.dev subdomain.
+   Set the repository Actions secrets `CLOUDFLARE_ACCOUNT_ID` and
+   `CLOUDFLARE_API_TOKEN` before merging. Grant the token the
+   [Editor role for that Worker](https://developers.cloudflare.com/workers/authorization/workers/).
+   Creating the Worker through CI instead requires product-level Admin access.
+2. On the first deployment, open the workers.dev URL and check Run, Linux
+   source links, embedding and an offline reload. Keep `_redirects` in the artifact.
+   The root serves `index.html` internally, and the offline installer needs a direct
+   200 response for `/index.html`.
+3. Move `nimplay.eu.org` to the Worker's **Settings → Domains & Routes → Custom Domain**
+   in its Cloudflare zone. Remove any conflicting DNS records at cutover. Keep
+   the hostname so existing links, drafts and browser caches survive the move.
+   Disable GitHub Pages after verifying the custom domain.
+4. On the proxied domain add a [Compression Rule](https://developers.cloudflare.com/rules/compression-rules/)
+   for `http.request.uri.path.extension eq "data"`. Enable Zstandard with browser
+   fallback. Check the transferred sizes of `nim.data` and `nim.wasm` with an empty
+   browser cache. Keep `.gz` payloads intact and disable any automatic HTML or
+   JavaScript injection that changes files checked by the offline installer.
+
+### Upgrade and rollback
+
+CI keeps production `site` artifacts for 30 days. The upgrade test downloads the
+most recent successful `master` deployment. If lookup or download fails,
+`tools/previous_site.py` restores the offline shell and Nim 2.4.4 from
+`https://nimplay.eu.org/`. It verifies the service worker revision, shell file
+hashes and compiler digests before running the same upgrade and rollback tests.
+
+If the live site is unavailable too, serve a saved copy of the previous deployment
+from a trusted HTTPS directory and set the repository Actions variable
+`NIMPLAY_PREVIOUS_SITE_URL` to that directory. It must serve `sw.js` and the
+original files without redirects. Clear the variable after recovery.
+
+To repeat the test locally, use the run ID from the last successful `deploy` job.
+Both sites need Nim 2.4.4 for offline runs and cache repair.
 
 ```sh
-git fetch origin gh-pages
 previous=$(mktemp -d)
-git archive origin/gh-pages | tar -xf - -C "$previous"
+gh run download "$RUN_ID" --name site --dir "$previous"
 NIMPLAY_PREVIOUS_SITE="$previous" npm run test:upgrade
 ```
 
-To roll back, republish the entire saved directory, replacing all files from
-the failed release. Keep its HTML, worker, offline manifest, sources and catalog
-together. Ensure that `sw.js` gets a fresh ETag or Last-Modified date on rollback.
+To roll back, restore the previous Worker version in Cloudflare's Deployments tab.
+Keep the corresponding GitHub source release available. Verify the served HTML,
+catalog and `sw.js` against the saved artifact. The next successful scheduled
+deployment will publish `master` again.
 Open offline tabs keep their current shell until they close. The next
 visit activates the waiting release. Local projects and package caches retain
 their existing storage formats.
@@ -684,11 +725,17 @@ a build leaves the previous deployment in place.
   Linux copy of the atomics library is adjusted, not the downloaded sources.
   `tools/linux.py` assembles these layers without running the target binaries.
   **Compilers → Linux licenses and source** links to the generated notices and
-  source downloads under `public/compilers/linux/`. Keep this directory intact
-  when redistributing the SDK, including the split Linux source, unkernel and
-  wland trees, Alpine recipes, patches and BusyBox, TinyCC and ALSA sources.
-  They are outside the runtime catalog and the offline shell. When changing
-  APKs, update `tools/linux-sources.sha256` (SHA-256, origin@pkgver, Alpine
+  matching archives on GitHub Releases. CI stages the complete Linux tarball,
+  unkernel and wland trees, Alpine recipes, patches and BusyBox, TinyCC and ALSA
+  sources in `public/compilers/linux/sources/` as the separate `linux-sources`
+  artifact. The release tag is `linux-sources-<SHA-256 of SHA256SUMS>`.
+  Unchanged archives reuse the same release. If an upload is interrupted, CI
+  resumes the draft, uploads missing or unfinished files and verifies GitHub's
+  asset digests before publishing against the current build commit. Published
+  releases are never overwritten.
+  Keep these downloads available when redistributing the runtime. They are
+  outside the site and offline shell. When changing APKs, update
+  `tools/linux-sources.sha256` (SHA-256, origin@pkgver, Alpine
   v3.24 distfile, upstream notice paths). Check the source against the
   `APKBUILD` recorded by the APK and review corresponding-source requirements;
   update `tools/linux_notices.py` for changes to the hosted source set.
@@ -734,8 +781,9 @@ CI checks advisories on PRs and daily. High and critical findings block
 deployment. Record a disposition for lower findings and retry inconclusive
 registry checks. Signature verification covers installed packages and verifies
 available attestations. Optional packages for other platforms may be absent.
-The CycloneDX artifact named for the build SHA inventories the lock outside
-the site. Compiler and SDK archives keep their independent checksum checks.
+The CycloneDX artifact named for the build SHA inventories the application lock.
+The deployment CLI pins a patched `ws` for Miniflare in its own lock. Compiler
+and SDK archives keep their independent checksum checks.
 
 ## Code quality
 
