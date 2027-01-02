@@ -1,5 +1,6 @@
 """Prepare Linux notices and the matching GitHub Release downloads."""
 
+import gzip
 import hashlib
 import json
 import os
@@ -127,6 +128,24 @@ def check_recipes(sources, snapshot):
             raise ValueError(f'No matching Alpine recipe for {key} / {filename}')
 
 
+def busybox_recipe(output):
+    # Alpine GitLab rejects CI downloads of subdirectories. Keep only the pinned recipe from the mirror.
+    src = CACHE / f'aports-{BUSYBOX_REV}.tar.gz'
+    fetch(
+        f'https://codeload.github.com/alpinelinux/aports/tar.gz/{BUSYBOX_REV}',
+        src,
+        'f595cda6771cc0993f710d1cb07ae7adb68380c8c0174f83aae1020184837638',
+    )
+    with (
+        tarfile.open(src, 'r|gz') as archive,
+        gzip.GzipFile(output / BUSYBOX_RECIPE, 'wb', mtime=0) as compressed,
+        tarfile.open(fileobj=compressed, mode='w|') as recipe,
+    ):
+        for member in archive:
+            if member.isfile() and member.name.startswith(f'aports-{BUSYBOX_REV}/main/busybox/'):
+                recipe.addfile(member, archive.extractfile(member))
+
+
 def corresponding_source(output):
     for name, (repo, commit, digest) in ARCHIVES.items():
         if name != 'aports':
@@ -136,13 +155,7 @@ def corresponding_source(output):
         src = CACHE / f'{name}-{commit}.tar.gz'
         fetch(f'https://codeload.github.com/{repo}/tar.gz/{commit}', src, digest)
         shutil.copyfile(src, output / src.name)
-    fetch(
-        f'https://gitlab.alpinelinux.org/alpine/aports/-/archive/{BUSYBOX_REV}/'
-        f'aports-{BUSYBOX_REV}.tar.gz?path=main/busybox',
-        CACHE / BUSYBOX_RECIPE,
-        '9962c00a877d22dfd572cbf01bd1d90b4cfcc27c34193710e08ecf019916ec14',
-    )
-    shutil.copyfile(CACHE / BUSYBOX_RECIPE, output / BUSYBOX_RECIPE)
+    busybox_recipe(output)
     fetch('https://cdn.kernel.org/pub/linux/kernel/v7.x/' + KERNEL, CACHE / KERNEL, KERNEL_SHA)
     shutil.copyfile(CACHE / KERNEL, output / KERNEL)
 

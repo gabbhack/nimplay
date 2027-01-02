@@ -1,10 +1,13 @@
 import hashlib
+import io
 import json
+import tarfile
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import linux_notices
 import static_site
 from linux_notices import source_tag
 from publish_linux_sources import publish
@@ -114,3 +117,27 @@ class LinuxReleaseTest(unittest.TestCase):
         ):
             static_site.build()
         self.assertFalse((self.folder / 'dist/compilers').exists())
+
+    def test_busybox_recipe_is_reproducible_and_excludes_other_aports(self):
+        rev = linux_notices.BUSYBOX_REV
+        prefix = f'aports-{rev}/main/'
+        output = self.folder / 'sources'
+        output.mkdir()
+        with tarfile.open(self.folder / f'aports-{rev}.tar.gz', 'w:gz') as tar:
+            for name in ('busybox/APKBUILD', 'busybox/fix.patch', 'busybox-extras/APKBUILD'):
+                entry = tarfile.TarInfo(prefix + name)
+                entry.size = len(name)
+                tar.addfile(entry, io.BytesIO(name.encode()))
+        with patch.object(linux_notices, 'CACHE', self.folder), patch.object(linux_notices, 'fetch') as fetch:
+            linux_notices.busybox_recipe(output)
+            self.assertEqual(
+                fetch.call_args.args[0], f'https://codeload.github.com/alpinelinux/aports/tar.gz/{rev}'
+            )
+            recipe = output / linux_notices.BUSYBOX_RECIPE
+            first = recipe.read_bytes()
+            self.assertEqual(first[4:8], bytes(4))  # Zero gzip timestamp keeps the release tag stable.
+            linux_notices.busybox_recipe(output)
+            self.assertEqual(first, recipe.read_bytes())
+        with tarfile.open(recipe) as tar:
+            self.assertEqual(tar.getnames(), [prefix + 'busybox/APKBUILD', prefix + 'busybox/fix.patch'])
+            self.assertEqual(tar.extractfile(prefix + 'busybox/fix.patch').read(), b'busybox/fix.patch')
